@@ -2,7 +2,7 @@
 
 This playbook is the authoritative reference for authoring stylized casual mobile-game 3D buildings for **sxz simple builder** via MCP (`get_building_schema`, `create_or_update_building`, `patch_elements`, `set_studio_params`, `apply_texture`, `bake_building_copy`, `capture_preview`, `capture_views`, `export_png`) or direct JSON files in `buildings/<slug>/blueprint.json`.
 
-> **Agent Skill:** Also load `building-studio-architect` (`docs/skills/building-studio-architect/SKILL.md` or portable `docs/SKILL.md`) before starting any new building or major rebuild.
+> **Agent Skill:** Also load `building-studio-architect` (`.agents/skills/building-studio-architect/SKILL.md` or portable `docs/SKILL.md`) before starting any new building or major rebuild.
 
 ---
 

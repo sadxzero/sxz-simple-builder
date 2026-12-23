@@ -426,7 +426,7 @@ export function createMcpToolHandlers(config: McpToolsConfig = {}) {
             'User constructor overrides, detailLevel, lighting, custom textures (preserved across blueprint updates unless resetUserOverrides=true)',
         },
         guidePath: 'docs/BUILDING_AUTHORING_GUIDE.md',
-        skillPath: 'docs/skills/building-studio-architect/SKILL.md',
+        skillPath: '.agents/skills/building-studio-architect/SKILL.md',
       };
     },
 

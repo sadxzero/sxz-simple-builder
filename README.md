@@ -105,7 +105,7 @@ npm run build:portable-html # сборка одиночного офлайн HTM
 10. `capture_views` — пакетный рендер ортографических ракурсов (`front`, `rear`, `left`, `right`, `top`, `trimetric_25_50`).
 11. `export_png` — финальный экспорт 1:1 прозрачного PNG (`512` / `1024` / `2048`) в `exports/`.
 
-Инструкция и пайплайн моделирования для агентов: [docs/BUILDING_AUTHORING_GUIDE.md](docs/BUILDING_AUTHORING_GUIDE.md) и [docs/skills/building-studio-architect/SKILL.md](docs/skills/building-studio-architect/SKILL.md).
+Инструкция и пайплайн моделирования для агентов: [docs/BUILDING_AUTHORING_GUIDE.md](docs/BUILDING_AUTHORING_GUIDE.md) и [.agents/skills/building-studio-architect/SKILL.md](.agents/skills/building-studio-architect/SKILL.md) (подхватывается агентами автоматически из корня проекта).
 
 ## Горячие клавиши
 

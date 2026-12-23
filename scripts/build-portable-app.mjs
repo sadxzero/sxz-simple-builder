@@ -272,7 +272,7 @@ async function main() {
   if (await pathExists(guideSrc)) {
     await fs.copyFile(guideSrc, path.join(outDir, 'docs', 'BUILDING_AUTHORING_GUIDE.md'));
   }
-  const skillSrc = path.join(repoRoot, 'docs', 'skills', 'building-studio-architect', 'SKILL.md');
+  const skillSrc = path.join(repoRoot, '.agents', 'skills', 'building-studio-architect', 'SKILL.md');
   if (await pathExists(skillSrc)) {
     await fs.copyFile(skillSrc, path.join(outDir, 'docs', 'SKILL.md'));
   }
