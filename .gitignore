@@ -1,0 +1,20 @@
+node_modules/
+dist/
+.vite/
+portable/
+releases/
+exports/*.png
+*.tsbuildinfo
+.DS_Store
+Thumbs.db
+
+# Local studio session state and temporary reference artifacts
+buildings/*/studio-state.json
+buildings/*/reference-views/
+neuschwanstein_v2_1024x1024.png
+ракурс.png
+сетка.png
+референс стиля.jpg
+референс_стиля 1.webp
+референс_стиля.png
+референс_стиля.webp

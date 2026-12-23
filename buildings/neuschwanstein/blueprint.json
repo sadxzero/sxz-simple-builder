@@ -1,0 +1,926 @@
+{
+  "schemaVersion": 1,
+  "slug": "neuschwanstein",
+  "name": "Neuschwanstein Castle",
+  "description": "Stylized casual mobile-game fairy-tale castle benchmark on a 6x4 grid locked to 25°/50° trimetric projection, featuring warm ivory plaster, layered cobalt shingled roofs, real 3D recessed arched windows, multi-tiered watchtowers, crow-stepped gatehouse, and autumn foliage.",
+  "footprint": {
+    "width": 6,
+    "depth": 4
+  },
+  "palette": {
+    "wall": "#f5e7cf",
+    "roof": "#2364b8",
+    "trim": "#efe0c4",
+    "stone": "#c6b296",
+    "wood": "#824c2a",
+    "glass": "#f5a524",
+    "gold": "#f2b01e",
+    "foliage": "#d93126",
+    "grass": "#7ab81d",
+    "accent": "#cc443f"
+  },
+  "defaultDetailLevel": 100,
+  "defaultLighting": {
+    "sunColor": "#fff1d6",
+    "sunIntensity": 2.1,
+    "sunAzimuth": -50,
+    "sunElevation": 46,
+    "shadowSoftness": 6,
+    "shadowOpacity": 0.22,
+    "shadowTint": "#8e7fa3",
+    "hemiSkyColor": "#d4e2ff",
+    "hemiGroundColor": "#d9bfa0",
+    "hemiIntensity": 0.58,
+    "fillColor": "#a89bd4",
+    "fillIntensity": 0.24,
+    "aoEnabled": true,
+    "aoIntensity": 3.4,
+    "aoRadius": 0.55,
+    "aoDistanceFalloff": 0.7,
+    "aoTint": "#65517a",
+    "exposure": 1.04,
+    "handPaintStrength": 0.65,
+    "envIntensity": 0.28
+  },
+  "elements": [
+    {
+      "id": "base-terrace",
+      "name": "Ashlar Stone Terrace",
+      "type": "masonry_base",
+      "category": "structure",
+      "minDetail": 0,
+      "groupId": "foundation",
+      "position": [0, 0, 0],
+      "rotation": [0, 0, 0],
+      "scale": [1, 1, 1],
+      "params": {
+        "width": 6.0,
+        "depth": 4.0,
+        "height": 0.44,
+        "grassInset": false,
+        "coping": true,
+        "blockSize": 0.42,
+        "courses": 2,
+        "colorVariation": 0.08,
+        "mortarColor": "#7f6e5b",
+        "seed": 7,
+        "grassPads": [
+          { "x": -1.55, "z": 1.32, "width": 2.55, "depth": 0.98, "height": 0.06 },
+          { "x": 1.48, "z": 1.36, "width": 1.38, "depth": 0.9, "height": 0.06 },
+          { "x": 2.25, "z": -1.32, "width": 1.05, "depth": 0.95, "height": 0.06 }
+        ]
+      }
+    },
+    {
+      "id": "front-stairs",
+      "name": "Terrace Stone Stairs",
+      "type": "stone_stairs",
+      "category": "structure",
+      "minDetail": 0,
+      "groupId": "foundation",
+      "position": [0.22, 0, 1.98],
+      "rotation": [0, 0, 0],
+      "scale": [1, 1, 1],
+      "params": {
+        "width": 0.92,
+        "height": 0.44,
+        "depth": 0.6,
+        "steps": 4,
+        "cheekWalls": false,
+        "cheekWidth": 0.1,
+        "topLandingDepth": 0.16
+      }
+    },
+    {
+      "id": "palas-wall",
+      "name": "Main Palas Hall",
+      "type": "facade_wall",
+      "category": "structure",
+      "minDetail": 0,
+      "groupId": "palas",
+      "position": [-1.25, 0.44, -0.15],
+      "rotation": [0, 0, 0],
+      "scale": [1, 1, 1],
+      "params": {
+        "width": 2.75,
+        "height": 1.88,
+        "depth": 1.72,
+        "wallThickness": 0.22,
+        "quoins": true,
+        "plinthHeight": 0.16,
+        "cornice": true,
+        "corniceHeight": 0.12,
+        "stringCourseY": [0.94],
+        "bevelSize": 0.035,
+        "openings": {
+          "front": [
+            {
+              "rowY": 0.25,
+              "count": 3,
+              "width": 0.34,
+              "height": 0.48,
+              "style": "arched",
+              "mullions": true,
+              "hasSill": true,
+              "frameDepth": 0.085,
+              "spacing": 0.48,
+              "offsetX": 0.58,
+              "glowing": true
+            },
+            {
+              "rowY": 1.12,
+              "count": 3,
+              "width": 0.34,
+              "height": 0.5,
+              "style": "arched",
+              "mullions": true,
+              "hasSill": true,
+              "frameDepth": 0.085,
+              "spacing": 0.48,
+              "offsetX": 0.58,
+              "glowing": true
+            }
+          ],
+          "right": [
+            {
+              "rowY": 0.34,
+              "count": 2,
+              "width": 0.26,
+              "height": 0.42,
+              "style": "arched",
+              "mullions": false,
+              "hasSill": true,
+              "glowing": false,
+              "secondary": true
+            },
+            {
+              "rowY": 1.08,
+              "count": 2,
+              "width": 0.3,
+              "height": 0.52,
+              "style": "arched",
+              "mullions": true,
+              "hasSill": true,
+              "glowing": true
+            }
+          ],
+          "left": [
+            {
+              "rowY": 1.06,
+              "count": 2,
+              "width": 0.3,
+              "height": 0.48,
+              "style": "arched",
+              "mullions": true,
+              "hasSill": true,
+              "glowing": true,
+              "secondary": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "palas-roof",
+      "name": "Main Palas Cobalt Roof",
+      "type": "pitched_roof",
+      "category": "structure",
+      "minDetail": 0,
+      "groupId": "palas",
+      "position": [-1.25, 2.32, -0.15],
+      "rotation": [0, 0, 0],
+      "scale": [1, 1, 1],
+      "params": {
+        "width": 2.75,
+        "depth": 1.72,
+        "height": 1.24,
+        "overhang": 0.14,
+        "ridgeAxis": "x",
+        "steppedGable": false,
+        "gableSteps": 5,
+        "shingles": true,
+        "shingleRows": 7,
+        "ridgeCap": true,
+        "endFinials": false,
+        "gableMaterial": "wall"
+      }
+    },
+    {
+      "id": "palas-mid-turret",
+      "name": "Palas Front Stair Turret",
+      "type": "round_tower",
+      "category": "structure",
+      "minDetail": 0,
+      "groupId": "palas",
+      "position": [-1.62, 0.44, 0.76],
+      "rotation": [0, 0, 0],
+      "scale": [1, 1, 1],
+      "params": {
+        "radius": 0.24,
+        "height": 2.34,
+        "spireHeight": 0.92,
+        "spireOverhang": 0.05,
+        "crenellations": false,
+        "corbelRing": true,
+        "galleryRing": false,
+        "finial": true,
+        "shingleTiers": 4,
+        "basePlinthHeight": 0.18,
+        "windowRows": [
+          { "rowY": 0.56, "count": 3, "width": 0.11, "height": 0.22, "style": "arched", "glowing": false },
+          { "rowY": 1.24, "count": 3, "width": 0.11, "height": 0.22, "style": "arched", "glowing": false },
+          { "rowY": 1.9, "count": 4, "width": 0.12, "height": 0.24, "style": "arched", "glowing": true }
+        ]
+      }
+    },
+    {
+      "id": "dormer-left",
+      "name": "Left Palas Dormer",
+      "type": "dormer",
+      "category": "trim",
+      "minDetail": 45,
+      "groupId": "palas",
+      "position": [-2.36, 2.6, 0.28],
+      "rotation": [0, 0, 0],
+      "scale": [1, 1, 1],
+      "params": {
+        "width": 0.34,
+        "height": 0.36,
+        "depth": 0.42,
+        "roofPitch": 0.24,
+        "windowStyle": "arched",
+        "finial": false,
+        "glowing": true
+      }
+    },
+    {
+      "id": "dormer-mid",
+      "name": "Center Palas Dormer",
+      "type": "dormer",
+      "category": "trim",
+      "minDetail": 55,
+      "groupId": "palas",
+      "position": [-0.84, 2.6, 0.28],
+      "rotation": [0, 0, 0],
+      "scale": [1, 1, 1],
+      "params": {
+        "width": 0.34,
+        "height": 0.36,
+        "depth": 0.42,
+        "roofPitch": 0.24,
+        "windowStyle": "arched",
+        "finial": false,
+        "glowing": true
+      }
+    },
+    {
+      "id": "dormer-right",
+      "name": "Right Palas Dormer",
+      "type": "dormer",
+      "category": "trim",
+      "minDetail": 65,
+      "groupId": "palas",
+      "position": [-0.34, 2.6, 0.28],
+      "rotation": [0, 0, 0],
+      "scale": [1, 1, 1],
+      "params": {
+        "width": 0.34,
+        "height": 0.36,
+        "depth": 0.42,
+        "roofPitch": 0.24,
+        "windowStyle": "arched",
+        "finial": false,
+        "glowing": true
+      }
+    },
+    {
+      "id": "palas-oriel-bay",
+      "name": "Cantilevered Oriel Bay",
+      "type": "oriel_bay",
+      "category": "trim",
+      "minDetail": 50,
+      "groupId": "palas",
+      "position": [-0.45, 1.0, 0.84],
+      "rotation": [0, 0, 0],
+      "scale": [1, 1, 1],
+      "params": {
+        "width": 0.46,
+        "height": 0.38,
+        "depth": 0.3,
+        "roofHeight": 0.16,
+        "corbels": true,
+        "windowCount": 3,
+        "windowStyle": "arched",
+        "finial": false
+      }
+    },
+    {
+      "id": "bartizan-palas-fl",
+      "name": "Front-Left Palas Bartizan",
+      "type": "bartizan",
+      "category": "trim",
+      "minDetail": 45,
+      "groupId": "palas",
+      "position": [-2.64, 1.94, 0.72],
+      "rotation": [0, 0, 0],
+      "scale": [1, 1, 1],
+      "params": {
+        "radius": 0.19,
+        "height": 0.52,
+        "spireHeight": 0.54,
+        "corbelHeight": 0.28,
+        "windowCount": 3,
+        "finial": true
+      }
+    },
+    {
+      "id": "bartizan-palas-fr",
+      "name": "Front-Right Palas Bartizan",
+      "type": "bartizan",
+      "category": "trim",
+      "minDetail": 55,
+      "groupId": "palas",
+      "position": [0.12, 1.94, 0.72],
+      "rotation": [0, 0, 0],
+      "scale": [1, 1, 1],
+      "params": {
+        "radius": 0.19,
+        "height": 0.52,
+        "spireHeight": 0.54,
+        "corbelHeight": 0.28,
+        "windowCount": 3,
+        "finial": true
+      }
+    },
+    {
+      "id": "bartizan-palas-br",
+      "name": "Rear-Right Palas Bartizan",
+      "type": "bartizan",
+      "category": "trim",
+      "minDetail": 65,
+      "groupId": "palas",
+      "position": [0.12, 2.0, -1.0],
+      "rotation": [0, 0, 0],
+      "scale": [1, 1, 1],
+      "params": {
+        "radius": 0.18,
+        "height": 0.48,
+        "spireHeight": 0.5,
+        "corbelHeight": 0.26,
+        "windowCount": 2,
+        "finial": true
+      }
+    },
+    {
+      "id": "palas-courtyard-turret",
+      "name": "Staircase Corner Turret",
+      "type": "round_tower",
+      "category": "support",
+      "minDetail": 35,
+      "groupId": "palas",
+      "position": [-0.14, 0.44, 0.92],
+      "rotation": [0, 0, 0],
+      "scale": [1, 1, 1],
+      "params": {
+        "radius": 0.26,
+        "height": 1.46,
+        "spireHeight": 0.52,
+        "spireOverhang": 0.04,
+        "crenellations": false,
+        "corbelRing": true,
+        "finial": false,
+        "shingleTiers": 3,
+        "basePlinthHeight": 0.16,
+        "windowRows": [
+          { "rowY": 0.55, "count": 3, "width": 0.11, "height": 0.22, "style": "arched", "glowing": false },
+          { "rowY": 1.08, "count": 3, "width": 0.11, "height": 0.22, "style": "arched", "glowing": false }
+        ]
+      }
+    },
+    {
+      "id": "buttress-palas-1",
+      "name": "West Wall Buttress",
+      "type": "buttress",
+      "category": "support",
+      "minDetail": 45,
+      "groupId": "palas",
+      "position": [-2.42, 0.44, 0.79],
+      "rotation": [0, 0, 0],
+      "scale": [1, 1, 1],
+      "params": {
+        "width": 0.19,
+        "height": 0.92,
+        "depth": 0.22,
+        "tiers": 2,
+        "style": "sloped"
+      }
+    },
+    {
+      "id": "buttress-palas-2",
+      "name": "Center Wall Buttress",
+      "type": "buttress",
+      "category": "support",
+      "minDetail": 55,
+      "groupId": "palas",
+      "position": [-0.92, 0.44, 0.79],
+      "rotation": [0, 0, 0],
+      "scale": [1, 1, 1],
+      "params": {
+        "width": 0.19,
+        "height": 0.92,
+        "depth": 0.22,
+        "tiers": 2,
+        "style": "sloped"
+      }
+    },
+    {
+      "id": "palas-ridge-cross",
+      "name": "Gable Ridge Cross",
+      "type": "prop",
+      "category": "prop",
+      "minDetail": 65,
+      "groupId": "palas",
+      "position": [-2.54, 3.56, -0.15],
+      "rotation": [0, 0, 0],
+      "scale": [1, 1, 1],
+      "params": {
+        "variant": "finial_cross",
+        "scale": 0.92
+      }
+    },
+    {
+      "id": "tall-watchtower",
+      "name": "Tall Rear Watchtower",
+      "type": "round_tower",
+      "category": "structure",
+      "minDetail": 0,
+      "groupId": "towers",
+      "position": [-0.88, 0.44, -1.24],
+      "rotation": [0, 0, 0],
+      "scale": [1, 1, 1],
+      "params": {
+        "radius": 0.38,
+        "height": 3.95,
+        "topRadius": 0.34,
+        "spireHeight": 1.55,
+        "spireOverhang": 0.03,
+        "crenellations": true,
+        "merlonCount": 10,
+        "corbelRing": true,
+        "galleryRing": true,
+        "galleryRadiusMult": 1.24,
+        "finial": true,
+        "shingleTiers": 5,
+        "basePlinthHeight": 0.26,
+        "windowRows": [
+          { "rowY": 2.32, "count": 4, "width": 0.13, "height": 0.26, "style": "arched", "glowing": false },
+          { "rowY": 3.4, "count": 5, "width": 0.14, "height": 0.26, "style": "arched", "glowing": true }
+        ]
+      }
+    },
+    {
+      "id": "bartizan-watchtower",
+      "name": "Watchtower Side Bartizan",
+      "type": "bartizan",
+      "category": "trim",
+      "minDetail": 60,
+      "groupId": "towers",
+      "position": [-1.36, 3.68, -1.08],
+      "rotation": [0, 0, 0],
+      "scale": [1, 1, 1],
+      "params": {
+        "radius": 0.16,
+        "height": 0.48,
+        "spireHeight": 0.56,
+        "corbelHeight": 0.26,
+        "windowCount": 2,
+        "finial": true
+      }
+    },
+    {
+      "id": "courtyard-front-wing",
+      "name": "Front Courtyard Wing",
+      "type": "facade_wall",
+      "category": "structure",
+      "minDetail": 0,
+      "groupId": "courtyard",
+      "position": [0.64, 0.44, 0.68],
+      "rotation": [0, 0, 0],
+      "scale": [1, 1, 1],
+      "params": {
+        "width": 1.44,
+        "height": 1.14,
+        "depth": 0.66,
+        "quoins": true,
+        "plinthHeight": 0.16,
+        "cornice": true,
+        "corniceHeight": 0.09,
+        "openings": {
+          "front": [
+            {
+              "rowY": 0.54,
+              "count": 3,
+              "width": 0.2,
+              "height": 0.34,
+              "style": "arched",
+              "mullions": false,
+              "hasSill": true,
+              "glowing": false
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "courtyard-front-roof",
+      "name": "Front Courtyard Roof",
+      "type": "pitched_roof",
+      "category": "structure",
+      "minDetail": 0,
+      "groupId": "courtyard",
+      "position": [0.64, 1.58, 0.68],
+      "rotation": [0, 0, 0],
+      "scale": [1, 1, 1],
+      "params": {
+        "width": 1.44,
+        "depth": 0.66,
+        "height": 0.4,
+        "overhang": 0.08,
+        "ridgeAxis": "x",
+        "steppedGable": false,
+        "shingles": true,
+        "shingleRows": 3,
+        "ridgeCap": true,
+        "endFinials": false
+      }
+    },
+    {
+      "id": "courtyard-rear-wing",
+      "name": "Knights House Wing",
+      "type": "facade_wall",
+      "category": "structure",
+      "minDetail": 0,
+      "groupId": "courtyard",
+      "position": [0.72, 0.44, -0.78],
+      "rotation": [0, 0, 0],
+      "scale": [1, 1, 1],
+      "params": {
+        "width": 1.32,
+        "height": 1.24,
+        "depth": 0.88,
+        "quoins": true,
+        "plinthHeight": 0.14,
+        "cornice": true,
+        "corniceHeight": 0.09,
+        "openings": {
+          "front": [
+            {
+              "rowY": 0.44,
+              "count": 2,
+              "width": 0.22,
+              "height": 0.36,
+              "style": "arched",
+              "mullions": false,
+              "hasSill": true,
+              "glowing": false
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "courtyard-rear-roof",
+      "name": "Knights House Roof",
+      "type": "pitched_roof",
+      "category": "structure",
+      "minDetail": 0,
+      "groupId": "courtyard",
+      "position": [0.72, 1.68, -0.78],
+      "rotation": [0, 0, 0],
+      "scale": [1, 1, 1],
+      "params": {
+        "width": 1.32,
+        "depth": 0.88,
+        "height": 0.6,
+        "overhang": 0.09,
+        "ridgeAxis": "z",
+        "steppedGable": false,
+        "shingles": true,
+        "shingleRows": 4,
+        "ridgeCap": true,
+        "endFinials": false
+      }
+    },
+    {
+      "id": "courtyard-mid-turret",
+      "name": "Courtyard Chapel Turret",
+      "type": "round_tower",
+      "category": "trim",
+      "minDetail": 45,
+      "groupId": "courtyard",
+      "position": [1.28, 0.44, -1.16],
+      "rotation": [0, 0, 0],
+      "scale": [1, 1, 1],
+      "params": {
+        "radius": 0.22,
+        "height": 1.78,
+        "spireHeight": 0.6,
+        "spireOverhang": 0.04,
+        "crenellations": false,
+        "corbelRing": true,
+        "finial": false,
+        "shingleTiers": 3,
+        "basePlinthHeight": 0.14
+      }
+    },
+    {
+      "id": "main-gatehouse",
+      "name": "Stepped-Gable Gatehouse",
+      "type": "gatehouse",
+      "category": "structure",
+      "minDetail": 0,
+      "groupId": "courtyard",
+      "position": [1.66, 0.44, 0.32],
+      "rotation": [0, 1.5707963, 0],
+      "scale": [1, 1, 1],
+      "params": {
+        "width": 1.14,
+        "height": 1.32,
+        "depth": 0.72,
+        "archWidth": 0.52,
+        "archHeight": 0.7,
+        "topStyle": "stepped_gable",
+        "hasDoor": true,
+        "doorRecess": 0.22,
+        "hasKeystone": true,
+        "upperWindow": true
+      }
+    },
+    {
+      "id": "right-watchtower",
+      "name": "East Corner Watchtower",
+      "type": "round_tower",
+      "category": "structure",
+      "minDetail": 0,
+      "groupId": "towers",
+      "position": [2.12, 0.44, -0.92],
+      "rotation": [0, 0, 0],
+      "scale": [1, 1, 1],
+      "params": {
+        "radius": 0.5,
+        "height": 1.95,
+        "topRadius": 0.5,
+        "spireHeight": 1.12,
+        "spireOverhang": 0.04,
+        "crenellations": true,
+        "merlonCount": 12,
+        "corbelRing": true,
+        "galleryRing": false,
+        "finial": true,
+        "shingleTiers": 5,
+        "basePlinthHeight": 0.22,
+        "windowRows": [
+          { "rowY": 0.7, "count": 4, "width": 0.15, "height": 0.32, "style": "arched", "glowing": false },
+          { "rowY": 1.36, "count": 5, "width": 0.15, "height": 0.32, "style": "arched", "glowing": true }
+        ]
+      }
+    },
+    {
+      "id": "tree-crimson-fl",
+      "name": "Crimson Autumn Tree",
+      "type": "stylized_tree",
+      "category": "foliage",
+      "minDetail": 25,
+      "groupId": "foliage",
+      "position": [-2.44, 0.48, 1.38],
+      "rotation": [0, 0, 0],
+      "scale": [1, 1, 1],
+      "params": {
+        "height": 1.28,
+        "canopyRadius": 0.46,
+        "canopyColor": "#d93126",
+        "canopyTipColor": "#f5563d",
+        "canopyShadowColor": "#8c151c",
+        "lobes": 8,
+        "shape": "round",
+        "seed": 11
+      }
+    },
+    {
+      "id": "tree-tangerine-mid",
+      "name": "Tangerine Autumn Tree",
+      "type": "stylized_tree",
+      "category": "foliage",
+      "minDetail": 35,
+      "groupId": "foliage",
+      "position": [-1.14, 0.48, 1.38],
+      "rotation": [0, 0, 0],
+      "scale": [1, 1, 1],
+      "params": {
+        "height": 1.2,
+        "canopyRadius": 0.43,
+        "canopyColor": "#eb6b17",
+        "canopyTipColor": "#ff9933",
+        "canopyShadowColor": "#9c390b",
+        "lobes": 7,
+        "shape": "round",
+        "seed": 23
+      }
+    },
+    {
+      "id": "tree-golden-fr",
+      "name": "Golden Amber Tree",
+      "type": "stylized_tree",
+      "category": "foliage",
+      "minDetail": 30,
+      "groupId": "foliage",
+      "position": [1.46, 0.48, 1.4],
+      "rotation": [0, 0, 0],
+      "scale": [1, 1, 1],
+      "params": {
+        "height": 1.26,
+        "canopyRadius": 0.45,
+        "canopyColor": "#f2ab16",
+        "canopyTipColor": "#ffd647",
+        "canopyShadowColor": "#a86208",
+        "lobes": 8,
+        "shape": "round",
+        "seed": 37
+      }
+    },
+    {
+      "id": "tree-berry-rear",
+      "name": "Berry Autumn Tree",
+      "type": "stylized_tree",
+      "category": "foliage",
+      "minDetail": 50,
+      "groupId": "foliage",
+      "position": [2.4, 0.48, -1.48],
+      "rotation": [0, 0, 0],
+      "scale": [1, 1, 1],
+      "params": {
+        "height": 1.18,
+        "canopyRadius": 0.41,
+        "canopyColor": "#a61f40",
+        "canopyTipColor": "#d43d60",
+        "canopyShadowColor": "#5e0e24",
+        "lobes": 7,
+        "shape": "round",
+        "seed": 49
+      }
+    },
+    {
+      "id": "bush-1",
+      "name": "Front-Left Bush",
+      "type": "stylized_bush",
+      "category": "foliage",
+      "minDetail": 40,
+      "groupId": "foliage",
+      "position": [-2.02, 0.48, 1.46],
+      "rotation": [0, 0, 0],
+      "scale": [1, 1, 1],
+      "params": {
+        "radius": 0.24,
+        "heightScale": 0.78,
+        "color": "#4e9e22",
+        "lobes": 5,
+        "seed": 3
+      }
+    },
+    {
+      "id": "bush-2",
+      "name": "Lawn Mid-Left Bush",
+      "type": "stylized_bush",
+      "category": "foliage",
+      "minDetail": 55,
+      "groupId": "foliage",
+      "position": [-1.66, 0.48, 1.5],
+      "rotation": [0, 0, 0],
+      "scale": [1, 1, 1],
+      "params": {
+        "radius": 0.21,
+        "heightScale": 0.75,
+        "color": "#5cb029",
+        "lobes": 5,
+        "seed": 7
+      }
+    },
+    {
+      "id": "bush-3",
+      "name": "Stair-Left Bush",
+      "type": "stylized_bush",
+      "category": "foliage",
+      "minDetail": 45,
+      "groupId": "foliage",
+      "position": [-0.62, 0.48, 1.48],
+      "rotation": [0, 0, 0],
+      "scale": [1, 1, 1],
+      "params": {
+        "radius": 0.23,
+        "heightScale": 0.76,
+        "color": "#47941d",
+        "lobes": 5,
+        "seed": 12
+      }
+    },
+    {
+      "id": "bush-4",
+      "name": "Stair-Right Bush",
+      "type": "stylized_bush",
+      "category": "foliage",
+      "minDetail": 60,
+      "groupId": "foliage",
+      "position": [0.96, 0.48, 1.48],
+      "rotation": [0, 0, 0],
+      "scale": [1, 1, 1],
+      "params": {
+        "radius": 0.21,
+        "heightScale": 0.75,
+        "color": "#54a624",
+        "lobes": 5,
+        "seed": 19
+      }
+    },
+    {
+      "id": "bush-5",
+      "name": "Gatehouse Bush",
+      "type": "stylized_bush",
+      "category": "foliage",
+      "minDetail": 50,
+      "groupId": "foliage",
+      "position": [2.3, 0.48, -0.05],
+      "rotation": [0, 0, 0],
+      "scale": [1, 1, 1],
+      "params": {
+        "radius": 0.25,
+        "heightScale": 0.78,
+        "color": "#4e9e22",
+        "lobes": 5,
+        "seed": 27
+      }
+    },
+    {
+      "id": "bush-6",
+      "name": "East Corner Bush",
+      "type": "stylized_bush",
+      "category": "foliage",
+      "minDetail": 70,
+      "groupId": "foliage",
+      "position": [2.36, 0.48, 0.92],
+      "rotation": [0, 0, 0],
+      "scale": [1, 1, 1],
+      "params": {
+        "radius": 0.19,
+        "heightScale": 0.72,
+        "color": "#5cb029",
+        "lobes": 4,
+        "seed": 33
+      }
+    },
+    {
+      "id": "prop-gate-lamp",
+      "name": "Gatehouse Courtyard Lamp",
+      "type": "prop",
+      "category": "prop",
+      "minDetail": 70,
+      "groupId": "props",
+      "position": [2.24, 0.44, 0.68],
+      "rotation": [0, 0, 0],
+      "scale": [1, 1, 1],
+      "params": {
+        "variant": "lamp",
+        "scale": 0.75
+      }
+    },
+    {
+      "id": "prop-palas-chimney",
+      "name": "Palas Stone Chimney",
+      "type": "prop",
+      "category": "prop",
+      "minDetail": 75,
+      "groupId": "props",
+      "position": [-2.12, 2.75, -0.68],
+      "rotation": [0, 0, 0],
+      "scale": [1, 1, 1],
+      "params": {
+        "variant": "chimney",
+        "scale": 0.85
+      }
+    },
+    {
+      "id": "prop-stair-planter",
+      "name": "Terrace Stone Planter",
+      "type": "prop",
+      "category": "prop",
+      "minDetail": 75,
+      "groupId": "props",
+      "position": [0.86, 0.44, 1.24],
+      "rotation": [0, 0, 0],
+      "scale": [1, 1, 1],
+      "params": {
+        "variant": "planter",
+        "scale": 0.75
+      }
+    }
+  ]
+}

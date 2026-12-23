@@ -1,0 +1,388 @@
+import {
+  BuildingBlueprintSchema,
+  DEFAULT_DEFORM,
+  DEFAULT_LIGHTING,
+  createDefaultStudioState,
+  type BlueprintElement,
+  type BuildingBlueprint,
+  type CustomMaterialOverride,
+  type DeformConfig,
+  type ElementOverride,
+  type LightingConfig,
+  type StudioState,
+  type Vec3,
+} from '../types/blueprint';
+
+export type EffectiveElement = BlueprintElement & {
+  effectivePosition: Vec3;
+  effectiveRotation: Vec3;
+  effectiveScale: Vec3;
+  isDeleted: boolean;
+  isHidden: boolean;
+  isUserAdded: boolean;
+  customMaterial?: CustomMaterialOverride;
+  effectiveDeform?: Partial<DeformConfig>;
+};
+
+export interface MergedSceneState {
+  elements: EffectiveElement[];
+  lighting: LightingConfig;
+  buildingDeform: DeformConfig;
+  detailLevel: number;
+  palette: Record<string, string>;
+  materialOverrides: Record<string, CustomMaterialOverride>;
+}
+
+function addVec3(a: Vec3, b?: Vec3): Vec3 {
+  if (!b) return [a[0], a[1], a[2]];
+  return [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+}
+
+function mulVec3(a: Vec3, b?: Vec3): Vec3 {
+  if (!b) return [a[0], a[1], a[2]];
+  return [a[0] * b[0], a[1] * b[1], a[2] * b[2]];
+}
+
+function applyOverrideToElement(
+  el: BlueprintElement,
+  override: ElementOverride | undefined,
+  isUserAdded: boolean,
+): EffectiveElement {
+  const effectivePosition = addVec3(el.position, override?.positionDelta);
+  const effectiveRotation = addVec3(el.rotation, override?.rotationDelta);
+  const effectiveScale = mulVec3(el.scale, override?.scaleMult);
+
+  const maxDetail =
+    override?.maxDetail === null
+      ? undefined
+      : (override?.maxDetail ?? el.maxDetail);
+
+  const mergedParams =
+    override?.paramsPatch && Object.keys(override.paramsPatch).length > 0
+      ? ({ ...(el.params as Record<string, unknown>), ...override.paramsPatch } as BlueprintElement['params'])
+      : el.params;
+
+  const effectiveDeform =
+    el.deform || override?.deform
+      ? { ...(el.deform ?? {}), ...(override?.deform ?? {}) }
+      : undefined;
+
+  return {
+    ...el,
+    params: mergedParams,
+    name: override?.name ?? el.name,
+    category: override?.category ?? el.category,
+    minDetail: override?.minDetail ?? el.minDetail,
+    maxDetail,
+    effectivePosition,
+    effectiveRotation,
+    effectiveScale,
+    isDeleted: Boolean(override?.deleted),
+    isHidden: Boolean(override?.hidden),
+    isUserAdded,
+    customMaterial: override?.customMaterial,
+    effectiveDeform,
+  } as EffectiveElement;
+}
+
+export function resolveMergedMaterialOverrides(
+  blueprintDefaults: Record<string, CustomMaterialOverride> | undefined,
+  studioOverrides: Record<string, CustomMaterialOverride>,
+): Record<string, CustomMaterialOverride> {
+  if (!blueprintDefaults || Object.keys(blueprintDefaults).length === 0) {
+    return { ...studioOverrides };
+  }
+  const merged: Record<string, CustomMaterialOverride> = {};
+  const keys = new Set([
+    ...Object.keys(blueprintDefaults),
+    ...Object.keys(studioOverrides),
+  ]);
+  for (const slot of keys) {
+    const base = blueprintDefaults[slot];
+    const user = studioOverrides[slot];
+    if (!base) {
+      merged[slot] = user;
+    } else if (!user) {
+      merged[slot] = base;
+    } else {
+      merged[slot] = {
+        ...base,
+        ...user,
+        texture: user.texture ?? base.texture,
+      };
+    }
+  }
+  return merged;
+}
+
+/**
+ * Pure non-destructive merge of declarative `blueprint.json` + user `studio-state.json`.
+ * Gracefully ignores orphaned element override IDs without throwing.
+ */
+export function mergeBlueprintWithStudioState(
+  blueprint: BuildingBlueprint,
+  studioState: StudioState,
+): MergedSceneState {
+  const seenIds = new Set<string>();
+  const elements: EffectiveElement[] = [];
+
+  for (const el of blueprint.elements) {
+    seenIds.add(el.id);
+    const override = studioState.elementOverrides[el.id];
+    elements.push(applyOverrideToElement(el, override, false));
+  }
+
+  for (const userEl of studioState.userAddedElements) {
+    if (seenIds.has(userEl.id)) continue;
+    seenIds.add(userEl.id);
+    const override = studioState.elementOverrides[userEl.id];
+    elements.push(applyOverrideToElement(userEl, override, true));
+  }
+
+  const palette: Record<string, string> = { ...blueprint.palette };
+  const materialOverrides = resolveMergedMaterialOverrides(
+    blueprint.defaultMaterialOverrides,
+    studioState.materialOverrides,
+  );
+  for (const [slot, matOverride] of Object.entries(materialOverrides)) {
+    if (matOverride?.color) {
+      palette[slot] = matOverride.color;
+    }
+  }
+
+  const lighting: LightingConfig = {
+    ...DEFAULT_LIGHTING,
+    ...(blueprint.defaultLighting ?? {}),
+    ...studioState.lighting,
+  };
+
+  const buildingDeform: DeformConfig = {
+    ...DEFAULT_DEFORM,
+    ...(blueprint.defaultDeform ?? {}),
+    ...(studioState.buildingDeform ?? {}),
+  };
+
+  const detailLevel = Math.max(0, Math.min(100, studioState.detailLevel));
+
+  return {
+    elements,
+    lighting,
+    buildingDeform,
+    detailLevel,
+    palette,
+    materialOverrides,
+  };
+}
+
+/**
+ * Preserves valid user constructor overrides across a blueprint reload or MCP update,
+ * dropping orphaned element IDs safely. Pass `resetIds: 'all'` to reset completely,
+ * or an array of specific element IDs to reset selectively.
+ */
+export function preserveValidOverrides(
+  nextBlueprint: BuildingBlueprint,
+  prevStudioState: StudioState,
+  resetIds?: string[] | 'all',
+): StudioState {
+  if (resetIds === 'all') {
+    return createDefaultStudioState(nextBlueprint);
+  }
+
+  const resetSet = new Set<string>(resetIds ?? []);
+  const blueprintIds = new Set<string>(nextBlueprint.elements.map((e) => e.id));
+
+  // Keep user-added elements that do not collide with newly authored blueprint IDs
+  // and were not explicitly requested to be reset.
+  const keptUserElements = prevStudioState.userAddedElements.filter(
+    (el) => !blueprintIds.has(el.id) && !resetSet.has(el.id),
+  );
+
+  const validIds = new Set<string>(blueprintIds);
+  for (const el of keptUserElements) {
+    validIds.add(el.id);
+  }
+
+  const nextOverrides: Record<string, ElementOverride> = {};
+  for (const [id, override] of Object.entries(prevStudioState.elementOverrides)) {
+    if (!validIds.has(id) || resetSet.has(id)) continue;
+    nextOverrides[id] = structuredClone(override);
+  }
+
+  return {
+    detailLevel: prevStudioState.detailLevel,
+    buildingRotationY: prevStudioState.buildingRotationY ?? 0,
+    ...(prevStudioState.buildingDeform
+      ? { buildingDeform: { ...prevStudioState.buildingDeform } }
+      : {}),
+    vfxPaused: prevStudioState.vfxPaused ?? false,
+    vfxFrame: prevStudioState.vfxFrame ?? 0,
+    referenceImage: prevStudioState.referenceImage,
+    lighting: { ...prevStudioState.lighting },
+    camera: {
+      locked: prevStudioState.camera.locked,
+      preset: prevStudioState.camera.preset ?? 'trimetric_25_50',
+      target: [...prevStudioState.camera.target] as Vec3,
+      zoom: prevStudioState.camera.zoom,
+      position: prevStudioState.camera.position
+        ? ([...prevStudioState.camera.position] as Vec3)
+        : undefined,
+    },
+    backdrop: prevStudioState.backdrop,
+    showGrid: prevStudioState.showGrid,
+    materialOverrides: structuredClone(prevStudioState.materialOverrides),
+    elementOverrides: nextOverrides,
+    userAddedElements: structuredClone(keptUserElements),
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+function round6(n: number): number {
+  const r = Math.round(n * 1e6) / 1e6;
+  return Object.is(r, -0) ? 0 : r;
+}
+
+function rotatePositionAroundY(pos: Vec3, angleRad: number): Vec3 {
+  if (Math.abs(angleRad) < 1e-9) {
+    return [pos[0], pos[1], pos[2]];
+  }
+  const cos = Math.cos(angleRad);
+  const sin = Math.sin(angleRad);
+  // Matches Three.js right-handed +Y rotation matrix: x' = x*cos + z*sin, z' = -x*sin + z*cos
+  return [
+    round6(pos[0] * cos + pos[2] * sin),
+    pos[1],
+    round6(-pos[0] * sin + pos[2] * cos),
+  ];
+}
+
+function bakeMergedElements(
+  merged: MergedSceneState,
+  buildingRotationYDeg: number,
+): BlueprintElement[] {
+  const rotRad = (buildingRotationYDeg * Math.PI) / 180;
+  const hasRot = Math.abs(rotRad) >= 1e-9;
+
+  return merged.elements
+    .filter((el) => !el.isDeleted)
+    .map((el) => {
+      const {
+        effectivePosition,
+        effectiveRotation,
+        effectiveScale,
+        isDeleted: _isDeleted,
+        isHidden: _isHidden,
+        isUserAdded: _isUserAdded,
+        customMaterial,
+        effectiveDeform,
+        ...rest
+      } = el;
+
+      const bakedPos = rotatePositionAroundY(effectivePosition, rotRad);
+      const bakedRot: Vec3 = [
+        effectiveRotation[0],
+        hasRot ? round6(effectiveRotation[1] + rotRad) : effectiveRotation[1],
+        effectiveRotation[2],
+      ];
+
+      return {
+        ...structuredClone(rest),
+        position: bakedPos,
+        rotation: bakedRot,
+        scale: [effectiveScale[0], effectiveScale[1], effectiveScale[2]] as Vec3,
+        colorOverride: customMaterial?.color ?? rest.colorOverride,
+        ...(effectiveDeform ? { deform: { ...effectiveDeform } } : {}),
+      } as BlueprintElement;
+    });
+}
+
+function resolveBakedReferenceImage(
+  blueprint: BuildingBlueprint,
+  studioState: StudioState,
+): string | undefined {
+  if (studioState.referenceImage !== undefined) {
+    return studioState.referenceImage === null
+      ? undefined
+      : studioState.referenceImage;
+  }
+  return blueprint.referenceImage;
+}
+
+/**
+ * Bakes active studio overrides (transforms, deletions, user-added elements,
+ * material colors, detail level, lighting, and whole-building Y-rotation)
+ * into a clean validated blueprint without mutating the input blueprint.
+ */
+export function bakeStudioStateIntoBlueprint(
+  blueprint: BuildingBlueprint,
+  studioState: StudioState,
+): BuildingBlueprint {
+  const merged = mergeBlueprintWithStudioState(blueprint, studioState);
+  const bakedElements = bakeMergedElements(
+    merged,
+    studioState.buildingRotationY ?? 0,
+  );
+  const referenceImage = resolveBakedReferenceImage(blueprint, studioState);
+
+  return BuildingBlueprintSchema.parse({
+    ...blueprint,
+    footprint: { ...blueprint.footprint },
+    palette: { ...merged.palette },
+    defaultDetailLevel: merged.detailLevel,
+    defaultLighting: { ...merged.lighting },
+    ...(blueprint.defaultDeform || studioState.buildingDeform
+      ? { defaultDeform: { ...merged.buildingDeform } }
+      : {}),
+    ...(Object.keys(merged.materialOverrides).length > 0
+      ? { defaultMaterialOverrides: structuredClone(merged.materialOverrides) }
+      : {}),
+    elements: bakedElements,
+    ...(referenceImage !== undefined ? { referenceImage } : {}),
+    ...(blueprint.meta ? { meta: structuredClone(blueprint.meta) } : {}),
+  });
+}
+
+/**
+ * Non-destructive Bake-as-Copy: creates a brand-new validated `BuildingBlueprint`
+ * with `newSlug` and `newName`, baking effective transforms, deletions,
+ * `userAddedElements`, palette, lighting, `detailLevel`, AND `buildingRotationY`
+ * (so the copy stands cleanly at `buildingRotationY = 0`), while NEVER mutating
+ * the original `blueprint` or `studioState`.
+ */
+export function createBakedCopyBlueprint(
+  blueprint: BuildingBlueprint,
+  studioState: StudioState,
+  newSlug: string,
+  newName: string,
+): BuildingBlueprint {
+  const merged = mergeBlueprintWithStudioState(blueprint, studioState);
+  const bakedElements = bakeMergedElements(
+    merged,
+    studioState.buildingRotationY ?? 0,
+  );
+  const referenceImage = resolveBakedReferenceImage(blueprint, studioState);
+  const prevMeta = blueprint.meta ? structuredClone(blueprint.meta) : {};
+
+  return BuildingBlueprintSchema.parse({
+    schemaVersion: blueprint.schemaVersion,
+    slug: newSlug,
+    name: newName,
+    description: blueprint.description,
+    footprint: { ...blueprint.footprint },
+    palette: { ...merged.palette },
+    defaultDetailLevel: merged.detailLevel,
+    defaultLighting: { ...merged.lighting },
+    ...(blueprint.defaultDeform || studioState.buildingDeform
+      ? { defaultDeform: { ...merged.buildingDeform } }
+      : {}),
+    ...(Object.keys(merged.materialOverrides).length > 0
+      ? { defaultMaterialOverrides: structuredClone(merged.materialOverrides) }
+      : {}),
+    elements: bakedElements,
+    ...(referenceImage !== undefined ? { referenceImage } : {}),
+    meta: {
+      ...prevMeta,
+      bakedFrom: blueprint.slug,
+      bakedAt: new Date().toISOString(),
+    },
+  });
+}

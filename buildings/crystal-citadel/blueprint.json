@@ -1,0 +1,3195 @@
+{
+  "schemaVersion": 1,
+  "slug": "crystal-citadel",
+  "name": "Парящая Кристальная Цитадель",
+  "description": "Stylized floating magical crystal citadel built with high-craft chiseled rock island, recessed curved arcades, Gothic tracery, Fresnel faceted crystals, Auto-PBR hand-paint textures, and 3D leaf/grass particles.",
+  "footprint": {
+    "width": 5,
+    "depth": 5
+  },
+  "palette": {
+    "wall": "#d6cedc",
+    "roof": "#a65c9a",
+    "trim": "#ebe4f2",
+    "stone": "#c7bfd0",
+    "wood": "#7a543c",
+    "glass": "#f5b850",
+    "crystal": "#f664ec",
+    "gold": "#e6aa3e",
+    "foliage": "#4c8d32",
+    "grass": "#79bc3d",
+    "accent": "#b48a6b"
+  },
+  "defaultDetailLevel": 100,
+  "defaultLighting": {
+    "sunColor": "#fff2de",
+    "sunIntensity": 2.18,
+    "sunAzimuth": -48,
+    "sunElevation": 48,
+    "shadowSoftness": 6,
+    "shadowOpacity": 0.22,
+    "shadowTint": "#8573a0",
+    "hemiSkyColor": "#e2ebff",
+    "hemiGroundColor": "#ceb3a0",
+    "hemiIntensity": 0.62,
+    "fillColor": "#b7a4dc",
+    "fillIntensity": 0.3,
+    "aoEnabled": true,
+    "aoIntensity": 3.1,
+    "aoRadius": 0.5,
+    "aoDistanceFalloff": 0.68,
+    "aoTint": "#5e4a76",
+    "exposure": 1.05,
+    "handPaintStrength": 0.68,
+    "envIntensity": 0.34
+  },
+  "defaultMaterialOverrides": {
+    "wall": {
+      "handPaintBlend": 0.58,
+      "texture": {
+        "url": "/api/buildings/crystal-citadel/textures/ashlar_stone.png",
+        "repeat": [
+          1.35,
+          1.35
+        ],
+        "offset": [
+          0,
+          0
+        ],
+        "rotation": 0,
+        "normalStrength": 1.45,
+        "normalInvertY": false,
+        "roughnessLevel": 0.86,
+        "roughnessContrast": 1,
+        "aoStrength": 1.1,
+        "bumpScale": 0.022,
+        "tint": "#ffffff",
+        "handPaintBlend": 0.58
+      }
+    },
+    "stone": {
+      "handPaintBlend": 0.62,
+      "texture": {
+        "url": "/api/buildings/crystal-citadel/textures/ashlar_stone.png",
+        "repeat": [
+          1.55,
+          1.55
+        ],
+        "offset": [
+          0,
+          0
+        ],
+        "rotation": 0,
+        "normalStrength": 1.85,
+        "normalInvertY": false,
+        "roughnessLevel": 0.89,
+        "roughnessContrast": 1.05,
+        "aoStrength": 1.25,
+        "bumpScale": 0.028,
+        "tint": "#ffffff",
+        "handPaintBlend": 0.62
+      }
+    },
+    "accent": {
+      "handPaintBlend": 0.48,
+      "texture": {
+        "url": "/api/buildings/crystal-citadel/textures/cliff_rock.png",
+        "repeat": [
+          0.9,
+          0.9
+        ],
+        "offset": [
+          0,
+          0
+        ],
+        "rotation": 0,
+        "normalStrength": 2.35,
+        "normalInvertY": false,
+        "roughnessLevel": 0.9,
+        "roughnessContrast": 1.15,
+        "aoStrength": 1.45,
+        "bumpScale": 0.036,
+        "tint": "#ffffff",
+        "handPaintBlend": 0.48
+      }
+    },
+    "roof": {
+      "handPaintBlend": 0.55,
+      "texture": {
+        "url": "/api/buildings/crystal-citadel/textures/painted_dome.png",
+        "repeat": [
+          1.3,
+          1.3
+        ],
+        "offset": [
+          0,
+          0
+        ],
+        "rotation": 0,
+        "normalStrength": 0.85,
+        "normalInvertY": false,
+        "roughnessLevel": 0.78,
+        "roughnessContrast": 0.95,
+        "aoStrength": 0.75,
+        "bumpScale": 0.014,
+        "tint": "#ffffff",
+        "handPaintBlend": 0.55
+      }
+    },
+    "gold": {
+      "metalness": 0.46,
+      "handPaintBlend": 0.22,
+      "texture": {
+        "url": "/api/buildings/crystal-citadel/textures/gold_filigree.png",
+        "repeat": [
+          1.1,
+          1.1
+        ],
+        "offset": [
+          0,
+          0
+        ],
+        "rotation": 0,
+        "normalStrength": 1.9,
+        "normalInvertY": false,
+        "roughnessLevel": 0.34,
+        "roughnessContrast": 1.1,
+        "aoStrength": 0.95,
+        "bumpScale": 0.025,
+        "tint": "#ffefa8",
+        "handPaintBlend": 0.22
+      }
+    },
+    "grass": {
+      "handPaintBlend": 0.48,
+      "texture": {
+        "url": "/api/buildings/crystal-citadel/textures/stylized_turf.png",
+        "repeat": [
+          1.5,
+          1.5
+        ],
+        "offset": [
+          0,
+          0
+        ],
+        "rotation": 0,
+        "normalStrength": 0.8,
+        "normalInvertY": false,
+        "roughnessLevel": 0.88,
+        "roughnessContrast": 0.9,
+        "aoStrength": 0.75,
+        "bumpScale": 0.015,
+        "tint": "#ffffff",
+        "handPaintBlend": 0.48
+      }
+    }
+  },
+  "referenceImage": "/api/buildings/crystal-citadel/reference",
+  "elements": [
+    {
+      "id": "floating-rock-island",
+      "name": "Floating Chiseled Rock Island",
+      "type": "floating_rock_island",
+      "category": "structure",
+      "minDetail": 0,
+      "groupId": "island",
+      "position": [
+        0,
+        0.2,
+        0
+      ],
+      "rotation": [
+        0,
+        0.15,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "accent",
+      "params": {
+        "radius": 2.48,
+        "height": 1.26,
+        "rimOverhang": 0.19,
+        "radialSegments": 20,
+        "verticalRings": 8,
+        "cragCount": 10,
+        "fractureDepth": 0.34,
+        "grassCap": true,
+        "grassInset": 0.18,
+        "grassHeight": 0.15,
+        "grassColor": "#78bc3c",
+        "grassTufts": true,
+        "grassTuftDensity": 1.35,
+        "seed": 17
+      }
+    },
+    {
+      "id": "front-forecourt-paving",
+      "name": "Front Courtyard Paving",
+      "type": "custom_lathe",
+      "category": "structure",
+      "minDetail": 0,
+      "groupId": "island",
+      "position": [
+        0,
+        1.58,
+        1.26
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1.05,
+        1,
+        0.78
+      ],
+      "materialSlot": "stone",
+      "colorOverride": "#d4c8b6",
+      "params": {
+        "profile": [
+          [
+            0.74,
+            0
+          ],
+          [
+            0.76,
+            0.04
+          ],
+          [
+            0.7,
+            0.06
+          ],
+          [
+            0.01,
+            0.06
+          ]
+        ],
+        "segments": 20,
+        "flatShaded": false
+      }
+    },
+    {
+      "id": "perimeter-arcade-ring",
+      "name": "360° Recessed Arched Perimeter Wall",
+      "type": "curved_arcade_ring",
+      "category": "structure",
+      "minDetail": 0,
+      "groupId": "perimeter",
+      "position": [
+        0,
+        1.57,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "wall",
+      "colorOverride": "#d6cedc",
+      "params": {
+        "radius": 2.02,
+        "height": 0.46,
+        "thickness": 0.21,
+        "archCount": 22,
+        "arcStart": 0,
+        "arcAngle": 6.283185307179586,
+        "archStyle": "arched",
+        "archWidthRatio": 0.56,
+        "archHeightRatio": 0.68,
+        "recessDepth": 0.115,
+        "openThrough": false,
+        "backingColor": "#31273e",
+        "glowingBacking": false,
+        "archTrimSlot": "trim",
+        "archTrimColor": "#e7e0ee",
+        "pilasters": true,
+        "plinthHeight": 0.065,
+        "corniceHeight": 0.065,
+        "crenellations": false
+      }
+    },
+    {
+      "id": "citadel-inner-plinth",
+      "name": "Inner Citadel Plinth",
+      "type": "custom_lathe",
+      "category": "structure",
+      "minDetail": 0,
+      "groupId": "core",
+      "position": [
+        0,
+        1.59,
+        -0.18
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1.02,
+        1,
+        0.72
+      ],
+      "materialSlot": "stone",
+      "colorOverride": "#c8c0d0",
+      "params": {
+        "profile": [
+          [
+            1.22,
+            0
+          ],
+          [
+            1.24,
+            0.78
+          ],
+          [
+            1.18,
+            0.84
+          ],
+          [
+            0.01,
+            0.84
+          ]
+        ],
+        "segments": 24,
+        "flatShaded": false
+      }
+    },
+    {
+      "id": "central-keep-base",
+      "name": "Central Keep Base Drum",
+      "type": "custom_lathe",
+      "category": "structure",
+      "minDetail": 0,
+      "groupId": "central-keep",
+      "position": [
+        0,
+        2.37,
+        -0.52
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "wall",
+      "colorOverride": "#d4ccda",
+      "params": {
+        "profile": [
+          [
+            0.48,
+            0
+          ],
+          [
+            0.44,
+            0.55
+          ],
+          [
+            0.4,
+            1.15
+          ],
+          [
+            0.44,
+            1.2
+          ],
+          [
+            0.44,
+            1.25
+          ],
+          [
+            0.01,
+            1.25
+          ]
+        ],
+        "segments": 24,
+        "flatShaded": false
+      }
+    },
+    {
+      "id": "central-keep-chalice",
+      "name": "Central Keep Gothic Chalice Shaft",
+      "type": "ornate_crown",
+      "category": "structure",
+      "minDetail": 0,
+      "groupId": "central-keep",
+      "position": [
+        0,
+        3.59,
+        -0.52
+      ],
+      "rotation": [
+        0,
+        0.5235987755982988,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "wall",
+      "colorOverride": "#dcd4e3",
+      "params": {
+        "style": "gothic_chalice",
+        "radius": 0.37,
+        "topRadius": 0.52,
+        "height": 1.06,
+        "segments": 24,
+        "ribCount": 6,
+        "accentSlot": "crystal",
+        "accentColor": "#f256ec"
+      }
+    },
+    {
+      "id": "central-keep-crown-gallery",
+      "name": "Central Keep Crystal Crown Gallery",
+      "type": "curved_arcade_ring",
+      "category": "structure",
+      "minDetail": 0,
+      "groupId": "central-keep",
+      "position": [
+        0,
+        4.61,
+        -0.52
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "wall",
+      "colorOverride": "#dfd8e6",
+      "params": {
+        "radius": 0.465,
+        "height": 0.31,
+        "thickness": 0.16,
+        "archCount": 8,
+        "arcStart": 0,
+        "arcAngle": 6.283185307179586,
+        "archStyle": "pointed",
+        "archWidthRatio": 0.54,
+        "archHeightRatio": 0.72,
+        "recessDepth": 0.08,
+        "openThrough": false,
+        "glowingBacking": true,
+        "backingSlot": "crystal",
+        "backingColor": "#f86cee",
+        "archTrimSlot": "gold",
+        "archTrimColor": "#e6ac40",
+        "pilasters": true,
+        "plinthHeight": 0.035,
+        "corniceHeight": 0.048,
+        "crenellations": false
+      }
+    },
+    {
+      "id": "ruby-spire-shaft",
+      "name": "Tall Ruby Spire Flared Shaft",
+      "type": "custom_lathe",
+      "category": "structure",
+      "minDetail": 0,
+      "groupId": "left-spires",
+      "position": [
+        -0.85,
+        1.95,
+        0.26
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "wall",
+      "colorOverride": "#dcd4e2",
+      "params": {
+        "profile": [
+          [
+            0.44,
+            0
+          ],
+          [
+            0.43,
+            0.44
+          ],
+          [
+            0.46,
+            0.48
+          ],
+          [
+            0.44,
+            0.54
+          ],
+          [
+            0.39,
+            0.62
+          ],
+          [
+            0.28,
+            1.02
+          ],
+          [
+            0.2,
+            1.52
+          ],
+          [
+            0.15,
+            1.98
+          ],
+          [
+            0.19,
+            2.04
+          ],
+          [
+            0.29,
+            2.14
+          ],
+          [
+            0.28,
+            2.22
+          ],
+          [
+            0.16,
+            2.28
+          ],
+          [
+            0.14,
+            2.42
+          ],
+          [
+            0.2,
+            2.5
+          ],
+          [
+            0.01,
+            2.5
+          ]
+        ],
+        "segments": 24,
+        "flatShaded": false
+      }
+    },
+    {
+      "id": "amethyst-spire-shaft",
+      "name": "Outer Left Amethyst Spire Shaft",
+      "type": "custom_lathe",
+      "category": "structure",
+      "minDetail": 0,
+      "groupId": "left-spires",
+      "position": [
+        -1.38,
+        1.97,
+        0.1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "wall",
+      "colorOverride": "#d6cedb",
+      "params": {
+        "profile": [
+          [
+            0.19,
+            0
+          ],
+          [
+            0.15,
+            0.16
+          ],
+          [
+            0.14,
+            1.52
+          ],
+          [
+            0.18,
+            1.68
+          ],
+          [
+            0.26,
+            1.82
+          ],
+          [
+            0.26,
+            1.88
+          ],
+          [
+            0.19,
+            1.9
+          ],
+          [
+            0.01,
+            1.9
+          ]
+        ],
+        "segments": 20,
+        "flatShaded": false
+      }
+    },
+    {
+      "id": "mid-left-turret-shaft",
+      "name": "Mid-Left Pink Turret Shaft",
+      "type": "custom_lathe",
+      "category": "structure",
+      "minDetail": 0,
+      "groupId": "left-spires",
+      "position": [
+        -0.46,
+        2.8,
+        0.1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "wall",
+      "colorOverride": "#d4ccda",
+      "params": {
+        "profile": [
+          [
+            0.17,
+            0
+          ],
+          [
+            0.15,
+            0.56
+          ],
+          [
+            0.22,
+            0.7
+          ],
+          [
+            0.22,
+            0.76
+          ],
+          [
+            0.01,
+            0.76
+          ]
+        ],
+        "segments": 18,
+        "flatShaded": false
+      }
+    },
+    {
+      "id": "front-right-rotunda",
+      "name": "Front-Right Flared Tiered Rotunda",
+      "type": "ornate_crown",
+      "category": "structure",
+      "minDetail": 0,
+      "groupId": "right-rotunda",
+      "position": [
+        0.72,
+        2.37,
+        0.24
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "wall",
+      "colorOverride": "#d7cfdd",
+      "params": {
+        "style": "flared_rotunda",
+        "radius": 0.34,
+        "topRadius": 0.62,
+        "height": 1.48,
+        "segments": 24,
+        "tiers": 2,
+        "ribCount": 10,
+        "dentilCount": 12,
+        "trimSlot": "gold",
+        "trimColor": "#e6aa3e"
+      }
+    },
+    {
+      "id": "front-right-annex-drum",
+      "name": "Front-Right Lower Annex Gallery",
+      "type": "curved_arcade_ring",
+      "category": "structure",
+      "minDetail": 0,
+      "groupId": "right-rotunda",
+      "position": [
+        0.68,
+        1.95,
+        0.84
+      ],
+      "rotation": [
+        0,
+        0.25,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "wall",
+      "colorOverride": "#d4ccda",
+      "params": {
+        "radius": 0.455,
+        "height": 0.36,
+        "thickness": 0.16,
+        "archCount": 8,
+        "arcStart": 0,
+        "arcAngle": 6.283185307179586,
+        "archStyle": "arched",
+        "archWidthRatio": 0.54,
+        "archHeightRatio": 0.64,
+        "recessDepth": 0.08,
+        "openThrough": false,
+        "glowingBacking": true,
+        "backingSlot": "glass",
+        "backingColor": "#f5b850",
+        "archTrimSlot": "trim",
+        "archTrimColor": "#e9e2f0",
+        "pilasters": true,
+        "plinthHeight": 0.045,
+        "corniceHeight": 0.05
+      }
+    },
+    {
+      "id": "right-outer-colonnade",
+      "name": "Right Semicircular Arched Colonnade",
+      "type": "curved_arcade_ring",
+      "category": "structure",
+      "minDetail": 0,
+      "groupId": "right-wing",
+      "position": [
+        1.14,
+        1.95,
+        -0.1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "wall",
+      "colorOverride": "#d0c8d6",
+      "params": {
+        "radius": 0.6,
+        "height": 0.5,
+        "thickness": 0.22,
+        "archCount": 10,
+        "arcStart": 0,
+        "arcAngle": 6.283185307179586,
+        "archStyle": "pointed",
+        "archWidthRatio": 0.56,
+        "archHeightRatio": 0.66,
+        "recessDepth": 0.1,
+        "openThrough": false,
+        "backingColor": "#342942",
+        "archTrimSlot": "trim",
+        "archTrimColor": "#e5deec",
+        "pilasters": true,
+        "plinthHeight": 0.055,
+        "corniceHeight": 0.06
+      }
+    },
+    {
+      "id": "mid-right-annex-drum",
+      "name": "Mid-Right Domed Wing",
+      "type": "custom_lathe",
+      "category": "structure",
+      "minDetail": 0,
+      "groupId": "right-wing",
+      "position": [
+        0.98,
+        2.4,
+        -0.6
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "wall",
+      "colorOverride": "#d0c8d6",
+      "params": {
+        "profile": [
+          [
+            0.46,
+            0
+          ],
+          [
+            0.45,
+            0.24
+          ],
+          [
+            0.48,
+            0.28
+          ],
+          [
+            0.01,
+            0.28
+          ]
+        ],
+        "segments": 22,
+        "flatShaded": false
+      }
+    },
+    {
+      "id": "rear-left-keep-drum",
+      "name": "Rear-Left Crenellated Keep Arcade",
+      "type": "curved_arcade_ring",
+      "category": "structure",
+      "minDetail": 0,
+      "groupId": "rear-left",
+      "position": [
+        -0.92,
+        2.33,
+        -0.82
+      ],
+      "rotation": [
+        0,
+        0.15,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "wall",
+      "colorOverride": "#d2cad8",
+      "params": {
+        "radius": 0.66,
+        "height": 1.02,
+        "thickness": 0.24,
+        "archCount": 10,
+        "arcStart": 0,
+        "arcAngle": 6.283185307179586,
+        "archStyle": "pointed",
+        "archWidthRatio": 0.48,
+        "archHeightRatio": 0.46,
+        "recessDepth": 0.11,
+        "openThrough": false,
+        "backingColor": "#322740",
+        "archTrimSlot": "trim",
+        "archTrimColor": "#e4ddeb",
+        "pilasters": true,
+        "plinthHeight": 0.12,
+        "corniceHeight": 0.08,
+        "crenellations": true,
+        "merlonHeight": 0.145,
+        "merlonCount": 12
+      }
+    },
+    {
+      "id": "rear-left-keep-skirt",
+      "name": "Rear-Left Keep Flared Molding",
+      "type": "custom_lathe",
+      "category": "trim",
+      "minDetail": 25,
+      "groupId": "rear-left",
+      "position": [
+        -0.92,
+        2.95,
+        -0.82
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "trim",
+      "colorOverride": "#dfd8e6",
+      "params": {
+        "profile": [
+          [
+            0.64,
+            0
+          ],
+          [
+            0.72,
+            0.05
+          ],
+          [
+            0.72,
+            0.1
+          ],
+          [
+            0.65,
+            0.16
+          ]
+        ],
+        "segments": 24,
+        "flatShaded": false
+      }
+    },
+    {
+      "id": "rear-central-bastion-lower",
+      "name": "Rear Retaining Bastion Lower",
+      "type": "facade_wall",
+      "category": "structure",
+      "minDetail": 0,
+      "groupId": "rear-bastion",
+      "position": [
+        0,
+        1.59,
+        -0.96
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "stone",
+      "colorOverride": "#c9c1d0",
+      "params": {
+        "width": 1.66,
+        "height": 0.84,
+        "depth": 0.78,
+        "wallThickness": 0.2,
+        "quoins": true,
+        "plinthHeight": 0.12,
+        "cornice": true,
+        "corniceHeight": 0.09,
+        "bevelSize": 0.03
+      }
+    },
+    {
+      "id": "rear-central-bastion-upper",
+      "name": "Rear Arched Gallery Wall",
+      "type": "facade_wall",
+      "category": "structure",
+      "minDetail": 0,
+      "groupId": "rear-bastion",
+      "position": [
+        0,
+        2.43,
+        -0.9
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "wall",
+      "colorOverride": "#d4ccda",
+      "params": {
+        "width": 1.34,
+        "height": 0.56,
+        "depth": 0.66,
+        "wallThickness": 0.18,
+        "quoins": false,
+        "plinthHeight": 0.05,
+        "cornice": true,
+        "corniceHeight": 0.07,
+        "bevelSize": 0.028,
+        "openings": {
+          "back": [
+            {
+              "rowY": 0.09,
+              "count": 5,
+              "width": 0.14,
+              "height": 0.3,
+              "style": "pointed",
+              "mullions": false,
+              "hasSill": true,
+              "glowing": false,
+              "glassColor": "#322740"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "central-gothic-portal",
+      "name": "Central Double-Tier Gothic Portal",
+      "type": "ornate_crown",
+      "category": "structure",
+      "minDetail": 0,
+      "groupId": "portal",
+      "position": [
+        0,
+        1.95,
+        0.64
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "wall",
+      "colorOverride": "#d8d0df",
+      "params": {
+        "style": "gothic_portal",
+        "width": 0.96,
+        "height": 1.62,
+        "depth": 0.58,
+        "tiers": 2,
+        "hasOculus": true,
+        "trimColor": "#eae3f2",
+        "accentSlot": "crystal",
+        "accentColor": "#ee52ea"
+      }
+    },
+    {
+      "id": "front-right-plum-dome",
+      "name": "Front-Right Plum-Gold Dome",
+      "type": "dome",
+      "category": "structure",
+      "minDetail": 0,
+      "groupId": "right-rotunda",
+      "position": [
+        0.72,
+        3.83,
+        0.24
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "roof",
+      "colorOverride": "#a65c9a",
+      "params": {
+        "radius": 0.505,
+        "height": 0.35,
+        "drumHeight": 0.04,
+        "ribs": 0,
+        "lantern": false,
+        "finial": true,
+        "segments": 24
+      }
+    },
+    {
+      "id": "front-right-dome-filigree",
+      "name": "Front-Right Dome Gold Filigree Band",
+      "type": "ornate_crown",
+      "category": "trim",
+      "minDetail": 20,
+      "groupId": "right-rotunda",
+      "position": [
+        0.72,
+        3.85,
+        0.24
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "gold",
+      "params": {
+        "style": "filigree_band",
+        "radius": 0.525,
+        "topRadius": 0.48,
+        "height": 0.16,
+        "ribCount": 14,
+        "trimSlot": "gold"
+      }
+    },
+    {
+      "id": "front-right-annex-dome",
+      "name": "Lower Front-Right Plum Dome",
+      "type": "dome",
+      "category": "structure",
+      "minDetail": 0,
+      "groupId": "right-rotunda",
+      "position": [
+        0.68,
+        2.29,
+        0.84
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "roof",
+      "colorOverride": "#a65c9a",
+      "params": {
+        "radius": 0.445,
+        "height": 0.27,
+        "drumHeight": 0.02,
+        "ribs": 0,
+        "lantern": false,
+        "finial": true,
+        "segments": 22
+      }
+    },
+    {
+      "id": "annex-dome-filigree",
+      "name": "Lower Annex Gold Filigree Band",
+      "type": "ornate_crown",
+      "category": "trim",
+      "minDetail": 30,
+      "groupId": "right-rotunda",
+      "position": [
+        0.68,
+        2.3,
+        0.84
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "gold",
+      "params": {
+        "style": "filigree_band",
+        "radius": 0.46,
+        "topRadius": 0.425,
+        "height": 0.11,
+        "ribCount": 12,
+        "trimSlot": "gold"
+      }
+    },
+    {
+      "id": "mid-right-annex-dome",
+      "name": "Mid-Right Plum Dome",
+      "type": "dome",
+      "category": "structure",
+      "minDetail": 15,
+      "groupId": "right-wing",
+      "position": [
+        0.98,
+        2.65,
+        -0.6
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "roof",
+      "colorOverride": "#a65c9a",
+      "params": {
+        "radius": 0.445,
+        "height": 0.28,
+        "drumHeight": 0.02,
+        "ribs": 0,
+        "lantern": false,
+        "finial": false,
+        "segments": 20
+      }
+    },
+    {
+      "id": "mid-right-dome-filigree",
+      "name": "Mid-Right Dome Gold Filigree Band",
+      "type": "ornate_crown",
+      "category": "trim",
+      "minDetail": 35,
+      "groupId": "right-wing",
+      "position": [
+        0.98,
+        2.66,
+        -0.6
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "gold",
+      "params": {
+        "style": "filigree_band",
+        "radius": 0.455,
+        "topRadius": 0.42,
+        "height": 0.1,
+        "ribCount": 10,
+        "trimSlot": "gold"
+      }
+    },
+    {
+      "id": "rear-left-lavender-dome",
+      "name": "Rear-Left Lavender Ribbed Dome",
+      "type": "dome",
+      "category": "structure",
+      "minDetail": 0,
+      "groupId": "rear-left",
+      "position": [
+        -0.92,
+        3.33,
+        -0.82
+      ],
+      "rotation": [
+        0,
+        0.2,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "roof",
+      "colorOverride": "#8b68bc",
+      "params": {
+        "radius": 0.565,
+        "height": 0.41,
+        "drumHeight": 0.04,
+        "ribs": 10,
+        "lantern": false,
+        "finial": true,
+        "segments": 24
+      }
+    },
+    {
+      "id": "rear-left-dome-filigree",
+      "name": "Rear-Left Dome Gold Filigree Band",
+      "type": "ornate_crown",
+      "category": "trim",
+      "minDetail": 30,
+      "groupId": "rear-left",
+      "position": [
+        -0.92,
+        3.35,
+        -0.82
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "gold",
+      "params": {
+        "style": "filigree_band",
+        "radius": 0.575,
+        "topRadius": 0.535,
+        "height": 0.13,
+        "ribCount": 14,
+        "trimSlot": "gold"
+      }
+    },
+    {
+      "id": "rear-right-dome-drum",
+      "name": "Rear-Right Upper Drum",
+      "type": "custom_lathe",
+      "category": "structure",
+      "minDetail": 0,
+      "groupId": "rear-right",
+      "position": [
+        0.58,
+        2.87,
+        -1.22
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "wall",
+      "colorOverride": "#d1c9d8",
+      "params": {
+        "profile": [
+          [
+            0.37,
+            0
+          ],
+          [
+            0.36,
+            0.46
+          ],
+          [
+            0.39,
+            0.5
+          ],
+          [
+            0.01,
+            0.5
+          ]
+        ],
+        "segments": 20,
+        "flatShaded": false
+      }
+    },
+    {
+      "id": "rear-right-plum-dome",
+      "name": "Rear-Right Plum Dome",
+      "type": "dome",
+      "category": "structure",
+      "minDetail": 15,
+      "groupId": "rear-right",
+      "position": [
+        0.58,
+        3.35,
+        -1.22
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "roof",
+      "colorOverride": "#a65c9a",
+      "params": {
+        "radius": 0.355,
+        "height": 0.26,
+        "drumHeight": 0.02,
+        "ribs": 0,
+        "lantern": false,
+        "finial": false,
+        "segments": 18
+      }
+    },
+    {
+      "id": "rear-right-crystal-turret-shaft",
+      "name": "Rear-Right Crystal Turret",
+      "type": "custom_lathe",
+      "category": "structure",
+      "minDetail": 25,
+      "groupId": "rear-right",
+      "position": [
+        0.48,
+        2.97,
+        -0.86
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "wall",
+      "colorOverride": "#d6cedb",
+      "params": {
+        "profile": [
+          [
+            0.16,
+            0
+          ],
+          [
+            0.14,
+            0.46
+          ],
+          [
+            0.2,
+            0.58
+          ],
+          [
+            0.2,
+            0.64
+          ],
+          [
+            0.01,
+            0.64
+          ]
+        ],
+        "segments": 18,
+        "flatShaded": false
+      }
+    },
+    {
+      "id": "rear-left-crystal-turret-shaft",
+      "name": "Rear-Left Crystal Turret",
+      "type": "custom_lathe",
+      "category": "structure",
+      "minDetail": 30,
+      "groupId": "rear-left",
+      "position": [
+        -0.48,
+        2.93,
+        -1.42
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "wall",
+      "colorOverride": "#d6cedb",
+      "params": {
+        "profile": [
+          [
+            0.16,
+            0
+          ],
+          [
+            0.14,
+            0.48
+          ],
+          [
+            0.2,
+            0.58
+          ],
+          [
+            0.2,
+            0.64
+          ],
+          [
+            0.01,
+            0.64
+          ]
+        ],
+        "segments": 18,
+        "flatShaded": false
+      }
+    },
+    {
+      "id": "front-right-mini-bartizan",
+      "name": "Front-Right Mini Turret",
+      "type": "bartizan",
+      "category": "trim",
+      "minDetail": 50,
+      "groupId": "right-rotunda",
+      "position": [
+        0.84,
+        2.57,
+        0.6
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "wall",
+      "colorOverride": "#d7cfdd",
+      "params": {
+        "radius": 0.14,
+        "height": 0.24,
+        "spireHeight": 0.22,
+        "corbelHeight": 0.14,
+        "windowCount": 2,
+        "finial": false
+      }
+    },
+    {
+      "id": "rear-bastion-merlon-1",
+      "name": "Bastion Merlon 1",
+      "type": "custom_extrude",
+      "category": "trim",
+      "minDetail": 35,
+      "groupId": "rear-bastion",
+      "position": [
+        -0.58,
+        2.98,
+        -1.21
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "wall",
+      "colorOverride": "#d8d0e2",
+      "params": {
+        "points": [
+          [
+            -0.075,
+            0
+          ],
+          [
+            0.075,
+            0
+          ],
+          [
+            0.075,
+            0.14
+          ],
+          [
+            -0.075,
+            0.14
+          ]
+        ],
+        "depth": 0.1,
+        "bevelSize": 0.014,
+        "bevelThickness": 0.014,
+        "bevelSegments": 2,
+        "centerZ": true
+      }
+    },
+    {
+      "id": "rear-bastion-merlon-2",
+      "name": "Bastion Merlon 2",
+      "type": "custom_extrude",
+      "category": "trim",
+      "minDetail": 35,
+      "groupId": "rear-bastion",
+      "position": [
+        -0.348,
+        2.98,
+        -1.21
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "wall",
+      "colorOverride": "#d8d0e2",
+      "params": {
+        "points": [
+          [
+            -0.075,
+            0
+          ],
+          [
+            0.075,
+            0
+          ],
+          [
+            0.075,
+            0.14
+          ],
+          [
+            -0.075,
+            0.14
+          ]
+        ],
+        "depth": 0.1,
+        "bevelSize": 0.014,
+        "bevelThickness": 0.014,
+        "bevelSegments": 2,
+        "centerZ": true
+      }
+    },
+    {
+      "id": "rear-bastion-merlon-3",
+      "name": "Bastion Merlon 3",
+      "type": "custom_extrude",
+      "category": "trim",
+      "minDetail": 35,
+      "groupId": "rear-bastion",
+      "position": [
+        -0.116,
+        2.98,
+        -1.21
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "wall",
+      "colorOverride": "#d8d0e2",
+      "params": {
+        "points": [
+          [
+            -0.075,
+            0
+          ],
+          [
+            0.075,
+            0
+          ],
+          [
+            0.075,
+            0.14
+          ],
+          [
+            -0.075,
+            0.14
+          ]
+        ],
+        "depth": 0.1,
+        "bevelSize": 0.014,
+        "bevelThickness": 0.014,
+        "bevelSegments": 2,
+        "centerZ": true
+      }
+    },
+    {
+      "id": "rear-bastion-merlon-4",
+      "name": "Bastion Merlon 4",
+      "type": "custom_extrude",
+      "category": "trim",
+      "minDetail": 35,
+      "groupId": "rear-bastion",
+      "position": [
+        0.116,
+        2.98,
+        -1.21
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "wall",
+      "colorOverride": "#d8d0e2",
+      "params": {
+        "points": [
+          [
+            -0.075,
+            0
+          ],
+          [
+            0.075,
+            0
+          ],
+          [
+            0.075,
+            0.14
+          ],
+          [
+            -0.075,
+            0.14
+          ]
+        ],
+        "depth": 0.1,
+        "bevelSize": 0.014,
+        "bevelThickness": 0.014,
+        "bevelSegments": 2,
+        "centerZ": true
+      }
+    },
+    {
+      "id": "rear-bastion-merlon-5",
+      "name": "Bastion Merlon 5",
+      "type": "custom_extrude",
+      "category": "trim",
+      "minDetail": 35,
+      "groupId": "rear-bastion",
+      "position": [
+        0.348,
+        2.98,
+        -1.21
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "wall",
+      "colorOverride": "#d8d0e2",
+      "params": {
+        "points": [
+          [
+            -0.075,
+            0
+          ],
+          [
+            0.075,
+            0
+          ],
+          [
+            0.075,
+            0.14
+          ],
+          [
+            -0.075,
+            0.14
+          ]
+        ],
+        "depth": 0.1,
+        "bevelSize": 0.014,
+        "bevelThickness": 0.014,
+        "bevelSegments": 2,
+        "centerZ": true
+      }
+    },
+    {
+      "id": "rear-bastion-merlon-6",
+      "name": "Bastion Merlon 6",
+      "type": "custom_extrude",
+      "category": "trim",
+      "minDetail": 35,
+      "groupId": "rear-bastion",
+      "position": [
+        0.58,
+        2.98,
+        -1.21
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "wall",
+      "colorOverride": "#d8d0e2",
+      "params": {
+        "points": [
+          [
+            -0.075,
+            0
+          ],
+          [
+            0.075,
+            0
+          ],
+          [
+            0.075,
+            0.14
+          ],
+          [
+            -0.075,
+            0.14
+          ]
+        ],
+        "depth": 0.1,
+        "bevelSize": 0.014,
+        "bevelThickness": 0.014,
+        "bevelSegments": 2,
+        "centerZ": true
+      }
+    },
+    {
+      "id": "rear-bastion-buttress-1",
+      "name": "Rear Buttress 1",
+      "type": "buttress",
+      "category": "support",
+      "minDetail": 35,
+      "groupId": "rear-bastion",
+      "position": [
+        -0.62,
+        1.59,
+        -1.38
+      ],
+      "rotation": [
+        0,
+        3.141592653589793,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "stone",
+      "colorOverride": "#d1c8d8",
+      "params": {
+        "width": 0.17,
+        "height": 0.72,
+        "depth": 0.22,
+        "tiers": 2,
+        "style": "sloped"
+      }
+    },
+    {
+      "id": "rear-bastion-buttress-2",
+      "name": "Rear Buttress 2",
+      "type": "buttress",
+      "category": "support",
+      "minDetail": 35,
+      "groupId": "rear-bastion",
+      "position": [
+        -0.22,
+        1.59,
+        -1.38
+      ],
+      "rotation": [
+        0,
+        3.141592653589793,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "stone",
+      "colorOverride": "#d1c8d8",
+      "params": {
+        "width": 0.17,
+        "height": 0.72,
+        "depth": 0.22,
+        "tiers": 2,
+        "style": "sloped"
+      }
+    },
+    {
+      "id": "rear-bastion-buttress-3",
+      "name": "Rear Buttress 3",
+      "type": "buttress",
+      "category": "support",
+      "minDetail": 35,
+      "groupId": "rear-bastion",
+      "position": [
+        0.22,
+        1.59,
+        -1.38
+      ],
+      "rotation": [
+        0,
+        3.141592653589793,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "stone",
+      "colorOverride": "#d1c8d8",
+      "params": {
+        "width": 0.17,
+        "height": 0.72,
+        "depth": 0.22,
+        "tiers": 2,
+        "style": "sloped"
+      }
+    },
+    {
+      "id": "rear-bastion-buttress-4",
+      "name": "Rear Buttress 4",
+      "type": "buttress",
+      "category": "support",
+      "minDetail": 35,
+      "groupId": "rear-bastion",
+      "position": [
+        0.62,
+        1.59,
+        -1.38
+      ],
+      "rotation": [
+        0,
+        3.141592653589793,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "stone",
+      "colorOverride": "#d1c8d8",
+      "params": {
+        "width": 0.17,
+        "height": 0.72,
+        "depth": 0.22,
+        "tiers": 2,
+        "style": "sloped"
+      }
+    },
+    {
+      "id": "left-stair-step-1",
+      "name": "Curved Stair Step 1",
+      "type": "custom_extrude",
+      "category": "structure",
+      "minDetail": 0,
+      "groupId": "left-stairs",
+      "position": [
+        -0.289,
+        1.59,
+        -1.513
+      ],
+      "rotation": [
+        0,
+        3.33,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "stone",
+      "colorOverride": "#cdc5d5",
+      "params": {
+        "points": [
+          [
+            -0.17,
+            0
+          ],
+          [
+            0.17,
+            0
+          ],
+          [
+            0.17,
+            0.106
+          ],
+          [
+            -0.17,
+            0.106
+          ]
+        ],
+        "depth": 0.26,
+        "bevelSize": 0.015,
+        "bevelThickness": 0.015,
+        "bevelSegments": 2,
+        "centerZ": true
+      }
+    },
+    {
+      "id": "left-stair-step-2",
+      "name": "Curved Stair Step 2",
+      "type": "custom_extrude",
+      "category": "structure",
+      "minDetail": 0,
+      "groupId": "left-stairs",
+      "position": [
+        -0.432,
+        1.59,
+        -1.468
+      ],
+      "rotation": [
+        0,
+        3.428,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "stone",
+      "colorOverride": "#cdc5d5",
+      "params": {
+        "points": [
+          [
+            -0.17,
+            0
+          ],
+          [
+            0.17,
+            0
+          ],
+          [
+            0.17,
+            0.216
+          ],
+          [
+            -0.17,
+            0.216
+          ]
+        ],
+        "depth": 0.26,
+        "bevelSize": 0.015,
+        "bevelThickness": 0.015,
+        "bevelSegments": 2,
+        "centerZ": true
+      }
+    },
+    {
+      "id": "left-stair-step-3",
+      "name": "Curved Stair Step 3",
+      "type": "custom_extrude",
+      "category": "structure",
+      "minDetail": 0,
+      "groupId": "left-stairs",
+      "position": [
+        -0.569,
+        1.59,
+        -1.41
+      ],
+      "rotation": [
+        0,
+        3.525,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "stone",
+      "colorOverride": "#cdc5d5",
+      "params": {
+        "points": [
+          [
+            -0.17,
+            0
+          ],
+          [
+            0.17,
+            0
+          ],
+          [
+            0.17,
+            0.326
+          ],
+          [
+            -0.17,
+            0.326
+          ]
+        ],
+        "depth": 0.26,
+        "bevelSize": 0.015,
+        "bevelThickness": 0.015,
+        "bevelSegments": 2,
+        "centerZ": true
+      }
+    },
+    {
+      "id": "left-stair-step-4",
+      "name": "Curved Stair Step 4",
+      "type": "custom_extrude",
+      "category": "structure",
+      "minDetail": 0,
+      "groupId": "left-stairs",
+      "position": [
+        -0.699,
+        1.59,
+        -1.339
+      ],
+      "rotation": [
+        0,
+        3.623,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "stone",
+      "colorOverride": "#cdc5d5",
+      "params": {
+        "points": [
+          [
+            -0.17,
+            0
+          ],
+          [
+            0.17,
+            0
+          ],
+          [
+            0.17,
+            0.436
+          ],
+          [
+            -0.17,
+            0.436
+          ]
+        ],
+        "depth": 0.26,
+        "bevelSize": 0.015,
+        "bevelThickness": 0.015,
+        "bevelSegments": 2,
+        "centerZ": true
+      }
+    },
+    {
+      "id": "left-stair-step-5",
+      "name": "Curved Stair Step 5",
+      "type": "custom_extrude",
+      "category": "structure",
+      "minDetail": 0,
+      "groupId": "left-stairs",
+      "position": [
+        -0.82,
+        1.59,
+        -1.256
+      ],
+      "rotation": [
+        0,
+        3.72,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "stone",
+      "colorOverride": "#cdc5d5",
+      "params": {
+        "points": [
+          [
+            -0.17,
+            0
+          ],
+          [
+            0.17,
+            0
+          ],
+          [
+            0.17,
+            0.546
+          ],
+          [
+            -0.17,
+            0.546
+          ]
+        ],
+        "depth": 0.26,
+        "bevelSize": 0.015,
+        "bevelThickness": 0.015,
+        "bevelSegments": 2,
+        "centerZ": true
+      }
+    },
+    {
+      "id": "left-stair-step-6",
+      "name": "Curved Stair Step 6",
+      "type": "custom_extrude",
+      "category": "structure",
+      "minDetail": 0,
+      "groupId": "left-stairs",
+      "position": [
+        -0.932,
+        1.59,
+        -1.162
+      ],
+      "rotation": [
+        0,
+        3.818,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "stone",
+      "colorOverride": "#cdc5d5",
+      "params": {
+        "points": [
+          [
+            -0.17,
+            0
+          ],
+          [
+            0.17,
+            0
+          ],
+          [
+            0.17,
+            0.656
+          ],
+          [
+            -0.17,
+            0.656
+          ]
+        ],
+        "depth": 0.26,
+        "bevelSize": 0.015,
+        "bevelThickness": 0.015,
+        "bevelSegments": 2,
+        "centerZ": true
+      }
+    },
+    {
+      "id": "left-stair-step-7",
+      "name": "Curved Stair Step 7",
+      "type": "custom_extrude",
+      "category": "structure",
+      "minDetail": 0,
+      "groupId": "left-stairs",
+      "position": [
+        -1.034,
+        1.59,
+        -1.059
+      ],
+      "rotation": [
+        0,
+        3.915,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "stone",
+      "colorOverride": "#cdc5d5",
+      "params": {
+        "points": [
+          [
+            -0.17,
+            0
+          ],
+          [
+            0.17,
+            0
+          ],
+          [
+            0.17,
+            0.766
+          ],
+          [
+            -0.17,
+            0.766
+          ]
+        ],
+        "depth": 0.26,
+        "bevelSize": 0.015,
+        "bevelThickness": 0.015,
+        "bevelSegments": 2,
+        "centerZ": true
+      }
+    },
+    {
+      "id": "left-stair-step-8",
+      "name": "Curved Stair Step 8",
+      "type": "custom_extrude",
+      "category": "structure",
+      "minDetail": 0,
+      "groupId": "left-stairs",
+      "position": [
+        -1.125,
+        1.59,
+        -0.947
+      ],
+      "rotation": [
+        0,
+        4.013,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "stone",
+      "colorOverride": "#cdc5d5",
+      "params": {
+        "points": [
+          [
+            -0.17,
+            0
+          ],
+          [
+            0.17,
+            0
+          ],
+          [
+            0.17,
+            0.876
+          ],
+          [
+            -0.17,
+            0.876
+          ]
+        ],
+        "depth": 0.26,
+        "bevelSize": 0.015,
+        "bevelThickness": 0.015,
+        "bevelSegments": 2,
+        "centerZ": true
+      }
+    },
+    {
+      "id": "left-stair-step-9",
+      "name": "Curved Stair Step 9",
+      "type": "custom_extrude",
+      "category": "structure",
+      "minDetail": 0,
+      "groupId": "left-stairs",
+      "position": [
+        -1.203,
+        1.59,
+        -0.827
+      ],
+      "rotation": [
+        0,
+        4.11,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "stone",
+      "colorOverride": "#cdc5d5",
+      "params": {
+        "points": [
+          [
+            -0.17,
+            0
+          ],
+          [
+            0.17,
+            0
+          ],
+          [
+            0.17,
+            0.986
+          ],
+          [
+            -0.17,
+            0.986
+          ]
+        ],
+        "depth": 0.26,
+        "bevelSize": 0.015,
+        "bevelThickness": 0.015,
+        "bevelSegments": 2,
+        "centerZ": true
+      }
+    },
+    {
+      "id": "cypress-front-left",
+      "name": "Cypress Tree 1",
+      "type": "stylized_tree",
+      "category": "foliage",
+      "minDetail": 25,
+      "groupId": "foliage",
+      "position": [
+        -0.4,
+        1.59,
+        0.94
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "foliage",
+      "params": {
+        "height": 0.9,
+        "canopyRadius": 0.145,
+        "trunkRadius": 0.044,
+        "canopyColor": "#4c8e32",
+        "canopyTipColor": "#82c848",
+        "canopyShadowColor": "#2a5a1d",
+        "trunkColor": "#6d4c37",
+        "lobes": 6,
+        "shape": "cypress",
+        "leafParticles": true,
+        "leafDensity": 1.3,
+        "grassTufts": true,
+        "seed": 21
+      }
+    },
+    {
+      "id": "cypress-front-right-outer",
+      "name": "Cypress Tree 2",
+      "type": "stylized_tree",
+      "category": "foliage",
+      "minDetail": 25,
+      "groupId": "foliage",
+      "position": [
+        0.96,
+        1.59,
+        1.5
+      ],
+      "rotation": [
+        0,
+        0.7,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "foliage",
+      "params": {
+        "height": 0.86,
+        "canopyRadius": 0.145,
+        "trunkRadius": 0.044,
+        "canopyColor": "#4e9133",
+        "canopyTipColor": "#82c848",
+        "canopyShadowColor": "#2a5a1d",
+        "trunkColor": "#6d4c37",
+        "lobes": 6,
+        "shape": "cypress",
+        "leafParticles": true,
+        "leafDensity": 1.3,
+        "grassTufts": true,
+        "seed": 28
+      }
+    },
+    {
+      "id": "cypress-mid-right",
+      "name": "Cypress Tree 3",
+      "type": "stylized_tree",
+      "category": "foliage",
+      "minDetail": 35,
+      "groupId": "foliage",
+      "position": [
+        1.22,
+        1.59,
+        0.62
+      ],
+      "rotation": [
+        0,
+        1.4,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "foliage",
+      "params": {
+        "height": 0.96,
+        "canopyRadius": 0.155,
+        "trunkRadius": 0.044,
+        "canopyColor": "#44842d",
+        "canopyTipColor": "#82c848",
+        "canopyShadowColor": "#2a5a1d",
+        "trunkColor": "#6d4c37",
+        "lobes": 6,
+        "shape": "cypress",
+        "leafParticles": true,
+        "leafDensity": 1.3,
+        "grassTufts": true,
+        "seed": 35
+      }
+    },
+    {
+      "id": "cypress-mid-left",
+      "name": "Cypress Tree 4",
+      "type": "stylized_tree",
+      "category": "foliage",
+      "minDetail": 30,
+      "groupId": "foliage",
+      "position": [
+        -1.16,
+        1.59,
+        0.18
+      ],
+      "rotation": [
+        0,
+        2.1,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "foliage",
+      "params": {
+        "height": 1.1,
+        "canopyRadius": 0.165,
+        "trunkRadius": 0.044,
+        "canopyColor": "#46862e",
+        "canopyTipColor": "#82c848",
+        "canopyShadowColor": "#2a5a1d",
+        "trunkColor": "#6d4c37",
+        "lobes": 6,
+        "shape": "cypress",
+        "leafParticles": true,
+        "leafDensity": 1.3,
+        "grassTufts": true,
+        "seed": 42
+      }
+    },
+    {
+      "id": "cypress-rear-far-left",
+      "name": "Cypress Tree 5",
+      "type": "stylized_tree",
+      "category": "foliage",
+      "minDetail": 45,
+      "groupId": "foliage",
+      "position": [
+        -1.64,
+        1.59,
+        -1.24
+      ],
+      "rotation": [
+        0,
+        2.8,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "foliage",
+      "params": {
+        "height": 0.94,
+        "canopyRadius": 0.15,
+        "trunkRadius": 0.044,
+        "canopyColor": "#4c8d32",
+        "canopyTipColor": "#82c848",
+        "canopyShadowColor": "#2a5a1d",
+        "trunkColor": "#6d4c37",
+        "lobes": 6,
+        "shape": "cypress",
+        "leafParticles": true,
+        "leafDensity": 1.3,
+        "grassTufts": true,
+        "seed": 49
+      }
+    },
+    {
+      "id": "cypress-rear-left-a",
+      "name": "Cypress Tree 6",
+      "type": "stylized_tree",
+      "category": "foliage",
+      "minDetail": 35,
+      "groupId": "foliage",
+      "position": [
+        -0.82,
+        1.59,
+        -1.52
+      ],
+      "rotation": [
+        0,
+        3.5,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "foliage",
+      "params": {
+        "height": 1.06,
+        "canopyRadius": 0.165,
+        "trunkRadius": 0.044,
+        "canopyColor": "#43822c",
+        "canopyTipColor": "#82c848",
+        "canopyShadowColor": "#2a5a1d",
+        "trunkColor": "#6d4c37",
+        "lobes": 6,
+        "shape": "cypress",
+        "leafParticles": true,
+        "leafDensity": 1.3,
+        "grassTufts": true,
+        "seed": 56
+      }
+    },
+    {
+      "id": "cypress-rear-left-b",
+      "name": "Cypress Tree 7",
+      "type": "stylized_tree",
+      "category": "foliage",
+      "minDetail": 55,
+      "groupId": "foliage",
+      "position": [
+        -0.6,
+        1.59,
+        -1.58
+      ],
+      "rotation": [
+        0,
+        4.2,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "foliage",
+      "params": {
+        "height": 0.84,
+        "canopyRadius": 0.135,
+        "trunkRadius": 0.044,
+        "canopyColor": "#509436",
+        "canopyTipColor": "#82c848",
+        "canopyShadowColor": "#2a5a1d",
+        "trunkColor": "#6d4c37",
+        "lobes": 6,
+        "shape": "cypress",
+        "leafParticles": true,
+        "leafDensity": 1.3,
+        "grassTufts": true,
+        "seed": 63
+      }
+    },
+    {
+      "id": "cypress-rear-right-a",
+      "name": "Cypress Tree 8",
+      "type": "stylized_tree",
+      "category": "foliage",
+      "minDetail": 35,
+      "groupId": "foliage",
+      "position": [
+        0.78,
+        1.59,
+        -1.54
+      ],
+      "rotation": [
+        0,
+        4.9,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "foliage",
+      "params": {
+        "height": 1.08,
+        "canopyRadius": 0.165,
+        "trunkRadius": 0.044,
+        "canopyColor": "#44832d",
+        "canopyTipColor": "#82c848",
+        "canopyShadowColor": "#2a5a1d",
+        "trunkColor": "#6d4c37",
+        "lobes": 6,
+        "shape": "cypress",
+        "leafParticles": true,
+        "leafDensity": 1.3,
+        "grassTufts": true,
+        "seed": 70
+      }
+    },
+    {
+      "id": "cypress-rear-right-b",
+      "name": "Cypress Tree 9",
+      "type": "stylized_tree",
+      "category": "foliage",
+      "minDetail": 55,
+      "groupId": "foliage",
+      "position": [
+        1.02,
+        1.59,
+        -1.46
+      ],
+      "rotation": [
+        0,
+        5.6,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "foliage",
+      "params": {
+        "height": 0.84,
+        "canopyRadius": 0.135,
+        "trunkRadius": 0.044,
+        "canopyColor": "#4f9235",
+        "canopyTipColor": "#82c848",
+        "canopyShadowColor": "#2a5a1d",
+        "trunkColor": "#6d4c37",
+        "lobes": 6,
+        "shape": "cypress",
+        "leafParticles": true,
+        "leafDensity": 1.3,
+        "grassTufts": true,
+        "seed": 77
+      }
+    },
+    {
+      "id": "cypress-rear-far-right",
+      "name": "Cypress Tree 10",
+      "type": "stylized_tree",
+      "category": "foliage",
+      "minDetail": 45,
+      "groupId": "foliage",
+      "position": [
+        1.52,
+        1.59,
+        -1.26
+      ],
+      "rotation": [
+        0,
+        6.3,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "foliage",
+      "params": {
+        "height": 0.98,
+        "canopyRadius": 0.155,
+        "trunkRadius": 0.044,
+        "canopyColor": "#46862e",
+        "canopyTipColor": "#82c848",
+        "canopyShadowColor": "#2a5a1d",
+        "trunkColor": "#6d4c37",
+        "lobes": 6,
+        "shape": "cypress",
+        "leafParticles": true,
+        "leafDensity": 1.3,
+        "grassTufts": true,
+        "seed": 84
+      }
+    },
+    {
+      "id": "central-crown-crystal",
+      "name": "Central Brilliant-Cut Pink Diamond",
+      "type": "ornate_crown",
+      "category": "structure",
+      "minDetail": 0,
+      "groupId": "central-keep",
+      "position": [
+        0,
+        4.86,
+        -0.52
+      ],
+      "rotation": [
+        0,
+        0.5235987755982988,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "crystal",
+      "colorOverride": "#f864ec",
+      "params": {
+        "style": "faceted_crystal",
+        "crystalShape": "diamond_crown",
+        "radius": 0.365,
+        "height": 0.55,
+        "segments": 6,
+        "hasProngs": true,
+        "trimSlot": "gold",
+        "trimColor": "#e8ae42"
+      }
+    },
+    {
+      "id": "ruby-spire-base-filigree",
+      "name": "Ruby Spire Base Gold Filigree Band",
+      "type": "ornate_crown",
+      "category": "trim",
+      "minDetail": 30,
+      "groupId": "left-spires",
+      "position": [
+        -0.85,
+        2.29,
+        0.26
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "gold",
+      "params": {
+        "style": "filigree_band",
+        "radius": 0.455,
+        "topRadius": 0.45,
+        "height": 0.16,
+        "ribCount": 12,
+        "trimSlot": "gold"
+      }
+    },
+    {
+      "id": "ruby-spire-collar-filigree",
+      "name": "Ruby Spire Upper Gold Collar",
+      "type": "ornate_crown",
+      "category": "trim",
+      "minDetail": 25,
+      "groupId": "left-spires",
+      "position": [
+        -0.85,
+        4.03,
+        0.26
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "gold",
+      "params": {
+        "style": "filigree_band",
+        "radius": 0.295,
+        "topRadius": 0.275,
+        "height": 0.14,
+        "ribCount": 10,
+        "trimSlot": "gold"
+      }
+    },
+    {
+      "id": "ruby-spire-crystal",
+      "name": "Ruby-Crimson Faceted Teardrop Crystal",
+      "type": "ornate_crown",
+      "category": "structure",
+      "minDetail": 0,
+      "groupId": "left-spires",
+      "position": [
+        -0.85,
+        4.41,
+        0.26
+      ],
+      "rotation": [
+        0,
+        0.2,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "crystal",
+      "colorOverride": "#e63a38",
+      "params": {
+        "style": "faceted_crystal",
+        "crystalShape": "teardrop_flame",
+        "radius": 0.195,
+        "height": 1,
+        "segments": 8,
+        "hasProngs": true,
+        "trimSlot": "gold",
+        "trimColor": "#e8ae42"
+      }
+    },
+    {
+      "id": "amethyst-spire-crystal",
+      "name": "Amethyst-Violet Faceted Teardrop Crystal",
+      "type": "ornate_crown",
+      "category": "structure",
+      "minDetail": 0,
+      "groupId": "left-spires",
+      "position": [
+        -1.38,
+        3.83,
+        0.1
+      ],
+      "rotation": [
+        0,
+        0.35,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "crystal",
+      "colorOverride": "#8844ec",
+      "params": {
+        "style": "faceted_crystal",
+        "crystalShape": "teardrop_flame",
+        "radius": 0.19,
+        "height": 1.02,
+        "segments": 8,
+        "hasProngs": true,
+        "trimSlot": "gold",
+        "trimColor": "#e8ae42"
+      }
+    },
+    {
+      "id": "mid-left-pink-crystal",
+      "name": "Mid-Left Pink Faceted Crystal",
+      "type": "ornate_crown",
+      "category": "structure",
+      "minDetail": 15,
+      "groupId": "left-spires",
+      "position": [
+        -0.46,
+        3.53,
+        0.1
+      ],
+      "rotation": [
+        0,
+        0.1,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "crystal",
+      "colorOverride": "#f868ee",
+      "params": {
+        "style": "faceted_crystal",
+        "crystalShape": "teardrop_flame",
+        "radius": 0.18,
+        "height": 0.68,
+        "segments": 8,
+        "hasProngs": true,
+        "trimSlot": "gold",
+        "trimColor": "#e8ae42"
+      }
+    },
+    {
+      "id": "rear-right-crystal",
+      "name": "Rear-Right Pink Faceted Crystal",
+      "type": "ornate_crown",
+      "category": "trim",
+      "minDetail": 25,
+      "groupId": "rear-right",
+      "position": [
+        0.48,
+        3.57,
+        -0.86
+      ],
+      "rotation": [
+        0,
+        0.4,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "crystal",
+      "colorOverride": "#f664ea",
+      "params": {
+        "style": "faceted_crystal",
+        "crystalShape": "teardrop_flame",
+        "radius": 0.17,
+        "height": 0.64,
+        "segments": 8,
+        "hasProngs": true,
+        "trimSlot": "gold",
+        "trimColor": "#e8ae42"
+      }
+    },
+    {
+      "id": "rear-left-crystal",
+      "name": "Rear-Left Pink Faceted Crystal",
+      "type": "ornate_crown",
+      "category": "trim",
+      "minDetail": 30,
+      "groupId": "rear-left",
+      "position": [
+        -0.48,
+        3.53,
+        -1.42
+      ],
+      "rotation": [
+        0,
+        0.25,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "crystal",
+      "colorOverride": "#e658ea",
+      "params": {
+        "style": "faceted_crystal",
+        "crystalShape": "teardrop_flame",
+        "radius": 0.16,
+        "height": 0.56,
+        "segments": 8,
+        "hasProngs": true,
+        "trimSlot": "gold",
+        "trimColor": "#e8ae42"
+      }
+    },
+    {
+      "id": "courtyard-bush-left",
+      "name": "Courtyard Bush 1",
+      "type": "stylized_bush",
+      "category": "foliage",
+      "minDetail": 45,
+      "groupId": "foliage",
+      "position": [
+        -0.78,
+        1.59,
+        1.38
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "grass",
+      "params": {
+        "radius": 0.2,
+        "heightScale": 0.72,
+        "color": "#5ca438",
+        "lobes": 5,
+        "flowers": false,
+        "leafParticles": true,
+        "leafDensity": 1.25,
+        "grassTufts": true,
+        "seed": 71
+      }
+    },
+    {
+      "id": "courtyard-bush-right",
+      "name": "Courtyard Bush 2",
+      "type": "stylized_bush",
+      "category": "foliage",
+      "minDetail": 50,
+      "groupId": "foliage",
+      "position": [
+        1.36,
+        1.59,
+        1.06
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "grass",
+      "params": {
+        "radius": 0.21,
+        "heightScale": 0.72,
+        "color": "#5ca438",
+        "lobes": 5,
+        "flowers": false,
+        "leafParticles": true,
+        "leafDensity": 1.25,
+        "grassTufts": true,
+        "seed": 84
+      }
+    }
+  ]
+}

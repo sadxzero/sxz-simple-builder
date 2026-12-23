@@ -1,0 +1,312 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import * as esbuild from 'esbuild';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const repoRoot = path.resolve(__dirname, '..');
+const distDir = path.join(repoRoot, 'dist');
+const outDir = path.join(repoRoot, 'portable', 'sxz-simple-builder-portable');
+
+const IMPORT_META_URL_BANNER =
+  "const __portableImportMetaUrl = typeof __filename === 'string' ? require('node:url').pathToFileURL(__filename).href : '';";
+
+function formatBytes(bytes) {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+async function pathExists(targetPath) {
+  try {
+    await fs.access(targetPath);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function computeDirSize(dirPath) {
+  let total = 0;
+  const entries = await fs.readdir(dirPath, { withFileTypes: true });
+  for (const entry of entries) {
+    const full = path.join(dirPath, entry.name);
+    if (entry.isDirectory()) {
+      total += await computeDirSize(full);
+    } else if (entry.isFile()) {
+      const st = await fs.stat(full);
+      total += st.size;
+    }
+  }
+  return total;
+}
+
+async function copyBuildingCleanly(srcBuildingDir, dstBuildingDir) {
+  await fs.mkdir(dstBuildingDir, { recursive: true });
+
+  const entries = await fs.readdir(srcBuildingDir, { withFileTypes: true });
+  for (const entry of entries) {
+    const srcPath = path.join(srcBuildingDir, entry.name);
+    const dstPath = path.join(dstBuildingDir, entry.name);
+
+    if (entry.isFile()) {
+      // Copy blueprint.json and reference.* (skip local developer studio-state.json)
+      if (
+        entry.name === 'blueprint.json' ||
+        /^reference\.(png|jpe?g|webp)$/i.test(entry.name)
+      ) {
+        await fs.copyFile(srcPath, dstPath);
+      }
+    } else if (entry.isDirectory() && (entry.name === 'textures' || entry.name === 'assets')) {
+      const subFiles = await fs.readdir(srcPath);
+      if (subFiles.length > 0) {
+        await fs.cp(srcPath, dstPath, { recursive: true });
+      }
+    }
+  }
+}
+
+async function bundleNodeEntry(entryPoint, outFile) {
+  await esbuild.build({
+    entryPoints: [entryPoint],
+    outfile: outFile,
+    bundle: true,
+    platform: 'node',
+    format: 'cjs',
+    target: 'node20',
+    minify: false,
+    sourcemap: false,
+    banner: { js: IMPORT_META_URL_BANNER },
+    define: {
+      'import.meta.url': '__portableImportMetaUrl',
+    },
+    logLevel: 'warning',
+  });
+}
+
+function buildStartStudioBat() {
+  const lines = [
+    '@echo off',
+    'setlocal',
+    'chcp 65001 >nul 2>&1',
+    'title sxz simple builder (Portable)',
+    'set "STUDIO_ROOT=%~dp0"',
+    'if "%PORT%"=="" set "PORT=4174"',
+    'set "BUILDING_STUDIO_ROOT=%STUDIO_ROOT%"',
+    'set "BUILDING_STUDIO_STATIC_DIR=%STUDIO_ROOT%app\\web"',
+    'set "BUILDING_STUDIO_PORTABLE=1"',
+    '',
+    'echo =====================================================================',
+    'echo   sxz simple builder — Portable Edition',
+    'echo =====================================================================',
+    'echo   Студия (UI + Bridge API): http://127.0.0.1:%PORT%',
+    'echo   Папка данных:             %STUDIO_ROOT%buildings',
+    'echo   Запуск MCP для агентов:   %STUDIO_ROOT%Run-MCP.cmd',
+    'echo.',
+    'echo   Откройте вкладку "Чертёж / MCP" в студии, чтобы скопировать',
+    'echo   готовый JSON-конфиг для Antigravity, Claude Desktop или Cursor.',
+    'echo   Не закрывайте это окно, пока работаете со студией или MCP.',
+    'echo =====================================================================',
+    'echo.',
+    '',
+    'start "" /b cmd /c "ping -n 3 127.0.0.1 >nul & start http://127.0.0.1:%PORT%"',
+    '"%STUDIO_ROOT%runtime\\node.exe" "%STUDIO_ROOT%app\\studio-server.cjs"',
+    'set "EXIT_CODE=%ERRORLEVEL%"',
+    'if not "%EXIT_CODE%"=="0" (',
+    '  echo.',
+    '  echo [Ошибка] Сервер студии завершился с кодом %EXIT_CODE%.',
+    '  pause',
+    ')',
+    'exit /b %EXIT_CODE%',
+    '',
+  ];
+  return lines.join('\r\n');
+}
+
+function buildRunMcpCmd() {
+  // CRITICAL: Pure ASCII, NO UTF-8 BOM, ZERO stdout output before node.exe runs (stdio JSON-RPC safety!)
+  const lines = [
+    '@echo off',
+    'setlocal',
+    'set "BUILDING_STUDIO_ROOT=%~dp0"',
+    'if "%BUILDING_STUDIO_BRIDGE_URL%"=="" set "BUILDING_STUDIO_BRIDGE_URL=http://127.0.0.1:4174"',
+    '"%~dp0runtime\\node.exe" "%~dp0app\\mcp-server.cjs" %*',
+    '',
+  ];
+  return lines.join('\r\n');
+}
+
+function buildReadmePortableTxt() {
+  const lines = [
+    '========================================================================',
+    '  SXZ SIMPLE BUILDER — ПОРТАТИВНОЕ ПРИЛОЖЕНИЕ (ZERO-INSTALL)',
+    '========================================================================',
+    '',
+    'Эта папка содержит ПОЛНОЦЕННОЕ портативное приложение со встроенным',
+    'Node.js, 3D-конструктором, локальным Bridge-сервером, MCP-сервером для',
+    'AI-агентов, базой зданий и руководством по созданию новых моделей.',
+    '',
+    'На новом компьютере с Windows НЕ требуется устанавливать Node.js, npm',
+    'или какие-либо зависимости.',
+    '',
+    '------------------------------------------------------------------------',
+    '1. КАК ПЕРЕНЕСТИ НА НОВЫЙ КОМПЬЮТЕР',
+    '------------------------------------------------------------------------',
+    'Скопируйте всю папку sxz-simple-builder-portable в любое удобное место',
+    '(например, D:\\Tools\\sxz-simple-builder-portable или на рабочий стол).',
+    '',
+    '------------------------------------------------------------------------',
+    '2. КАК ЗАПУСТИТЬ СТУДИЮ',
+    '------------------------------------------------------------------------',
+    '1) Дважды кликните по файлу Start-Studio.bat.',
+    '2) Откроется консольное окно локального сервера, а через пару секунд',
+    '   в браузере автоматически откроется студия: http://127.0.0.1:4174',
+    '3) Не закрывайте консольное окно, пока работаете со студией или MCP.',
+    '',
+    '------------------------------------------------------------------------',
+    '3. КАК ПОДКЛЮЧИТЬ AI-АГЕНТА ПО MCP (Antigravity / Claude / Cursor)',
+    '------------------------------------------------------------------------',
+    '1) В открытой студии перейдите во вкладку «Чертёж / MCP» справа.',
+    '2) Нажмите кнопку «Копировать» рядом с автоопределённым конфигом MCP —',
+    '   студия автоматически подставит точный путь к Run-MCP.cmd на этом ПК.',
+    '3) Вставьте конфиг в настройки MCP вашего клиента:',
+    '',
+    '   {',
+    '     "mcpServers": {',
+    '       "sxz-simple-builder": {',
+    '         "command": "<ПУТЬ_К_ПАПКЕ>\\\\Run-MCP.cmd",',
+    '         "args": []',
+    '       }',
+    '     }',
+    '   }',
+    '',
+    '   Никакие node / npm / npx не нужны — Run-MCP.cmd запускает встроенный',
+    '   runtime\\node.exe и автономный app\\mcp-server.cjs.',
+    '',
+    '4) После подключения агент сможет создавать и редактировать новые здания',
+    '   в папке buildings\\, обновлять их в реальном времени в браузере,',
+    '   а также делать превью (capture_preview / capture_views) и экспорт 1:1 PNG',
+    '   в exports\\ даже в полностью headless-режиме без запуска Start-Studio.bat',
+    '   (MCP сам запускает временный фоновый рендерер через системный Edge/Chrome).',
+    '',
+    '------------------------------------------------------------------------',
+    '4. СТРУКТУРА ПАПКИ',
+    '------------------------------------------------------------------------',
+    '  Start-Studio.bat               — запуск студии и Bridge-сервера',
+    '  Run-MCP.cmd                    — точка входа MCP-сервера (stdio)',
+    '  runtime\\node.exe               — встроенный Node.js runtime',
+    '  app\\web\\                       — собранный веб-интерфейс студии',
+    '  app\\studio-server.cjs          — автономный HTTP/WebSocket сервер',
+    '  app\\mcp-server.cjs             — автономный MCP-сервер (11 инструментов)',
+    '  buildings\\                     — чертежи зданий (blueprint.json, текстуры)',
+    '  exports\\                       — сохранённые 1:1 прозрачные PNG',
+    '  docs\\BUILDING_AUTHORING_GUIDE.md — подробное руководство для AI-агентов (26 генераторов)',
+    '  docs\\SKILL.md                  — скилл building-studio-architect для AI-агентов',
+    '',
+  ];
+  return lines.join('\r\n');
+}
+
+async function main() {
+  const startTime = Date.now();
+
+  if (!(await pathExists(path.join(distDir, 'index.html')))) {
+    throw new Error(
+      `Missing production frontend at ${distDir}. Run "npm run build" before building the portable app.`,
+    );
+  }
+
+  console.log(`[build-portable-app] Building portable package -> ${outDir}`);
+
+  // 1. Ensure output directories (clean app/web only so running runtime/node.exe isn't blocked on Windows)
+  await fs.mkdir(path.join(outDir, 'runtime'), { recursive: true });
+  await fs.mkdir(path.join(outDir, 'app'), { recursive: true });
+  await fs.mkdir(path.join(outDir, 'buildings'), { recursive: true });
+  await fs.mkdir(path.join(outDir, 'exports'), { recursive: true });
+  await fs.mkdir(path.join(outDir, 'docs'), { recursive: true });
+
+  // 2. Copy bundled Node.js runtime (skip overwrite if identical file already exists / in use)
+  const runtimeFileName = process.platform === 'win32' ? 'node.exe' : path.basename(process.execPath);
+  const runtimeDst = path.join(outDir, 'runtime', runtimeFileName);
+  let needCopyRuntime = true;
+  if (await pathExists(runtimeDst)) {
+    const [srcSt, dstSt] = await Promise.all([fs.stat(process.execPath), fs.stat(runtimeDst)]);
+    if (srcSt.size === dstSt.size) {
+      needCopyRuntime = false;
+    }
+  }
+  if (needCopyRuntime) {
+    await fs.copyFile(process.execPath, runtimeDst);
+  }
+
+  // 3. Refresh production Vite frontend (dist/ -> app/web/)
+  const webDst = path.join(outDir, 'app', 'web');
+  await fs.rm(webDst, { recursive: true, force: true });
+  await fs.cp(distDir, webDst, { recursive: true });
+
+  // 4. Bundle studio-server.cjs and mcp-server.cjs with esbuild (zero node_modules!)
+  const serverBundlePath = path.join(outDir, 'app', 'studio-server.cjs');
+  const mcpBundlePath = path.join(outDir, 'app', 'mcp-server.cjs');
+
+  await Promise.all([
+    bundleNodeEntry(path.join(repoRoot, 'server', 'index.ts'), serverBundlePath),
+    bundleNodeEntry(path.join(repoRoot, 'mcp-server', 'index.ts'), mcpBundlePath),
+  ]);
+
+  // 5. Sync all buildings/ (blueprint.json + reference.* + textures/assets)
+  const buildingsRoot = path.join(repoRoot, 'buildings');
+  const buildingEntries = await fs.readdir(buildingsRoot, { withFileTypes: true });
+  for (const entry of buildingEntries) {
+    if (!entry.isDirectory()) continue;
+    const srcBldg = path.join(buildingsRoot, entry.name);
+    if (await pathExists(path.join(srcBldg, 'blueprint.json'))) {
+      await copyBuildingCleanly(srcBldg, path.join(outDir, 'buildings', entry.name));
+    }
+  }
+
+  // 6. Initialize exports/ directory
+  await fs.writeFile(path.join(outDir, 'exports', '.gitkeep'), '', 'utf8');
+
+  // 7. Copy BUILDING_AUTHORING_GUIDE.md, SKILL.md, and THIRD_PARTY_NOTICES.md
+  const guideSrc = path.join(repoRoot, 'docs', 'BUILDING_AUTHORING_GUIDE.md');
+  if (await pathExists(guideSrc)) {
+    await fs.copyFile(guideSrc, path.join(outDir, 'docs', 'BUILDING_AUTHORING_GUIDE.md'));
+  }
+  const skillSrc = path.join(repoRoot, 'docs', 'skills', 'building-studio-architect', 'SKILL.md');
+  if (await pathExists(skillSrc)) {
+    await fs.copyFile(skillSrc, path.join(outDir, 'docs', 'SKILL.md'));
+  }
+  const noticesSrc = path.join(repoRoot, 'THIRD_PARTY_NOTICES.md');
+  if (await pathExists(noticesSrc)) {
+    await fs.copyFile(noticesSrc, path.join(outDir, 'THIRD_PARTY_NOTICES.md'));
+  }
+
+  // 8. Generate Start-Studio.bat, Run-MCP.cmd, and README-PORTABLE.txt
+  await Promise.all([
+    fs.writeFile(path.join(outDir, 'Start-Studio.bat'), buildStartStudioBat(), 'utf8'),
+    fs.writeFile(path.join(outDir, 'Run-MCP.cmd'), buildRunMcpCmd(), 'ascii'),
+    fs.writeFile(path.join(outDir, 'README-PORTABLE.txt'), buildReadmePortableTxt(), 'utf8'),
+  ]);
+
+  // 9. Report build summary
+  const [runtimeStat, serverStat, mcpStat, webSize, totalSize] = await Promise.all([
+    fs.stat(runtimeDst),
+    fs.stat(serverBundlePath),
+    fs.stat(mcpBundlePath),
+    computeDirSize(webDst),
+    computeDirSize(outDir),
+  ]);
+
+  const elapsedSec = ((Date.now() - startTime) / 1000).toFixed(2);
+  console.log(`[build-portable-app] Done in ${elapsedSec}s:`);
+  console.log(`  - runtime/${runtimeFileName}: ${formatBytes(runtimeStat.size)}`);
+  console.log(`  - app/web/: ${formatBytes(webSize)}`);
+  console.log(`  - app/studio-server.cjs: ${formatBytes(serverStat.size)}`);
+  console.log(`  - app/mcp-server.cjs: ${formatBytes(mcpStat.size)}`);
+  console.log(`  - Total portable package: ${formatBytes(totalSize)}`);
+}
+
+main().catch((err) => {
+  console.error('[build-portable-app] Failed:', err);
+  process.exit(1);
+});
