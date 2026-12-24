@@ -93,6 +93,7 @@ export const GENERATOR_TYPES = [
   'glb_mesh',
   'energy_vfx',
   'tapered_curve',
+  'water_surface',
 ] as const;
 
 export const GeneratorTypeSchema = z.enum(GENERATOR_TYPES);
@@ -580,6 +581,26 @@ export const TaperedCurveParamsSchema = z.object({
 });
 export type TaperedCurveParams = z.infer<typeof TaperedCurveParamsSchema>;
 
+export const WaterSurfaceParamsSchema = z.object({
+  shape: z.enum(['pond', 'pool', 'waterfall']).default('pond'),
+  width: z.number().positive().default(1.8),
+  depth: z.number().positive().default(1.4),
+  height: z.number().positive().default(1.4),
+  radius: z.number().positive().default(0.9),
+  shallowColor: z.string().default('#72f2ff'),
+  deepColor: z.string().default('#1aa7ec'),
+  foamColor: z.string().default('#f4feff'),
+  opacity: z.number().min(0.15).max(1).default(0.88),
+  foamWidth: z.number().min(0).max(0.5).default(0.18),
+  waveScale: z.number().min(0.3).max(6).default(1.8),
+  waveSpeed: z.number().min(0).max(4).default(1.0),
+  causticsStrength: z.number().min(0).max(1.5).default(0.45),
+  sparkleStrength: z.number().min(0).max(1.5).default(0.55),
+  segments: z.number().int().min(8).max(64).default(28),
+  seed: z.number().int().default(7),
+});
+export type WaterSurfaceParams = z.infer<typeof WaterSurfaceParamsSchema>;
+
 export interface ParamsByType {
   masonry_base: MasonryBaseParams;
   stone_stairs: StoneStairsParams;
@@ -607,6 +628,7 @@ export interface ParamsByType {
   glb_mesh: GlbMeshParams;
   energy_vfx: EnergyVfxParams;
   tapered_curve: TaperedCurveParams;
+  water_surface: WaterSurfaceParams;
 }
 
 export type ElementParams = {
@@ -785,6 +807,11 @@ const RawBlueprintElementSchema = z.discriminatedUnion('type', [
     type: z.literal('tapered_curve'),
     params: TaperedCurveParamsSchema,
   }),
+  z.object({
+    ...BlueprintElementBaseFields,
+    type: z.literal('water_surface'),
+    params: WaterSurfaceParamsSchema.prefault({}),
+  }),
 ]);
 
 type RawBlueprintElement = z.output<typeof RawBlueprintElementSchema>;
@@ -917,6 +944,7 @@ export const BuildingBlueprintSchema = z.object({
   defaultMaterialOverrides: z
     .record(z.string(), CustomMaterialOverrideSchema)
     .optional(),
+  defaultMaterialLabels: z.record(z.string(), z.string()).optional(),
   elements: z.array(BlueprintElementSchema).default(() => []),
   referenceImage: z.string().optional(),
   meta: z.record(z.string(), z.unknown()).optional(),
@@ -959,6 +987,19 @@ export const ElementOverrideSchema = z.object({
 });
 export type ElementOverride = z.infer<typeof ElementOverrideSchema>;
 
+export const ElementGroupSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  memberIds: z.array(z.string().min(1)),
+  pivot: Vec3Schema.default(() => [0, 0, 0] as Vec3),
+  positionDelta: Vec3Schema.optional(),
+  rotationDelta: Vec3Schema.optional(),
+  scaleMult: Vec3Schema.optional(),
+  hidden: z.boolean().optional(),
+  customMaterial: CustomMaterialOverrideSchema.optional(),
+});
+export type ElementGroup = z.infer<typeof ElementGroupSchema>;
+
 export const StudioStateSchema = z.object({
   detailLevel: z.number().min(0).max(100).default(100),
   buildingRotationY: z.number().finite().default(0),
@@ -973,9 +1014,11 @@ export const StudioStateSchema = z.object({
   materialOverrides: z
     .record(z.string(), CustomMaterialOverrideSchema)
     .default(() => ({})),
+  materialLabels: z.record(z.string(), z.string()).default(() => ({})),
   elementOverrides: z
     .record(z.string(), ElementOverrideSchema)
     .default(() => ({})),
+  groups: z.record(z.string(), ElementGroupSchema).default(() => ({})),
   userAddedElements: z.array(BlueprintElementSchema).default(() => []),
   updatedAt: z.string().optional(),
 });
@@ -1002,7 +1045,9 @@ export function createDefaultStudioState(blueprint: BuildingBlueprint): StudioSt
     backdrop: 'white',
     showGrid: true,
     materialOverrides: {},
+    materialLabels: {},
     elementOverrides: {},
+    groups: {},
     userAddedElements: [],
   });
 }

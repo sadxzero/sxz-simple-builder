@@ -14,6 +14,7 @@ import { applyElementDeform } from './deformers';
 import { buildEnergyVfx } from './energyVfx';
 import { buildFloatingRockIsland } from './floatingRockIsland';
 import { buildTaperedCurve } from './taperedCurve';
+import { buildWaterSurface } from './waterSurface';
 import { buildFlowerBed, buildStylizedBush, buildStylizedTree } from './foliage';
 import { buildGatehouse } from './gatehouse';
 import { buildMasonryBase, buildStoneStairs } from './masonryBase';
@@ -63,6 +64,7 @@ export { buildFloatingRockIsland } from './floatingRockIsland';
 export { buildCurvedArcadeRing } from './curvedArcadeRing';
 export { buildEnergyVfx } from './energyVfx';
 export { buildTaperedCurve } from './taperedCurve';
+export { buildWaterSurface } from './waterSurface';
 export { buildOrnateCrown } from './ornateCrown';
 export { buildStylizedTree, buildStylizedBush, buildFlowerBed } from './foliage';
 export {
@@ -99,6 +101,7 @@ export const GENERATOR_REGISTRY: GeneratorRegistry = {
   glb_mesh: buildGlbMesh,
   energy_vfx: buildEnergyVfx,
   tapered_curve: buildTaperedCurve,
+  water_surface: buildWaterSurface,
 };
 
 /**

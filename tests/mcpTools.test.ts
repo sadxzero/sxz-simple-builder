@@ -35,7 +35,8 @@ describe('MCP Tool Handlers (offline disk + bridge resilience)', () => {
     expect(schema.generators).toContain('floating_rock_island');
     expect(schema.generators).toContain('curved_arcade_ring');
     expect(schema.generators).toContain('ornate_crown');
-    expect(schema.generators).toHaveLength(26);
+    expect(schema.generators).toContain('water_surface');
+    expect(schema.generators).toHaveLength(27);
     expect(schema.materialSlots).toContain('crystal');
     expect(schema.camera.facadeAngleDeg).toBe(25);
     expect(schema.camera.rightWallAngleDeg).toBe(50);

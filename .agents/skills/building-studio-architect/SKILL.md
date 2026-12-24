@@ -61,7 +61,7 @@ Treat stylized 3D building authoring as a **deterministic compiler**, not freeha
    ```
 5. Inspect the compare sheet + `1024×1024` PNG via `read_file`, batch **all** silhouette/depth/texture/lighting fixes into **one** edit pass, re-capture once, remove temporary view PNGs, rebuild portable (`npm run build:portable`), and commit cleanly.
 
-## Adaptive Generator Selection (26 Generators, 11 Material Slots)
+## Adaptive Generator Selection (27 Generators, 11 Material Slots)
 | Reference Feature | Generator & Key Params |
 |---|---|
 | Rectangular stone terrace / courtyard lawn | `masonry_base` (`grassInset`/`grassPads`, `grassTufts: true`) |
@@ -75,6 +75,7 @@ Treat stylized 3D building authoring as a **deterministic compiler**, not freeha
 | Trees, bushes & flower beds with 3D leaf/grass particles | `stylized_tree` (`round`/`layered`/`cypress`, `leafParticles: true`, `grassTufts: true`), `stylized_bush`, `flower_bed` |
 | Smooth tusks, horns, curved rafters, bent spires, boughs | `tapered_curve` (`points`, `radiusStart`, `radiusEnd`, `baseColor`, `tipColor`, zero segment seams!) |
 | Animated lightning, plasma cores, roof/tower magic arcs | `energy_vfx` (`style: 'lightning_ring'\|'lightning_arcs'\|'plasma_aura'`, `boltCount`, `lightIntensity`, `animate: true`) |
+| Stylized animated ponds, pools, canals & waterfalls | `water_surface` (`shape: 'pond'\|'pool'\|'waterfall'`, `width`, `depth`, `height`, `shallowColor`, `deepColor`, `foamColor`, `opacity`, `foamWidth`, `causticsStrength`, `sparkleStrength`, synced to 24 FPS pause/frame!) |
 | Conical/striped roofs, boulders, spikes, props | `custom_lathe` (`uvMode: 'lathe'` for radial UVs; concave sloped profile for stylized roofs), `custom_extrude`, `prop`, `glb_mesh` |
 | Organic stylized silhouette (no ruler-straight boxes!) | Building-wide `defaultDeform` (`taper`, `flare`, `bulge`, `sag`, `leanX/Z`, `bendX/Z`, `jitter`, `yStart: 0.12` locks base!) + per-element `deform` (flags, beams, towers) |
 

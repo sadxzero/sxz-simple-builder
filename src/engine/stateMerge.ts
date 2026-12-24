@@ -7,11 +7,16 @@ import {
   type BuildingBlueprint,
   type CustomMaterialOverride,
   type DeformConfig,
+  type ElementGroup,
   type ElementOverride,
   type LightingConfig,
   type StudioState,
   type Vec3,
 } from '../types/blueprint';
+import {
+  composeGroupElementTransform,
+  mergeCustomMaterialOverrides,
+} from './groupTransform';
 
 export type EffectiveElement = BlueprintElement & {
   effectivePosition: Vec3;
@@ -20,6 +25,7 @@ export type EffectiveElement = BlueprintElement & {
   isDeleted: boolean;
   isHidden: boolean;
   isUserAdded: boolean;
+  userGroupId?: string;
   customMaterial?: CustomMaterialOverride;
   effectiveDeform?: Partial<DeformConfig>;
 };
@@ -31,6 +37,8 @@ export interface MergedSceneState {
   detailLevel: number;
   palette: Record<string, string>;
   materialOverrides: Record<string, CustomMaterialOverride>;
+  materialLabels: Record<string, string>;
+  groups: Record<string, ElementGroup>;
 }
 
 function addVec3(a: Vec3, b?: Vec3): Vec3 {
@@ -47,6 +55,7 @@ function applyOverrideToElement(
   el: BlueprintElement,
   override: ElementOverride | undefined,
   isUserAdded: boolean,
+  group?: ElementGroup,
 ): EffectiveElement {
   const effectivePosition = addVec3(el.position, override?.positionDelta);
   const effectiveRotation = addVec3(el.rotation, override?.rotationDelta);
@@ -67,6 +76,11 @@ function applyOverrideToElement(
       ? { ...(el.deform ?? {}), ...(override?.deform ?? {}) }
       : undefined;
 
+  const customMaterial = mergeCustomMaterialOverrides(
+    group?.customMaterial,
+    override?.customMaterial,
+  );
+
   return {
     ...el,
     params: mergedParams,
@@ -78,9 +92,10 @@ function applyOverrideToElement(
     effectiveRotation,
     effectiveScale,
     isDeleted: Boolean(override?.deleted),
-    isHidden: Boolean(override?.hidden),
+    isHidden: Boolean(override?.hidden || group?.hidden),
     isUserAdded,
-    customMaterial: override?.customMaterial,
+    ...(group ? { userGroupId: group.id } : {}),
+    customMaterial,
     effectiveDeform,
   } as EffectiveElement;
 }
@@ -125,18 +140,27 @@ export function mergeBlueprintWithStudioState(
 ): MergedSceneState {
   const seenIds = new Set<string>();
   const elements: EffectiveElement[] = [];
+  const groups = studioState.groups ?? {};
+  const elementToGroup = new Map<string, ElementGroup>();
+  for (const grp of Object.values(groups)) {
+    for (const memberId of grp.memberIds) {
+      if (!elementToGroup.has(memberId)) {
+        elementToGroup.set(memberId, grp);
+      }
+    }
+  }
 
   for (const el of blueprint.elements) {
     seenIds.add(el.id);
     const override = studioState.elementOverrides[el.id];
-    elements.push(applyOverrideToElement(el, override, false));
+    elements.push(applyOverrideToElement(el, override, false, elementToGroup.get(el.id)));
   }
 
   for (const userEl of studioState.userAddedElements) {
     if (seenIds.has(userEl.id)) continue;
     seenIds.add(userEl.id);
     const override = studioState.elementOverrides[userEl.id];
-    elements.push(applyOverrideToElement(userEl, override, true));
+    elements.push(applyOverrideToElement(userEl, override, true, elementToGroup.get(userEl.id)));
   }
 
   const palette: Record<string, string> = { ...blueprint.palette };
@@ -149,6 +173,11 @@ export function mergeBlueprintWithStudioState(
       palette[slot] = matOverride.color;
     }
   }
+
+  const materialLabels: Record<string, string> = {
+    ...(blueprint.defaultMaterialLabels ?? {}),
+    ...(studioState.materialLabels ?? {}),
+  };
 
   const lighting: LightingConfig = {
     ...DEFAULT_LIGHTING,
@@ -171,6 +200,8 @@ export function mergeBlueprintWithStudioState(
     detailLevel,
     palette,
     materialOverrides,
+    materialLabels,
+    groups,
   };
 }
 
@@ -208,6 +239,18 @@ export function preserveValidOverrides(
     nextOverrides[id] = structuredClone(override);
   }
 
+  const nextGroups: Record<string, ElementGroup> = {};
+  for (const [groupId, grp] of Object.entries(prevStudioState.groups ?? {})) {
+    const keptMembers = grp.memberIds.filter(
+      (id) => validIds.has(id) && !resetSet.has(id) && !nextOverrides[id]?.deleted,
+    );
+    if (keptMembers.length === 0) continue;
+    nextGroups[groupId] = {
+      ...structuredClone(grp),
+      memberIds: keptMembers,
+    };
+  }
+
   return {
     detailLevel: prevStudioState.detailLevel,
     buildingRotationY: prevStudioState.buildingRotationY ?? 0,
@@ -230,7 +273,9 @@ export function preserveValidOverrides(
     backdrop: prevStudioState.backdrop,
     showGrid: prevStudioState.showGrid,
     materialOverrides: structuredClone(prevStudioState.materialOverrides),
+    materialLabels: { ...(prevStudioState.materialLabels ?? {}) },
     elementOverrides: nextOverrides,
+    groups: nextGroups,
     userAddedElements: structuredClone(keptUserElements),
     updatedAt: new Date().toISOString(),
   };
@@ -272,23 +317,40 @@ function bakeMergedElements(
         isDeleted: _isDeleted,
         isHidden: _isHidden,
         isUserAdded: _isUserAdded,
+        userGroupId,
         customMaterial,
         effectiveDeform,
         ...rest
       } = el;
 
-      const bakedPos = rotatePositionAroundY(effectivePosition, rotRad);
+      const group = userGroupId ? merged.groups[userGroupId] : undefined;
+      const composed = group
+        ? composeGroupElementTransform(
+            {
+              position: effectivePosition,
+              rotation: effectiveRotation,
+              scale: effectiveScale,
+            },
+            group,
+          )
+        : {
+            position: effectivePosition,
+            rotation: effectiveRotation,
+            scale: effectiveScale,
+          };
+
+      const bakedPos = rotatePositionAroundY(composed.position, rotRad);
       const bakedRot: Vec3 = [
-        effectiveRotation[0],
-        hasRot ? round6(effectiveRotation[1] + rotRad) : effectiveRotation[1],
-        effectiveRotation[2],
+        composed.rotation[0],
+        hasRot ? round6(composed.rotation[1] + rotRad) : composed.rotation[1],
+        composed.rotation[2],
       ];
 
       return {
         ...structuredClone(rest),
         position: bakedPos,
         rotation: bakedRot,
-        scale: [effectiveScale[0], effectiveScale[1], effectiveScale[2]] as Vec3,
+        scale: [composed.scale[0], composed.scale[1], composed.scale[2]] as Vec3,
         colorOverride: customMaterial?.color ?? rest.colorOverride,
         ...(effectiveDeform ? { deform: { ...effectiveDeform } } : {}),
       } as BlueprintElement;
@@ -335,6 +397,9 @@ export function bakeStudioStateIntoBlueprint(
     ...(Object.keys(merged.materialOverrides).length > 0
       ? { defaultMaterialOverrides: structuredClone(merged.materialOverrides) }
       : {}),
+    ...(Object.keys(merged.materialLabels).length > 0
+      ? { defaultMaterialLabels: { ...merged.materialLabels } }
+      : {}),
     elements: bakedElements,
     ...(referenceImage !== undefined ? { referenceImage } : {}),
     ...(blueprint.meta ? { meta: structuredClone(blueprint.meta) } : {}),
@@ -376,6 +441,9 @@ export function createBakedCopyBlueprint(
       : {}),
     ...(Object.keys(merged.materialOverrides).length > 0
       ? { defaultMaterialOverrides: structuredClone(merged.materialOverrides) }
+      : {}),
+    ...(Object.keys(merged.materialLabels).length > 0
+      ? { defaultMaterialLabels: { ...merged.materialLabels } }
       : {}),
     elements: bakedElements,
     ...(referenceImage !== undefined ? { referenceImage } : {}),
