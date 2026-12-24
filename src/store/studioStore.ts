@@ -16,6 +16,7 @@ import {
   type CameraPreset,
   type CustomMaterialOverride,
   type DeformConfig,
+  type ElementGroup,
   type ElementOverride,
   type ExportOptions,
   type LightingConfig,
@@ -24,6 +25,11 @@ import {
   type Vec3,
 } from '../types/blueprint';
 import type { ViewfinderFrameRect } from '../engine/SceneManager';
+import {
+  computeGroupCentroid,
+  composeGroupElementTransform,
+  mergeCustomMaterialOverrides,
+} from '../engine/groupTransform';
 import {
   bakeStudioStateIntoBlueprint,
   createBakedCopyBlueprint,
@@ -34,7 +40,7 @@ import { BUNDLED_BUILDINGS, IS_PORTABLE_BUILD } from '../portable/bundledData';
 
 export type TransformMode = 'select' | 'translate' | 'rotate' | 'scale';
 export type InspectorTab = 'elements' | 'materials' | 'lighting' | 'blueprint';
-export type SnapStep = 0.25 | 0.5 | 1;
+export type SnapStep = 0.1 | 0.25 | 0.5 | 1;
 
 const STORAGE_INSPECTOR_WIDTH_KEY = 'sxz_inspector_width_v1';
 export const DEFAULT_INSPECTOR_WIDTH = 320;
@@ -135,12 +141,15 @@ export interface StudioStoreState {
 
   // Selection & viewport tools
   selectedElementId: string | null;
+  selectedElementIds: string[];
+  selectedGroupId: string | null;
   hoveredElementId: string | null;
   transformMode: TransformMode;
   snapEnabled: boolean;
   snapStep: SnapStep;
   rotateSnapDeg: number;
   sunGizmoVisible: boolean;
+  aoDebugMode: boolean;
 
   // UI chrome
   inspectorOpen: boolean;
@@ -192,11 +201,16 @@ export interface StudioStoreState {
 
   // Actions: selection & tool state
   setSelectedElement: (id: string | null) => void;
+  toggleSelectElement: (id: string) => void;
+  setSelectedGroup: (groupId: string | null) => void;
+  clearSelection: () => void;
   setHoveredElement: (id: string | null) => void;
   setTransformMode: (mode: TransformMode) => void;
   setSnapEnabled: (enabled: boolean) => void;
   setSnapStep: (step: SnapStep) => void;
+  setRotateSnapDeg: (deg: number) => void;
   setSunGizmoVisible: (visible: boolean) => void;
+  setAoDebugMode: (enabled: boolean) => void;
   setInspectorOpen: (open: boolean) => void;
   setInspectorWidth: (width: number) => void;
   setActiveTab: (tab: InspectorTab) => void;
@@ -266,7 +280,48 @@ export interface StudioStoreState {
   duplicateElement: (elementId: string) => string | null;
   addUserElement: (input: BlueprintElementInput) => string | null;
 
+  // Actions: named element groups (Ctrl+G) & multi-select batch ops
+  createGroupFromSelection: (name?: string) => string | null;
+  renameGroup: (groupId: string, name: string) => void;
+  ungroup: (groupId: string) => void;
+  applyGroupOverride: (
+    groupId: string,
+    patch: Partial<Pick<ElementGroup, 'positionDelta' | 'rotationDelta' | 'scaleMult' | 'hidden' | 'name'>>,
+    opts?: HistoryOptions,
+  ) => void;
+  setGroupEffectiveTransform: (
+    groupId: string,
+    transform: { position?: Vec3; rotation?: Vec3; scale?: Vec3 },
+    opts?: HistoryOptions,
+  ) => void;
+  resetGroupTransform: (groupId: string) => void;
+  resetGroupTransformAxis: (
+    groupId: string,
+    field: 'positionDelta' | 'rotationDelta' | 'scaleMult',
+    axis: 0 | 1 | 2,
+  ) => void;
+  toggleGroupVisibility: (groupId: string) => void;
+  setGroupMaterialOverride: (
+    groupId: string,
+    override: CustomMaterialOverride | null,
+    opts?: HistoryOptions,
+  ) => void;
+  resetGroupMaterialProperty: (
+    groupId: string,
+    prop: keyof CustomMaterialOverride,
+  ) => void;
+  deleteGroup: (groupId: string) => void;
+  duplicateGroup: (groupId: string) => string | null;
+  deleteSelection: () => void;
+  toggleSelectionVisibility: () => void;
+  duplicateSelection: () => void;
+
   // Actions: materials & textures
+  setMaterialLabel: (
+    slot: MaterialSlotName,
+    label: string | null,
+    opts?: HistoryOptions,
+  ) => void;
   setMaterialOverride: (
     slot: MaterialSlotName,
     override: CustomMaterialOverride | null,
@@ -349,6 +404,8 @@ export function countManualEdits(
   let count =
     Object.keys(studioState.elementOverrides).length +
     Object.keys(studioState.materialOverrides).length +
+    Object.keys(studioState.materialLabels ?? {}).length +
+    Object.keys(studioState.groups ?? {}).length +
     studioState.userAddedElements.length;
   if (normalizeAngleDeg(studioState.buildingRotationY ?? 0) !== 0) {
     count += 1;
@@ -388,6 +445,45 @@ function cleanMaterialOverride(ov: CustomMaterialOverride | null): CustomMateria
     if (v !== undefined) cleaned[k] = v;
   }
   return Object.keys(cleaned).length > 0 ? (cleaned as CustomMaterialOverride) : null;
+}
+
+function cleanElementGroup(grp: ElementGroup): ElementGroup {
+  const next: ElementGroup = {
+    id: grp.id,
+    name: grp.name,
+    memberIds: [...grp.memberIds],
+    pivot: [...grp.pivot] as Vec3,
+  };
+  if (grp.positionDelta && !isVecEqual(grp.positionDelta, [0, 0, 0])) {
+    next.positionDelta = [...grp.positionDelta] as Vec3;
+  }
+  if (grp.rotationDelta && !isVecEqual(grp.rotationDelta, [0, 0, 0])) {
+    next.rotationDelta = [...grp.rotationDelta] as Vec3;
+  }
+  if (grp.scaleMult && !isVecEqual(grp.scaleMult, [1, 1, 1])) {
+    next.scaleMult = [...grp.scaleMult] as Vec3;
+  }
+  if (grp.hidden) {
+    next.hidden = true;
+  }
+  const cleanedMat = cleanMaterialOverride(grp.customMaterial ?? null);
+  if (cleanedMat) {
+    next.customMaterial = cleanedMat;
+  }
+  return next;
+}
+
+function pruneIdsFromGroups(
+  groups: Record<string, ElementGroup>,
+  removedIds: Set<string>,
+): Record<string, ElementGroup> {
+  const nextGroups: Record<string, ElementGroup> = {};
+  for (const [gid, grp] of Object.entries(groups)) {
+    const kept = grp.memberIds.filter((id) => !removedIds.has(id));
+    if (kept.length === 0) continue;
+    nextGroups[gid] = kept.length === grp.memberIds.length ? grp : { ...grp, memberIds: kept };
+  }
+  return nextGroups;
 }
 
 function generateUniqueElementId(baseId: string, existingIds: Set<string>): string {
@@ -920,6 +1016,8 @@ export function createStudioStore(): StudioStore {
                 const currentSlug = get().activeSlug;
                 if (!currentSlug || currentSlug === msg.slug) {
                   const prevSel = get().selectedElementId;
+                  const prevSelIds = get().selectedElementIds;
+                  const prevGrpId = get().selectedGroupId;
                   const allIds = new Set([
                     ...incomingBp.elements.map((e) => e.id),
                     ...incomingState.userAddedElements.map((e) => e.id),
@@ -929,12 +1027,23 @@ export function createStudioStore(): StudioStore {
                     incomingState,
                     typeof msg.referenceUrl === 'string' ? msg.referenceUrl : baseReferenceFallback,
                   );
+                  const validSelIds = prevSelIds.filter((id) => allIds.has(id));
+                  const validGrpId =
+                    prevGrpId && incomingState.groups?.[prevGrpId] ? prevGrpId : null;
                   set({
                     activeSlug: incomingBp.slug,
                     blueprint: incomingBp,
                     studioState: incomingState,
                     referenceUrl: nextRef,
-                    selectedElementId: prevSel && allIds.has(prevSel) ? prevSel : null,
+                    selectedGroupId: validGrpId,
+                    selectedElementIds: validGrpId
+                      ? [...incomingState.groups[validGrpId].memberIds]
+                      : validSelIds,
+                    selectedElementId: validGrpId
+                      ? null
+                      : prevSel && allIds.has(prevSel)
+                        ? prevSel
+                        : (validSelIds[validSelIds.length - 1] ?? null),
                   });
                   get().pushToast('info', `Чертёж «${incomingBp.name}» обновлён`);
                 }
@@ -1040,12 +1149,15 @@ export function createStudioStore(): StudioStore {
       referenceUrl: null,
 
       selectedElementId: null,
+      selectedElementIds: [],
+      selectedGroupId: null,
       hoveredElementId: null,
       transformMode: 'select',
-      snapEnabled: true,
+      snapEnabled: false,
       snapStep: 0.25,
       rotateSnapDeg: 15,
       sunGizmoVisible: false,
+      aoDebugMode: false,
 
       inspectorOpen: true,
       inspectorWidth: loadInitialInspectorWidth(),
@@ -1114,6 +1226,8 @@ export function createStudioStore(): StudioStore {
           referenceUrl: effectiveRef,
           referencePreviewOpen: Boolean(effectiveRef),
           selectedElementId: null,
+          selectedElementIds: [],
+          selectedGroupId: null,
           hoveredElementId: null,
           historyPast: [],
           historyFuture: [],
@@ -1287,6 +1401,8 @@ export function createStudioStore(): StudioStore {
             referenceUrl: effectiveRef,
             referencePreviewOpen: Boolean(effectiveRef),
             selectedElementId: null,
+            selectedElementIds: [],
+            selectedGroupId: null,
             hoveredElementId: null,
             historyPast: [],
             historyFuture: [],
@@ -1432,12 +1548,50 @@ export function createStudioStore(): StudioStore {
         set({ sceneController: controller });
       },
 
-      setSelectedElement: (id) => set({ selectedElementId: id }),
+      setSelectedElement: (id) =>
+        set({
+          selectedElementId: id,
+          selectedElementIds: id ? [id] : [],
+          selectedGroupId: null,
+        }),
+      toggleSelectElement: (id) => {
+        const state = get();
+        let baseIds = state.selectedElementIds;
+        if (state.selectedGroupId && state.studioState?.groups[state.selectedGroupId]) {
+          baseIds = state.studioState.groups[state.selectedGroupId].memberIds;
+        }
+        const exists = baseIds.includes(id);
+        const nextIds = exists
+          ? baseIds.filter((item) => item !== id)
+          : [...baseIds, id];
+        set({
+          selectedGroupId: null,
+          selectedElementIds: nextIds,
+          selectedElementId: nextIds.length > 0 ? nextIds[nextIds.length - 1] : null,
+        });
+      },
+      setSelectedGroup: (groupId) => {
+        if (!groupId) {
+          set({ selectedGroupId: null, selectedElementIds: [], selectedElementId: null });
+          return;
+        }
+        const grp = get().studioState?.groups[groupId];
+        if (!grp) return;
+        set({
+          selectedGroupId: groupId,
+          selectedElementIds: [...grp.memberIds],
+          selectedElementId: null,
+        });
+      },
+      clearSelection: () =>
+        set({ selectedElementId: null, selectedElementIds: [], selectedGroupId: null }),
       setHoveredElement: (id) => set({ hoveredElementId: id }),
       setTransformMode: (mode) => set({ transformMode: mode }),
       setSnapEnabled: (enabled) => set({ snapEnabled: enabled }),
       setSnapStep: (step) => set({ snapStep: step }),
+      setRotateSnapDeg: (deg) => set({ rotateSnapDeg: Math.max(0.5, Math.min(90, deg)) }),
       setSunGizmoVisible: (visible) => set({ sunGizmoVisible: visible }),
+      setAoDebugMode: (enabled) => set({ aoDebugMode: enabled }),
       setInspectorOpen: (open) => set({ inspectorOpen: open }),
       setInspectorWidth: (width) => {
         const clamped = Math.max(
@@ -1874,21 +2028,37 @@ export function createStudioStore(): StudioStore {
         const isBlueprintElement = bp.elements.some((e) => e.id === elementId);
         commitStudioState((current) => {
           const nextOverrides = { ...current.elementOverrides };
+          const nextGroups = pruneIdsFromGroups(current.groups ?? {}, new Set([elementId]));
           if (isBlueprintElement) {
             nextOverrides[elementId] = { ...(nextOverrides[elementId] ?? {}), deleted: true };
-            return { ...current, elementOverrides: nextOverrides };
+            return { ...current, elementOverrides: nextOverrides, groups: nextGroups };
           }
           delete nextOverrides[elementId];
           return {
             ...current,
             elementOverrides: nextOverrides,
+            groups: nextGroups,
             userAddedElements: current.userAddedElements.filter((e) => e.id !== elementId),
           };
         });
 
-        if (get().selectedElementId === elementId) {
-          set({ selectedElementId: null });
-        }
+        const state = get();
+        const nextSelIds = state.selectedElementIds.filter((id) => id !== elementId);
+        const nextGrpId =
+          state.selectedGroupId && state.studioState?.groups[state.selectedGroupId]
+            ? state.selectedGroupId
+            : null;
+        set({
+          selectedGroupId: nextGrpId,
+          selectedElementIds: nextGrpId
+            ? [...state.studioState!.groups[nextGrpId].memberIds]
+            : nextSelIds,
+          selectedElementId: nextGrpId
+            ? null
+            : nextSelIds.length > 0
+              ? nextSelIds[nextSelIds.length - 1]
+              : null,
+        });
       },
 
       duplicateElement: (elementId) => {
@@ -1944,7 +2114,7 @@ export function createStudioStore(): StudioStore {
           };
         });
 
-        set({ selectedElementId: newId });
+        set({ selectedElementId: newId, selectedElementIds: [newId], selectedGroupId: null });
         return newId;
       },
 
@@ -1968,8 +2138,616 @@ export function createStudioStore(): StudioStore {
           userAddedElements: [...current.userAddedElements, parsed],
         }));
 
-        set({ selectedElementId: parsed.id });
+        set({
+          selectedElementId: parsed.id,
+          selectedElementIds: [parsed.id],
+          selectedGroupId: null,
+        });
         return parsed.id;
+      },
+
+      createGroupFromSelection: (customName) => {
+        const bp = get().blueprint;
+        const st = get().studioState;
+        if (!bp || !st) return null;
+
+        const merged = mergeBlueprintWithStudioState(bp, st);
+        const liveById = new Map(
+          merged.elements.filter((e) => !e.isDeleted).map((e) => [e.id, e]),
+        );
+        const memberIds = Array.from(new Set(get().selectedElementIds)).filter((id) =>
+          liveById.has(id),
+        );
+        if (memberIds.length < 2) {
+          get().pushToast('info', 'Выберите минимум 2 элемента (Shift+Клик), чтобы создать группу');
+          return null;
+        }
+
+        const existingGroups = st.groups ?? {};
+        let idx = 1;
+        while (existingGroups[`group-${idx}`]) idx++;
+        const groupId = `group-${idx}`;
+
+        const usedNames = new Set(Object.values(existingGroups).map((g) => g.name));
+        let nameIdx = Object.keys(existingGroups).length + 1;
+        let groupName = customName?.trim() || `Группа ${nameIdx}`;
+        if (!customName?.trim()) {
+          while (usedNames.has(groupName)) {
+            nameIdx++;
+            groupName = `Группа ${nameIdx}`;
+          }
+        }
+
+        const positions: Vec3[] = memberIds.map((id) => {
+          const el = liveById.get(id)!;
+          const prevGrp = el.userGroupId ? existingGroups[el.userGroupId] : undefined;
+          if (!prevGrp) return el.effectivePosition;
+          return composeGroupElementTransform(
+            {
+              position: el.effectivePosition,
+              rotation: el.effectiveRotation,
+              scale: el.effectiveScale,
+            },
+            prevGrp,
+          ).position;
+        });
+        const pivot = computeGroupCentroid(positions);
+
+        const newGroup: ElementGroup = {
+          id: groupId,
+          name: groupName,
+          memberIds,
+          pivot,
+        };
+
+        commitStudioState((current) => {
+          const memberSet = new Set(memberIds);
+          const nextOverrides = { ...current.elementOverrides };
+          // Bake transform/material of any member moving out of an older transformed group
+          for (const mid of memberIds) {
+            const el = liveById.get(mid)!;
+            const oldGrp = el.userGroupId ? current.groups[el.userGroupId] : undefined;
+            if (!oldGrp) continue;
+            const base = findBaseElement(mid);
+            if (!base) continue;
+            const composed = composeGroupElementTransform(
+              {
+                position: el.effectivePosition,
+                rotation: el.effectiveRotation,
+                scale: el.effectiveScale,
+              },
+              oldGrp,
+            );
+            const sx = Math.abs(base.scale[0]) > 1e-6 ? base.scale[0] : 1;
+            const sy = Math.abs(base.scale[1]) > 1e-6 ? base.scale[1] : 1;
+            const sz = Math.abs(base.scale[2]) > 1e-6 ? base.scale[2] : 1;
+            const prevOv = nextOverrides[mid] ?? {};
+            const cleaned = cleanOverrideObject({
+              ...prevOv,
+              positionDelta: [
+                round4(composed.position[0] - base.position[0]),
+                round4(composed.position[1] - base.position[1]),
+                round4(composed.position[2] - base.position[2]),
+              ],
+              rotationDelta: [
+                round4(composed.rotation[0] - base.rotation[0]),
+                round4(composed.rotation[1] - base.rotation[1]),
+                round4(composed.rotation[2] - base.rotation[2]),
+              ],
+              scaleMult: [
+                round4(Math.max(0.05, composed.scale[0] / sx)),
+                round4(Math.max(0.05, composed.scale[1] / sy)),
+                round4(Math.max(0.05, composed.scale[2] / sz)),
+              ],
+              customMaterial: mergeCustomMaterialOverrides(
+                oldGrp.customMaterial,
+                prevOv.customMaterial,
+              ),
+              ...(oldGrp.hidden ? { hidden: true } : {}),
+            });
+            if (cleaned) nextOverrides[mid] = cleaned;
+            else delete nextOverrides[mid];
+          }
+
+          const prunedGroups = pruneIdsFromGroups(current.groups ?? {}, memberSet);
+          return {
+            ...current,
+            elementOverrides: nextOverrides,
+            groups: {
+              ...prunedGroups,
+              [groupId]: newGroup,
+            },
+          };
+        });
+
+        set({
+          selectedGroupId: groupId,
+          selectedElementIds: [...memberIds],
+          selectedElementId: null,
+        });
+        get().pushToast('success', `Создана группа «${groupName}» (${memberIds.length} эл.)`);
+        return groupId;
+      },
+
+      renameGroup: (groupId, name) => {
+        const trimmed = name.trim();
+        if (!trimmed) return;
+        const grp = get().studioState?.groups[groupId];
+        if (!grp || grp.name === trimmed) return;
+        commitStudioState((current) => {
+          const target = current.groups[groupId];
+          if (!target) return current;
+          return {
+            ...current,
+            groups: {
+              ...current.groups,
+              [groupId]: { ...target, name: trimmed },
+            },
+          };
+        });
+      },
+
+      ungroup: (groupId) => {
+        const bp = get().blueprint;
+        const st = get().studioState;
+        if (!bp || !st) return;
+        const grp = st.groups[groupId];
+        if (!grp) return;
+
+        const merged = mergeBlueprintWithStudioState(bp, st);
+        const byId = new Map(merged.elements.map((e) => [e.id, e]));
+        const survivingMembers = grp.memberIds.filter((id) => {
+          const el = byId.get(id);
+          return el && !el.isDeleted;
+        });
+
+        commitStudioState((current) => {
+          const target = current.groups[groupId];
+          if (!target) return current;
+          const nextOverrides = { ...current.elementOverrides };
+
+          for (const mid of survivingMembers) {
+            const el = byId.get(mid);
+            const base = findBaseElement(mid);
+            if (!el || !base) continue;
+
+            const composed = composeGroupElementTransform(
+              {
+                position: el.effectivePosition,
+                rotation: el.effectiveRotation,
+                scale: el.effectiveScale,
+              },
+              target,
+            );
+            const sx = Math.abs(base.scale[0]) > 1e-6 ? base.scale[0] : 1;
+            const sy = Math.abs(base.scale[1]) > 1e-6 ? base.scale[1] : 1;
+            const sz = Math.abs(base.scale[2]) > 1e-6 ? base.scale[2] : 1;
+            const prevOv = nextOverrides[mid] ?? {};
+
+            const mergedMat = mergeCustomMaterialOverrides(
+              target.customMaterial,
+              prevOv.customMaterial,
+            );
+
+            const cleaned = cleanOverrideObject({
+              ...prevOv,
+              positionDelta: [
+                round4(composed.position[0] - base.position[0]),
+                round4(composed.position[1] - base.position[1]),
+                round4(composed.position[2] - base.position[2]),
+              ],
+              rotationDelta: [
+                round4(composed.rotation[0] - base.rotation[0]),
+                round4(composed.rotation[1] - base.rotation[1]),
+                round4(composed.rotation[2] - base.rotation[2]),
+              ],
+              scaleMult: [
+                round4(Math.max(0.05, composed.scale[0] / sx)),
+                round4(Math.max(0.05, composed.scale[1] / sy)),
+                round4(Math.max(0.05, composed.scale[2] / sz)),
+              ],
+              customMaterial: mergedMat,
+              ...(target.hidden ? { hidden: true } : {}),
+            });
+            if (cleaned) nextOverrides[mid] = cleaned;
+            else delete nextOverrides[mid];
+          }
+
+          const nextGroups = { ...current.groups };
+          delete nextGroups[groupId];
+          return {
+            ...current,
+            elementOverrides: nextOverrides,
+            groups: nextGroups,
+          };
+        });
+
+        set({
+          selectedGroupId: null,
+          selectedElementIds: survivingMembers,
+          selectedElementId:
+            survivingMembers.length > 0
+              ? survivingMembers[survivingMembers.length - 1]
+              : null,
+        });
+        get().pushToast('info', `Группа «${grp.name}» разгруппирована`);
+      },
+
+      applyGroupOverride: (groupId, patch, opts) => {
+        commitStudioState(
+          (current) => {
+            const target = current.groups[groupId];
+            if (!target) return current;
+            const updated = cleanElementGroup({ ...target, ...patch });
+            return {
+              ...current,
+              groups: {
+                ...current.groups,
+                [groupId]: updated,
+              },
+            };
+          },
+          { recordHistory: opts?.recordHistory ?? true },
+        );
+      },
+
+      setGroupEffectiveTransform: (groupId, transform, opts) => {
+        const grp = get().studioState?.groups[groupId];
+        if (!grp) return;
+        const patch: Partial<ElementGroup> = {};
+        if (transform.position) {
+          patch.positionDelta = [
+            round4(transform.position[0] - grp.pivot[0]),
+            round4(transform.position[1] - grp.pivot[1]),
+            round4(transform.position[2] - grp.pivot[2]),
+          ];
+        }
+        if (transform.rotation) {
+          patch.rotationDelta = [
+            round4(transform.rotation[0]),
+            round4(transform.rotation[1]),
+            round4(transform.rotation[2]),
+          ];
+        }
+        if (transform.scale) {
+          patch.scaleMult = [
+            round4(Math.max(0.05, transform.scale[0])),
+            round4(Math.max(0.05, transform.scale[1])),
+            round4(Math.max(0.05, transform.scale[2])),
+          ];
+        }
+        get().applyGroupOverride(groupId, patch, opts);
+      },
+
+      resetGroupTransform: (groupId) => {
+        get().applyGroupOverride(groupId, {
+          positionDelta: undefined,
+          rotationDelta: undefined,
+          scaleMult: undefined,
+        });
+      },
+
+      resetGroupTransformAxis: (groupId, field, axis) => {
+        const grp = get().studioState?.groups[groupId];
+        if (!grp) return;
+        const defaultAxisVal = field === 'scaleMult' ? 1 : 0;
+        const currentVec: Vec3 = grp[field]
+          ? [grp[field]![0], grp[field]![1], grp[field]![2]]
+          : field === 'scaleMult'
+            ? [1, 1, 1]
+            : [0, 0, 0];
+        if (Math.abs(currentVec[axis] - defaultAxisVal) < 1e-4) return;
+        currentVec[axis] = defaultAxisVal;
+        get().applyGroupOverride(groupId, { [field]: currentVec });
+      },
+
+      toggleGroupVisibility: (groupId) => {
+        const currentHidden = Boolean(get().studioState?.groups[groupId]?.hidden);
+        get().applyGroupOverride(groupId, { hidden: !currentHidden });
+      },
+
+      setGroupMaterialOverride: (groupId, override, opts) => {
+        commitStudioState(
+          (current) => {
+            const target = current.groups[groupId];
+            if (!target) return current;
+            const cleaned = cleanMaterialOverride(override);
+            const updated = cleanElementGroup({
+              ...target,
+              customMaterial: cleaned ?? undefined,
+            });
+            return {
+              ...current,
+              groups: {
+                ...current.groups,
+                [groupId]: updated,
+              },
+            };
+          },
+          { recordHistory: opts?.recordHistory ?? true },
+        );
+      },
+
+      resetGroupMaterialProperty: (groupId, prop) => {
+        const existing = get().studioState?.groups[groupId]?.customMaterial;
+        if (!existing || existing[prop] === undefined) return;
+        get().setGroupMaterialOverride(groupId, { ...existing, [prop]: undefined });
+      },
+
+      deleteGroup: (groupId) => {
+        const bp = get().blueprint;
+        const st = get().studioState;
+        if (!bp || !st) return;
+        const grp = st.groups[groupId];
+        if (!grp) return;
+
+        const bpIds = new Set(bp.elements.map((e) => e.id));
+        const memberSet = new Set(grp.memberIds);
+
+        commitStudioState((current) => {
+          const nextOverrides = { ...current.elementOverrides };
+          for (const mid of memberSet) {
+            if (bpIds.has(mid)) {
+              nextOverrides[mid] = { ...(nextOverrides[mid] ?? {}), deleted: true };
+            } else {
+              delete nextOverrides[mid];
+            }
+          }
+          const nextGroups = pruneIdsFromGroups(current.groups ?? {}, memberSet);
+          delete nextGroups[groupId];
+          return {
+            ...current,
+            elementOverrides: nextOverrides,
+            groups: nextGroups,
+            userAddedElements: current.userAddedElements.filter((e) => !memberSet.has(e.id)),
+          };
+        });
+
+        set({ selectedGroupId: null, selectedElementIds: [], selectedElementId: null });
+      },
+
+      duplicateGroup: (groupId) => {
+        const bp = get().blueprint;
+        const st = get().studioState;
+        if (!bp || !st) return null;
+        const grp = st.groups[groupId];
+        if (!grp) return null;
+
+        const merged = mergeBlueprintWithStudioState(bp, st);
+        const byId = new Map(merged.elements.map((e) => [e.id, e]));
+        const existingIds = new Set<string>([
+          ...bp.elements.map((e) => e.id),
+          ...st.userAddedElements.map((e) => e.id),
+        ]);
+
+        const newElements: BlueprintElement[] = [];
+        const newOverrides: Record<string, ElementOverride> = {};
+        const newMemberIds: string[] = [];
+
+        for (const mid of grp.memberIds) {
+          const source = byId.get(mid);
+          if (!source || source.isDeleted) continue;
+          const newId = generateUniqueElementId(`${source.id}-copy`, existingIds);
+          existingIds.add(newId);
+          const {
+            effectivePosition,
+            effectiveRotation,
+            effectiveScale,
+            isDeleted: _d,
+            isHidden: _h,
+            isUserAdded: _u,
+            userGroupId: _ug,
+            customMaterial: _cm,
+            effectiveDeform,
+            ...rawEl
+          } = source;
+
+          const cloned = BlueprintElementSchema.parse({
+            ...cloneState(rawEl),
+            id: newId,
+            name: `${source.name} (копия)`,
+            position: [...effectivePosition],
+            rotation: [...effectiveRotation],
+            scale: [...effectiveScale],
+            ...(effectiveDeform ? { deform: { ...effectiveDeform } } : {}),
+          });
+          newElements.push(cloned);
+          newMemberIds.push(newId);
+
+          const ownMat = st.elementOverrides[mid]?.customMaterial;
+          if (ownMat) {
+            newOverrides[newId] = { customMaterial: cloneState(ownMat) };
+          }
+        }
+
+        if (newMemberIds.length === 0) return null;
+
+        let idx = 1;
+        while (st.groups[`group-${idx}`]) idx++;
+        const newGroupId = `group-${idx}`;
+        const prevPosDelta = grp.positionDelta ?? [0, 0, 0];
+        const newGroup: ElementGroup = cleanElementGroup({
+          ...cloneState(grp),
+          id: newGroupId,
+          name: `${grp.name} (копия)`,
+          memberIds: newMemberIds,
+          positionDelta: [
+            round4(prevPosDelta[0] + 0.5),
+            round4(prevPosDelta[1]),
+            round4(prevPosDelta[2]),
+          ],
+        });
+
+        commitStudioState((current) => ({
+          ...current,
+          userAddedElements: [...current.userAddedElements, ...newElements],
+          elementOverrides: { ...current.elementOverrides, ...newOverrides },
+          groups: { ...current.groups, [newGroupId]: newGroup },
+        }));
+
+        set({
+          selectedGroupId: newGroupId,
+          selectedElementIds: newMemberIds,
+          selectedElementId: null,
+        });
+        return newGroupId;
+      },
+
+      deleteSelection: () => {
+        const state = get();
+        if (state.selectedGroupId) {
+          state.deleteGroup(state.selectedGroupId);
+          return;
+        }
+        const ids = state.selectedElementIds;
+        if (ids.length === 0) return;
+        if (ids.length === 1) {
+          state.deleteElement(ids[0]);
+          return;
+        }
+        const bp = state.blueprint;
+        const st = state.studioState;
+        if (!bp || !st) return;
+        const bpIds = new Set(bp.elements.map((e) => e.id));
+        const idSet = new Set(ids);
+        commitStudioState((current) => {
+          const nextOverrides = { ...current.elementOverrides };
+          for (const id of idSet) {
+            if (bpIds.has(id)) {
+              nextOverrides[id] = { ...(nextOverrides[id] ?? {}), deleted: true };
+            } else {
+              delete nextOverrides[id];
+            }
+          }
+          return {
+            ...current,
+            elementOverrides: nextOverrides,
+            groups: pruneIdsFromGroups(current.groups ?? {}, idSet),
+            userAddedElements: current.userAddedElements.filter((e) => !idSet.has(e.id)),
+          };
+        });
+        set({ selectedGroupId: null, selectedElementIds: [], selectedElementId: null });
+      },
+
+      toggleSelectionVisibility: () => {
+        const state = get();
+        if (state.selectedGroupId) {
+          state.toggleGroupVisibility(state.selectedGroupId);
+          return;
+        }
+        const ids = state.selectedElementIds;
+        if (ids.length === 0) return;
+        if (ids.length === 1) {
+          state.toggleElementVisibility(ids[0]);
+          return;
+        }
+        const st = state.studioState;
+        if (!st) return;
+        const allHidden = ids.every((id) => Boolean(st.elementOverrides[id]?.hidden));
+        const nextHidden = !allHidden;
+        commitStudioState((current) => {
+          const nextOverrides = { ...current.elementOverrides };
+          for (const id of ids) {
+            const cleaned = cleanOverrideObject({
+              ...(nextOverrides[id] ?? {}),
+              hidden: nextHidden,
+            });
+            if (cleaned) nextOverrides[id] = cleaned;
+            else delete nextOverrides[id];
+          }
+          return { ...current, elementOverrides: nextOverrides };
+        });
+      },
+
+      duplicateSelection: () => {
+        const state = get();
+        if (state.selectedGroupId) {
+          state.duplicateGroup(state.selectedGroupId);
+          return;
+        }
+        const ids = state.selectedElementIds;
+        if (ids.length === 0) return;
+        if (ids.length === 1) {
+          state.duplicateElement(ids[0]);
+          return;
+        }
+        const bp = state.blueprint;
+        const st = state.studioState;
+        if (!bp || !st) return;
+        const merged = mergeBlueprintWithStudioState(bp, st);
+        const byId = new Map(merged.elements.map((e) => [e.id, e]));
+        const existingIds = new Set<string>([
+          ...bp.elements.map((e) => e.id),
+          ...st.userAddedElements.map((e) => e.id),
+        ]);
+        const newEls: BlueprintElement[] = [];
+        const newOvs: Record<string, ElementOverride> = {};
+        const newIds: string[] = [];
+        for (const id of ids) {
+          const source = byId.get(id);
+          if (!source || source.isDeleted) continue;
+          const newId = generateUniqueElementId(`${source.id}-copy`, existingIds);
+          existingIds.add(newId);
+          const {
+            effectivePosition,
+            effectiveRotation,
+            effectiveScale,
+            isDeleted: _d,
+            isHidden: _h,
+            isUserAdded: _u,
+            userGroupId: _ug,
+            customMaterial,
+            effectiveDeform,
+            ...rawEl
+          } = source;
+          const cloned = BlueprintElementSchema.parse({
+            ...cloneState(rawEl),
+            id: newId,
+            name: `${source.name} (копия)`,
+            position: [
+              round4(effectivePosition[0] + 0.5),
+              round4(effectivePosition[1]),
+              round4(effectivePosition[2]),
+            ],
+            rotation: [...effectiveRotation],
+            scale: [...effectiveScale],
+            ...(effectiveDeform ? { deform: { ...effectiveDeform } } : {}),
+          });
+          newEls.push(cloned);
+          newIds.push(newId);
+          if (customMaterial) {
+            newOvs[newId] = { customMaterial: cloneState(customMaterial) };
+          }
+        }
+        if (newIds.length === 0) return;
+        commitStudioState((current) => ({
+          ...current,
+          userAddedElements: [...current.userAddedElements, ...newEls],
+          elementOverrides: { ...current.elementOverrides, ...newOvs },
+        }));
+        set({
+          selectedGroupId: null,
+          selectedElementIds: newIds,
+          selectedElementId: newIds[newIds.length - 1],
+        });
+      },
+
+      setMaterialLabel: (slot, label, opts) => {
+        const trimmed = label ? label.trim() : '';
+        const currentLabel = get().studioState?.materialLabels?.[slot] ?? '';
+        if (trimmed === currentLabel) return;
+        commitStudioState(
+          (current) => {
+            const nextLabels = { ...(current.materialLabels ?? {}) };
+            if (trimmed) {
+              nextLabels[slot] = trimmed;
+            } else {
+              delete nextLabels[slot];
+            }
+            return { ...current, materialLabels: nextLabels };
+          },
+          { recordHistory: opts?.recordHistory ?? true },
+        );
       },
 
       setMaterialOverride: (slot, override, opts) => {
@@ -2189,6 +2967,8 @@ export function createStudioStore(): StudioStore {
             studioState: freshState,
             referenceUrl: resolveEffectiveReferenceUrl(bakedBp, freshState, inheritedRef),
             selectedElementId: null,
+            selectedElementIds: [],
+            selectedGroupId: null,
             hoveredElementId: null,
             historyPast: [],
             historyFuture: [],
@@ -2230,11 +3010,13 @@ export function createStudioStore(): StudioStore {
           buildingRotationY: 0,
           lighting: clean.lighting,
           materialOverrides: {},
+          materialLabels: {},
           elementOverrides: {},
+          groups: {},
           userAddedElements: [],
         }));
         get().sceneController?.setBuildingRotationY?.(0);
-        set({ selectedElementId: null });
+        set({ selectedElementId: null, selectedElementIds: [], selectedGroupId: null });
         get().pushToast('info', 'Ручные правки сброшены (можно отменить Ctrl+Z)');
       },
 
@@ -2380,9 +3162,14 @@ export function createStudioStore(): StudioStore {
           baseReferenceFallback,
         );
 
+        const nextGrpId =
+          get().selectedGroupId && restored.groups?.[get().selectedGroupId!]
+            ? get().selectedGroupId
+            : null;
         set({
           studioState: restored,
           referenceUrl: nextRef,
+          selectedGroupId: nextGrpId,
           historyPast: nextPast,
           historyFuture: nextFuture,
           canUndo: nextPast.length > 0,

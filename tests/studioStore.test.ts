@@ -527,4 +527,108 @@ describe('StudioStore undo/redo and non-destructive editing', () => {
     expect(isParamModified(true, true)).toBe(false);
     expect(isParamModified(false, true)).toBe(true);
   });
+
+  it('defaults snapEnabled to false and stores continuous fractional / 1-degree transforms without quantization', () => {
+    const bp = makeSampleBlueprint();
+    const store = createStudioStore();
+    store.getState().loadBuildingLocal(bp, createDefaultStudioState(bp));
+
+    expect(store.getState().snapEnabled).toBe(false);
+    expect(store.getState().aoDebugMode).toBe(false);
+
+    const oneDegRad = Math.PI / 180;
+    const negAngleRad = (-13.5 * Math.PI) / 180;
+    store.getState().setElementEffectiveTransform('e1', {
+      position: [1.017, 0.003, -0.988],
+      rotation: [oneDegRad, 0.25 + negAngleRad, 0],
+    });
+
+    const ov = store.getState().studioState!.elementOverrides['e1']!;
+    expect(ov.positionDelta![0]).toBeCloseTo(0.017, 4);
+    expect(ov.positionDelta![1]).toBeCloseTo(0.003, 4);
+    expect(ov.rotationDelta![0]).toBeCloseTo(oneDegRad, 4);
+    expect(ov.rotationDelta![1]).toBeCloseTo(negAngleRad, 4);
+  });
+
+  it('supports Shift+Click multi-select, Ctrl+G named grouping, shared group materials/transforms, individual edits, pruning on delete, and ungroup', () => {
+    const bp = makeSampleBlueprint();
+    const store = createStudioStore();
+    store.getState().loadBuildingLocal(bp, createDefaultStudioState(bp));
+
+    // Shift+Click multi-select
+    store.getState().setSelectedElement('e1');
+    store.getState().toggleSelectElement('e2');
+    expect(store.getState().selectedElementIds).toEqual(['e1', 'e2']);
+    expect(store.getState().selectedGroupId).toBeNull();
+
+    // Create group from selection
+    const groupId = store.getState().createGroupFromSelection();
+    expect(groupId).toBeTruthy();
+    const grp = store.getState().studioState!.groups[groupId!]!;
+    expect(grp.name).toBe('Группа 1');
+    expect(grp.memberIds).toEqual(['e1', 'e2']);
+    expect(grp.pivot[0]).toBeCloseTo(-0.25, 4);
+    expect(grp.pivot[2]).toBeCloseTo(0.1, 4);
+    expect(store.getState().selectedGroupId).toBe(groupId);
+    expect(store.getState().selectedElementId).toBeNull();
+
+    // Rename group & edit shared group material
+    store.getState().renameGroup(groupId!, 'Башня и дерево');
+    expect(store.getState().studioState!.groups[groupId!]!.name).toBe('Башня и дерево');
+
+    store.getState().setGroupMaterialOverride(groupId!, { color: '#ff5500', roughness: 0.4 });
+    expect(store.getState().studioState!.groups[groupId!]!.customMaterial).toEqual({
+      color: '#ff5500',
+      roughness: 0.4,
+    });
+
+    // Individual member material override stays isolated to that element
+    store.getState().setSelectedElement('e1');
+    expect(store.getState().selectedGroupId).toBeNull();
+    expect(store.getState().selectedElementId).toBe('e1');
+    store.getState().setElementMaterialOverride('e1', { roughness: 0.9 });
+    expect(store.getState().studioState!.elementOverrides['e1']?.customMaterial?.roughness).toBe(0.9);
+    expect(store.getState().studioState!.elementOverrides['e2']).toBeUndefined();
+
+    // Transform group and ungroup -> preserves transformed world positions on members
+    store.getState().setSelectedGroup(groupId!);
+    store.getState().applyGroupOverride(groupId!, { positionDelta: [1, 2, 0] });
+    store.getState().ungroup(groupId!);
+    expect(store.getState().studioState!.groups[groupId!]).toBeUndefined();
+    expect(store.getState().selectedGroupId).toBeNull();
+    expect(store.getState().studioState!.elementOverrides['e1']?.positionDelta).toEqual([1, 2, 0]);
+    expect(store.getState().studioState!.elementOverrides['e2']?.positionDelta).toEqual([1, 2, 0]);
+
+    // Undo ungroup -> restores group, then delete members one by one -> auto-prunes & dissolves empty group
+    store.getState().undo();
+    expect(store.getState().studioState!.groups[groupId!]?.memberIds).toEqual(['e1', 'e2']);
+    store.getState().deleteElement('e1');
+    expect(store.getState().studioState!.groups[groupId!]?.memberIds).toEqual(['e2']);
+    store.getState().deleteElement('e2');
+    expect(store.getState().studioState!.groups[groupId!]).toBeUndefined();
+  });
+
+  it('persists per-building material slot labels and toggles AO debug mode without dirtying studioState', () => {
+    const bp = makeSampleBlueprint();
+    const store = createStudioStore();
+    store.getState().loadBuildingLocal(bp, createDefaultStudioState(bp));
+
+    const editsBefore = countManualEdits(store.getState().blueprint, store.getState().studioState);
+    store.getState().setAoDebugMode(true);
+    expect(store.getState().aoDebugMode).toBe(true);
+    expect(countManualEdits(store.getState().blueprint, store.getState().studioState)).toBe(editsBefore);
+
+    store.getState().setMaterialLabel('wall', 'Красный кирпич');
+    expect(store.getState().studioState!.materialLabels['wall']).toBe('Красный кирпич');
+
+    store.getState().undo();
+    expect(store.getState().studioState!.materialLabels['wall']).toBeUndefined();
+
+    store.getState().redo();
+    expect(store.getState().studioState!.materialLabels['wall']).toBe('Красный кирпич');
+
+    // Empty string resets custom label
+    store.getState().setMaterialLabel('wall', '   ');
+    expect(store.getState().studioState!.materialLabels['wall']).toBeUndefined();
+  });
 });
