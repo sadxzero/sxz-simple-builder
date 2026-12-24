@@ -1,7 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Lock, Unlock, AlertTriangle, Crosshair } from 'lucide-react';
 import type { BackdropMode, CameraPreset, ExportOptions } from '../types/blueprint';
-import { SceneManager, type ViewfinderFrameRect } from '../engine/SceneManager';
+import {
+  SceneManager,
+  resolveViewportClickAction,
+  type ViewfinderFrameRect,
+} from '../engine/SceneManager';
 import { normalizeAngleDeg, useStudioStore } from '../store/studioStore';
 import { ToolDock } from './ToolDock';
 import { ReferencePreview } from './ReferencePreview';
@@ -84,8 +88,17 @@ const ViewportTelemetryChip: React.FC = React.memo(() => {
 
 const ViewportElementHint: React.FC = React.memo(() => {
   const selectedElementId = useStudioStore((s) => s.selectedElementId);
+  const selectedElementIds = useStudioStore((s) => s.selectedElementIds);
+  const selectedGroupId = useStudioStore((s) => s.selectedGroupId);
   const hoveredElementId = useStudioStore((s) => s.hoveredElementId);
-  const targetId = selectedElementId ?? hoveredElementId;
+  const selectedGroup = useStudioStore((s) =>
+    selectedGroupId ? s.studioState?.groups[selectedGroupId] : undefined,
+  );
+  const targetId = selectedGroupId
+    ? null
+    : selectedElementIds.length > 1
+      ? null
+      : (selectedElementId ?? hoveredElementId);
 
   const blueprintElements = useStudioStore((s) => (targetId ? s.blueprint?.elements : undefined));
   const userAddedElements = useStudioStore((s) =>
@@ -96,6 +109,20 @@ const ViewportElementHint: React.FC = React.memo(() => {
   );
 
   const activeHint = useMemo(() => {
+    if (selectedGroup) {
+      return {
+        name: selectedGroup.name,
+        badge: `группа · ${selectedGroup.memberIds.length}`,
+        active: true,
+      };
+    }
+    if (selectedElementIds.length > 1) {
+      return {
+        name: `Выбрано элементов: ${selectedElementIds.length}`,
+        badge: 'Ctrl+G',
+        active: true,
+      };
+    }
     if (!targetId || targetOverride?.deleted) return null;
     const base =
       blueprintElements?.find((e) => e.id === targetId) ??
@@ -103,9 +130,18 @@ const ViewportElementHint: React.FC = React.memo(() => {
     if (!base) return null;
     return {
       name: targetOverride?.name ?? base.name,
-      type: base.type,
+      badge: base.type,
+      active: Boolean(selectedElementId),
     };
-  }, [targetId, targetOverride, blueprintElements, userAddedElements]);
+  }, [
+    selectedGroup,
+    selectedElementIds.length,
+    targetId,
+    targetOverride,
+    blueprintElements,
+    userAddedElements,
+    selectedElementId,
+  ]);
 
   if (!activeHint) return null;
 
@@ -113,13 +149,13 @@ const ViewportElementHint: React.FC = React.memo(() => {
     <div className="flex items-center gap-1.5 h-7 px-2.5 rounded-lg bg-[#16171b]/[0.92] border border-white/[0.10] text-[11px] text-[#f2f3f5] shadow-lg shadow-black/25 max-w-[280px]">
       <Crosshair
         className={`w-3 h-3 shrink-0 ${
-          selectedElementId ? 'text-[#5b8ef0]' : 'text-[#686c77]'
+          activeHint.active ? 'text-[#5b8ef0]' : 'text-[#686c77]'
         }`}
         strokeWidth={1.6}
       />
       <span className="font-medium truncate">{activeHint.name}</span>
       <span className="text-[10px] font-mono text-[#686c77] shrink-0">
-        {activeHint.type}
+        {activeHint.badge}
       </span>
     </div>
   );
@@ -186,14 +222,50 @@ export const ViewportCanvas: React.FC = React.memo(() => {
     let manager: SceneManager;
     try {
       manager = new SceneManager(container, {
-        onSelectElement: (id) => {
-          useStudioStore.getState().setSelectedElement(id);
+        onSelectElement: (id, modifiers) => {
+          const st = useStudioStore.getState();
+          let hitGroupId: string | null = null;
+          if (id && st.studioState?.groups) {
+            for (const grp of Object.values(st.studioState.groups)) {
+              if (grp.memberIds.includes(id)) {
+                hitGroupId = grp.id;
+                break;
+              }
+            }
+          }
+          const action = resolveViewportClickAction({
+            hitId: id,
+            hitGroupId,
+            currentGroupId: st.selectedGroupId,
+            currentSelectedIds: st.selectedElementIds,
+            shiftKey: Boolean(modifiers?.shiftKey),
+            altKey: Boolean(modifiers?.altKey),
+          });
+          switch (action.kind) {
+            case 'clear':
+              st.clearSelection();
+              break;
+            case 'toggle_element':
+              st.toggleSelectElement(action.elementId);
+              break;
+            case 'select_group':
+              st.setSelectedGroup(action.groupId);
+              break;
+            case 'select_element':
+              st.setSelectedElement(action.elementId);
+              break;
+            case 'noop':
+              break;
+          }
         },
         onHoverElement: (id) => {
           useStudioStore.getState().setHoveredElement(id);
         },
         onTransformCommit: (elementId, delta) => {
           useStudioStore.getState().applyElementOverride(elementId, delta);
+        },
+        onGroupTransformCommit: (groupId, delta) => {
+          useStudioStore.getState().applyGroupOverride(groupId, delta);
         },
         onSunDrag: (azimuthDeg, elevationDeg) => {
           useStudioStore.getState().updateLighting(
@@ -250,7 +322,8 @@ export const ViewportCanvas: React.FC = React.memo(() => {
     const snap = useStudioStore.getState();
     let prevBlueprint = snap.blueprint;
     let prevStudioState = snap.studioState;
-    let prevSelected = snap.selectedElementId;
+    let prevSelectedIds = snap.selectedElementIds;
+    let prevSelectedGroup = snap.selectedGroupId;
     let prevTransformMode = snap.transformMode;
     let prevSnapEnabled = snap.snapEnabled;
     let prevSnapStep = snap.snapStep;
@@ -261,7 +334,7 @@ export const ViewportCanvas: React.FC = React.memo(() => {
     if (prevBlueprint && prevStudioState) {
       manager.setSceneData(prevBlueprint, prevStudioState);
     }
-    manager.setSelectedElement(prevSelected);
+    manager.setSelection(prevSelectedIds, prevSelectedGroup);
     manager.setTransformMode(prevTransformMode);
     manager.setSnapSettings(prevSnapEnabled, prevSnapStep, prevRotateSnapDeg);
     manager.setSunGizmoVisible(prevSunGizmo);
@@ -278,9 +351,13 @@ export const ViewportCanvas: React.FC = React.memo(() => {
           viewfinderSyncRef.current?.();
         }
       }
-      if (state.selectedElementId !== prevSelected) {
-        prevSelected = state.selectedElementId;
-        manager.setSelectedElement(state.selectedElementId);
+      if (
+        state.selectedElementIds !== prevSelectedIds ||
+        state.selectedGroupId !== prevSelectedGroup
+      ) {
+        prevSelectedIds = state.selectedElementIds;
+        prevSelectedGroup = state.selectedGroupId;
+        manager.setSelection(state.selectedElementIds, state.selectedGroupId);
       }
       if (state.transformMode !== prevTransformMode) {
         prevTransformMode = state.transformMode;

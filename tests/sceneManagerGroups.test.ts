@@ -1,0 +1,93 @@
+import { describe, expect, it } from 'vitest';
+import { resolveViewportClickAction } from '../src/engine/SceneManager';
+
+describe('Viewport smart group-first / drill-down / Shift+Click selection (Task 4)', () => {
+  it('selects an ungrouped element directly on normal click', () => {
+    expect(
+      resolveViewportClickAction({
+        hitId: 'el-1',
+        hitGroupId: null,
+        currentGroupId: null,
+        currentSelectedIds: [],
+        shiftKey: false,
+        altKey: false,
+      }),
+    ).toEqual({ kind: 'select_element', elementId: 'el-1' });
+  });
+
+  it('selects the whole group on first click of any grouped mesh', () => {
+    expect(
+      resolveViewportClickAction({
+        hitId: 'el-1',
+        hitGroupId: 'group-1',
+        currentGroupId: null,
+        currentSelectedIds: [],
+        shiftKey: false,
+        altKey: false,
+      }),
+    ).toEqual({ kind: 'select_group', groupId: 'group-1' });
+  });
+
+  it('drills down to the individual member on second click when its group is already selected', () => {
+    expect(
+      resolveViewportClickAction({
+        hitId: 'el-1',
+        hitGroupId: 'group-1',
+        currentGroupId: 'group-1',
+        currentSelectedIds: ['el-1', 'el-2'],
+        shiftKey: false,
+        altKey: false,
+      }),
+    ).toEqual({ kind: 'select_element', elementId: 'el-1' });
+  });
+
+  it('drills down immediately to individual member on Alt+Click', () => {
+    expect(
+      resolveViewportClickAction({
+        hitId: 'el-2',
+        hitGroupId: 'group-1',
+        currentGroupId: null,
+        currentSelectedIds: [],
+        shiftKey: false,
+        altKey: true,
+      }),
+    ).toEqual({ kind: 'select_element', elementId: 'el-2' });
+  });
+
+  it('toggles element multi-selection on Shift+Click', () => {
+    expect(
+      resolveViewportClickAction({
+        hitId: 'el-2',
+        hitGroupId: 'group-1',
+        currentGroupId: null,
+        currentSelectedIds: ['el-1'],
+        shiftKey: true,
+        altKey: false,
+      }),
+    ).toEqual({ kind: 'toggle_element', elementId: 'el-2' });
+  });
+
+  it('clears selection on empty-space click without Shift, and preserves selection when Shift is held', () => {
+    expect(
+      resolveViewportClickAction({
+        hitId: null,
+        hitGroupId: null,
+        currentGroupId: 'group-1',
+        currentSelectedIds: ['el-1', 'el-2'],
+        shiftKey: false,
+        altKey: false,
+      }),
+    ).toEqual({ kind: 'clear' });
+
+    expect(
+      resolveViewportClickAction({
+        hitId: null,
+        hitGroupId: null,
+        currentGroupId: null,
+        currentSelectedIds: ['el-1'],
+        shiftKey: true,
+        altKey: false,
+      }),
+    ).toEqual({ kind: 'noop' });
+  });
+});

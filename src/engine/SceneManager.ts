@@ -51,10 +51,17 @@ export type { ViewfinderFrameRect };
 export type TransformMode = 'select' | 'translate' | 'rotate' | 'scale';
 
 export interface SceneManagerCallbacks {
-  onSelectElement?: (elementId: string | null) => void;
+  onSelectElement?: (
+    elementId: string | null,
+    modifiers?: { shiftKey?: boolean; altKey?: boolean },
+  ) => void;
   onHoverElement?: (elementId: string | null) => void;
   onTransformCommit?: (
     elementId: string,
+    delta: { positionDelta?: Vec3; rotationDelta?: Vec3; scaleMult?: Vec3 },
+  ) => void;
+  onGroupTransformCommit?: (
+    groupId: string,
     delta: { positionDelta?: Vec3; rotationDelta?: Vec3; scaleMult?: Vec3 },
   ) => void;
   onSunDrag?: (azimuthDeg: number, elevationDeg: number) => void;
@@ -261,6 +268,38 @@ export function resolveAoDisplayMode(
   return 'Combined';
 }
 
+export type ViewportClickAction =
+  | { kind: 'clear' }
+  | { kind: 'noop' }
+  | { kind: 'toggle_element'; elementId: string }
+  | { kind: 'select_group'; groupId: string }
+  | { kind: 'select_element'; elementId: string };
+
+/**
+ * Resolves a viewport click into group-first selection, second-click / Alt+Click
+ * individual member drill-down, Shift+Click multi-selection toggle, or clear.
+ */
+export function resolveViewportClickAction(params: {
+  hitId: string | null;
+  hitGroupId: string | null;
+  currentGroupId: string | null;
+  currentSelectedIds: readonly string[];
+  shiftKey: boolean;
+  altKey: boolean;
+}): ViewportClickAction {
+  const { hitId, hitGroupId, currentGroupId, shiftKey, altKey } = params;
+  if (!hitId) {
+    return shiftKey ? { kind: 'noop' } : { kind: 'clear' };
+  }
+  if (shiftKey) {
+    return { kind: 'toggle_element', elementId: hitId };
+  }
+  if (hitGroupId && !altKey && currentGroupId !== hitGroupId) {
+    return { kind: 'select_group', groupId: hitGroupId };
+  }
+  return { kind: 'select_element', elementId: hitId };
+}
+
 export class SceneManager {
   private readonly container: HTMLElement;
   private readonly callbacks: SceneManagerCallbacks;
@@ -279,6 +318,7 @@ export class SceneManager {
   private buildingRoot: THREE.Group;
   private referenceGrid: THREE.Group;
   private selectionBox: THREE.BoxHelper | null = null;
+  private extraSelectionBoxes: THREE.BoxHelper[] = [];
   private hoverBox: THREE.BoxHelper | null = null;
   private checkerboardBgTexture: THREE.CanvasTexture | null = null;
 
@@ -295,6 +335,7 @@ export class SceneManager {
   // Fast-path reference memoization so material/rotation/lighting ticks skip merge & element reconciliation!
   private lastBlueprintRef: BuildingBlueprint | null = null;
   private lastElementOverridesRef: StudioState['elementOverrides'] | null = null;
+  private lastGroupsRef: StudioState['groups'] | null = null;
   private lastUserAddedRef: StudioState['userAddedElements'] | null = null;
   private lastMaterialOverridesRef: StudioState['materialOverrides'] | null = null;
   private lastPaletteRef: Record<string, string> | null = null;
@@ -316,6 +357,10 @@ export class SceneManager {
     string,
     { cacheKey: string; group: THREE.Group }
   >();
+  private readonly groupContainers = new Map<
+    string,
+    { root: THREE.Group; offset: THREE.Group; pivot: Vec3 }
+  >();
   private readonly paramsJsonCache = new WeakMap<object, string>();
   private readonly baseElementsById = new Map<string, BlueprintElement>();
   private vfxUpdaters: Array<(timeSec: number) => void> = [];
@@ -333,6 +378,8 @@ export class SceneManager {
   private prewarmGeneration: number = 0;
 
   private selectedElementId: string | null = null;
+  private selectedElementIds: string[] = [];
+  private selectedGroupId: string | null = null;
   private hoveredElementId: string | null = null;
   private transformMode: TransformMode = 'select';
   private gridVisible: boolean = true;
@@ -527,6 +574,9 @@ export class SceneManager {
         if (this.selectionBox) {
           this.selectionBox.update();
         }
+        for (let i = 0; i < this.extraSelectionBoxes.length; i++) {
+          this.extraSelectionBoxes[i].update();
+        }
         this.composer.render();
 
         if (this.viewportFrameDirty) {
@@ -709,9 +759,14 @@ export class SceneManager {
     this.clearBoxHelper('hover');
 
     for (const active of this.activeElementGroups.values()) {
-      this.buildingRoot.remove(active.group);
+      active.group.parent?.remove(active.group);
     }
     this.activeElementGroups.clear();
+
+    for (const container of this.groupContainers.values()) {
+      this.buildingRoot.remove(container.root);
+    }
+    this.groupContainers.clear();
 
     for (const group of this.elementGroupCache.values()) {
       disposeObject3D(group);
@@ -735,6 +790,7 @@ export class SceneManager {
       this.clearElementCache();
       this.lastBlueprintRef = null;
       this.lastElementOverridesRef = null;
+      this.lastGroupsRef = null;
       this.lastUserAddedRef = null;
       this.lastMaterialOverridesRef = null;
       this.lastPaletteRef = null;
@@ -750,6 +806,7 @@ export class SceneManager {
       isNewBuilding ||
       blueprint !== this.lastBlueprintRef ||
       studioState.elementOverrides !== this.lastElementOverridesRef ||
+      studioState.groups !== this.lastGroupsRef ||
       studioState.userAddedElements !== this.lastUserAddedRef;
     const detailChanged = clampedDetail !== this.lastDetailLevel;
     const materialsChanged =
@@ -892,6 +949,73 @@ export class SceneManager {
         ? new Map<string, string>()
         : null;
 
+      // Reconcile user group pivot containers before mounting/reparenting elements
+      const liveGroups = studioState.groups ?? {};
+      for (const [gid, grp] of Object.entries(liveGroups)) {
+        let container = this.groupContainers.get(gid);
+        if (!container) {
+          const root = new THREE.Group();
+          root.name = `user_group_${gid}`;
+          root.userData.userGroupId = gid;
+          const offset = new THREE.Group();
+          offset.name = `user_group_offset_${gid}`;
+          root.add(offset);
+          this.buildingRoot.add(root);
+          container = { root, offset, pivot: [...grp.pivot] as Vec3 };
+          this.groupContainers.set(gid, container);
+          if (gid === this.selectedGroupId) selectedGroupSwapped = true;
+        }
+        container.pivot = [...grp.pivot] as Vec3;
+        const [gx, gy, gz] = grp.pivot;
+        const [dx, dy, dz] = grp.positionDelta ?? [0, 0, 0];
+        const [rx, ry, rz] = grp.rotationDelta ?? [0, 0, 0];
+        const [sx, sy, sz] = grp.scaleMult ?? [1, 1, 1];
+        const tx = gx + dx;
+        const ty = gy + dy;
+        const tz = gz + dz;
+        if (
+          container.offset.position.x !== -gx ||
+          container.offset.position.y !== -gy ||
+          container.offset.position.z !== -gz
+        ) {
+          container.offset.position.set(-gx, -gy, -gz);
+        }
+        if (
+          container.root.position.x !== tx ||
+          container.root.position.y !== ty ||
+          container.root.position.z !== tz ||
+          container.root.rotation.x !== rx ||
+          container.root.rotation.y !== ry ||
+          container.root.rotation.z !== rz ||
+          container.root.scale.x !== sx ||
+          container.root.scale.y !== sy ||
+          container.root.scale.z !== sz
+        ) {
+          container.root.position.set(tx, ty, tz);
+          container.root.rotation.set(rx, ry, rz);
+          container.root.scale.set(sx, sy, sz);
+          container.root.updateMatrixWorld(true);
+          this.cachedBuildingBounds = null;
+          geometryBoundsChanged = true;
+          handPaintAoDirty = true;
+          frameRectDirty = true;
+        }
+      }
+
+      for (const [gid, container] of Array.from(this.groupContainers.entries())) {
+        if (!liveGroups[gid]) {
+          while (container.offset.children.length > 0) {
+            this.buildingRoot.add(container.offset.children[0]);
+          }
+          this.buildingRoot.remove(container.root);
+          this.groupContainers.delete(gid);
+          this.cachedBuildingBounds = null;
+          geometryBoundsChanged = true;
+          frameRectDirty = true;
+          if (gid === this.selectedGroupId) selectedGroupSwapped = true;
+        }
+      }
+
       for (let i = 0; i < elements.length; i++) {
         const el = elements[i];
         if (liveIds) liveIds.add(el.id);
@@ -956,18 +1080,41 @@ export class SceneManager {
           frameRectDirty = true;
         }
 
+        const desiredParent =
+          el.userGroupId && this.groupContainers.has(el.userGroupId)
+            ? this.groupContainers.get(el.userGroupId)!.offset
+            : this.buildingRoot;
+
         if (!active || active.group !== targetGroup) {
           if (active) {
             active.group.visible = false;
-            this.buildingRoot.remove(active.group);
+            active.group.parent?.remove(active.group);
           }
-          this.buildingRoot.add(targetGroup);
+          desiredParent.add(targetGroup);
           this.activeElementGroups.set(el.id, { cacheKey, group: targetGroup });
           this.cachedBuildingBounds = null;
           handPaintAoDirty = true;
           frameRectDirty = true;
           if (elementsStructureChanged) geometryBoundsChanged = true;
-          if (el.id === this.selectedElementId) {
+          if (
+            el.id === this.selectedElementId ||
+            this.selectedElementIds.includes(el.id) ||
+            (el.userGroupId && el.userGroupId === this.selectedGroupId)
+          ) {
+            selectedGroupSwapped = true;
+          }
+        } else if (targetGroup.parent !== desiredParent) {
+          desiredParent.add(targetGroup);
+          targetGroup.updateMatrixWorld(true);
+          this.cachedBuildingBounds = null;
+          geometryBoundsChanged = true;
+          handPaintAoDirty = true;
+          frameRectDirty = true;
+          if (
+            el.id === this.selectedElementId ||
+            this.selectedElementIds.includes(el.id) ||
+            (el.userGroupId && el.userGroupId === this.selectedGroupId)
+          ) {
             selectedGroupSwapped = true;
           }
         }
@@ -977,7 +1124,11 @@ export class SceneManager {
           this.cachedBuildingBounds = null;
           handPaintAoDirty = true;
           frameRectDirty = true;
-          if (el.id === this.selectedElementId) {
+          if (
+            el.id === this.selectedElementId ||
+            this.selectedElementIds.includes(el.id) ||
+            (el.userGroupId && el.userGroupId === this.selectedGroupId)
+          ) {
             selectedGroupSwapped = true;
           }
         }
@@ -1012,13 +1163,13 @@ export class SceneManager {
         // Unmount removed elements
         for (const [elId, active] of this.activeElementGroups.entries()) {
           if (!liveIds.has(elId)) {
-            this.buildingRoot.remove(active.group);
+            active.group.parent?.remove(active.group);
             this.activeElementGroups.delete(elId);
             this.cachedBuildingBounds = null;
             geometryBoundsChanged = true;
             handPaintAoDirty = true;
             frameRectDirty = true;
-            if (elId === this.selectedElementId) {
+            if (elId === this.selectedElementId || this.selectedElementIds.includes(elId)) {
               selectedGroupSwapped = true;
             }
           }
@@ -1032,7 +1183,7 @@ export class SceneManager {
           if (isGone || paramsChanged) {
             const group = this.elementGroupCache.get(cacheKey);
             if (group) {
-              this.buildingRoot.remove(group);
+              group.parent?.remove(group);
               disposeObject3D(group);
             }
             this.elementGroupCache.delete(cacheKey);
@@ -1046,6 +1197,7 @@ export class SceneManager {
 
       this.lastBlueprintRef = blueprint;
       this.lastElementOverridesRef = studioState.elementOverrides;
+      this.lastGroupsRef = studioState.groups;
       this.lastUserAddedRef = studioState.userAddedElements;
       this.lastDetailLevel = clampedDetail;
     }
@@ -1254,11 +1406,71 @@ export class SceneManager {
       if (which === 'selection') this.selectionBox = null;
       else this.hoverBox = null;
     }
+    if (which === 'selection' && this.extraSelectionBoxes.length > 0) {
+      for (const extra of this.extraSelectionBoxes) {
+        this.scene.remove(extra);
+        extra.geometry.dispose();
+        (extra.material as THREE.Material).dispose();
+      }
+      this.extraSelectionBoxes = [];
+    }
+  }
+
+  private createSelectionBox(target: THREE.Object3D, color: number = 0x38bdf8): THREE.BoxHelper {
+    const boxHelper = new THREE.BoxHelper(target, color);
+    boxHelper.name = 'selection_box_helper';
+    boxHelper.userData.isHelper = true;
+    boxHelper.raycast = () => {};
+    this.scene.add(boxHelper);
+    return boxHelper;
   }
 
   private refreshSelectionVisuals(): void {
     this.clearBoxHelper('selection');
-    const selectedObj = this.findElementObject(this.selectedElementId);
+
+    // 1. Named user group selected -> unified bounding box + group pivot TransformControls!
+    if (this.selectedGroupId) {
+      const container = this.groupContainers.get(this.selectedGroupId);
+      const hasVisibleMember =
+        container &&
+        container.offset.children.some((child) => child.visible);
+      if (!container || !hasVisibleMember) {
+        this.transformControls.detach();
+        this.transformHelper.visible = false;
+        return;
+      }
+      this.selectionBox = this.createSelectionBox(container.root, 0x38bdf8);
+      if (this.transformMode !== 'select') {
+        this.transformControls.setMode(this.transformMode);
+        this.transformControls.attach(container.root);
+        this.transformHelper.visible = true;
+      } else {
+        this.transformControls.detach();
+        this.transformHelper.visible = false;
+      }
+      return;
+    }
+
+    // 2. Multi-selection (2+ ungrouped/mixed elements) -> highlight every selected mesh
+    if (this.selectedElementIds.length > 1) {
+      for (const id of this.selectedElementIds) {
+        const obj = this.findElementObject(id);
+        if (!obj) continue;
+        const box = this.createSelectionBox(obj, 0x38bdf8);
+        if (!this.selectionBox) {
+          this.selectionBox = box;
+        } else {
+          this.extraSelectionBoxes.push(box);
+        }
+      }
+      this.transformControls.detach();
+      this.transformHelper.visible = false;
+      return;
+    }
+
+    // 3. Single element selected (either standalone or drilled-down inside a group)
+    const singleId = this.selectedElementIds[0] ?? this.selectedElementId;
+    const selectedObj = this.findElementObject(singleId);
 
     if (!selectedObj) {
       this.transformControls.detach();
@@ -1266,12 +1478,7 @@ export class SceneManager {
       return;
     }
 
-    const boxHelper = new THREE.BoxHelper(selectedObj, 0x38bdf8);
-    boxHelper.name = 'selection_box_helper';
-    boxHelper.userData.isHelper = true;
-    boxHelper.raycast = () => {};
-    this.selectionBox = boxHelper;
-    this.scene.add(boxHelper);
+    this.selectionBox = this.createSelectionBox(selectedObj, 0x38bdf8);
 
     if (this.transformMode !== 'select') {
       this.transformControls.setMode(this.transformMode);
@@ -1288,6 +1495,7 @@ export class SceneManager {
     if (
       !this.hoveredElementId ||
       this.hoveredElementId === this.selectedElementId ||
+      this.selectedElementIds.includes(this.hoveredElementId) ||
       this.isDraggingGizmo ||
       this.isDraggingSun
     ) {
@@ -1307,17 +1515,36 @@ export class SceneManager {
     this.scene.add(helper);
   }
 
-  public setSelectedElement(elementId: string | null): void {
+  public setSelection(
+    selectedElementIds: string[],
+    selectedGroupId: string | null = null,
+  ): void {
+    const nextPrimary = selectedGroupId
+      ? null
+      : selectedElementIds.length > 0
+        ? selectedElementIds[selectedElementIds.length - 1]
+        : null;
+    const sameIds =
+      selectedElementIds.length === this.selectedElementIds.length &&
+      selectedElementIds.every((id, idx) => id === this.selectedElementIds[idx]);
     if (
-      elementId === this.selectedElementId &&
-      (elementId === null || this.selectionBox !== null)
+      sameIds &&
+      selectedGroupId === this.selectedGroupId &&
+      nextPrimary === this.selectedElementId &&
+      (selectedElementIds.length === 0 || this.selectionBox !== null)
     ) {
       return;
     }
-    this.selectedElementId = elementId;
+    this.selectedElementIds = [...selectedElementIds];
+    this.selectedGroupId = selectedGroupId;
+    this.selectedElementId = nextPrimary;
     this.refreshSelectionVisuals();
     this.refreshHoverVisuals();
     this.requestRender(1);
+  }
+
+  public setSelectedElement(elementId: string | null): void {
+    this.setSelection(elementId ? [elementId] : [], null);
   }
 
   public setTransformMode(mode: TransformMode): void {
@@ -1445,6 +1672,7 @@ export class SceneManager {
       this.lightingRig.sunGizmo,
     ];
     if (this.selectionBox) list.push(this.selectionBox);
+    if (this.extraSelectionBoxes.length > 0) list.push(...this.extraSelectionBoxes);
     if (this.hoverBox) list.push(this.hoverBox);
     return list;
   }
@@ -1632,7 +1860,33 @@ export class SceneManager {
     this.isDraggingGizmo = dragging;
     this.cameraRig.controls.enabled = !dragging;
 
-    if (!dragging && this.selectedElementId) {
+    if (!dragging && this.selectedGroupId) {
+      const container = this.groupContainers.get(this.selectedGroupId);
+      if (container) {
+        const root = container.root;
+        const [px, py, pz] = container.pivot;
+        const positionDelta: Vec3 = [
+          round4(root.position.x - px),
+          round4(root.position.y - py),
+          round4(root.position.z - pz),
+        ];
+        const rotationDelta: Vec3 = [
+          round4(root.rotation.x),
+          round4(root.rotation.y),
+          round4(root.rotation.z),
+        ];
+        const scaleMult: Vec3 = [
+          round4(Math.max(0.05, root.scale.x)),
+          round4(Math.max(0.05, root.scale.y)),
+          round4(Math.max(0.05, root.scale.z)),
+        ];
+        this.callbacks.onGroupTransformCommit?.(this.selectedGroupId, {
+          positionDelta,
+          rotationDelta,
+          scaleMult,
+        });
+      }
+    } else if (!dragging && this.selectedElementId) {
       const obj = this.findElementObject(this.selectedElementId);
       const baseEl = this.baseElementsById.get(this.selectedElementId);
       if (obj && baseEl) {
@@ -1816,9 +2070,13 @@ export class SceneManager {
       }
     }
 
-    if (hitId !== this.selectedElementId) {
+    if (this.callbacks.onSelectElement) {
+      this.callbacks.onSelectElement(hitId, {
+        shiftKey: event.shiftKey,
+        altKey: event.altKey,
+      });
+    } else if (hitId !== this.selectedElementId) {
       this.setSelectedElement(hitId);
-      this.callbacks.onSelectElement?.(hitId);
     }
   };
 
