@@ -113,6 +113,14 @@ describe('Stylized Water Shader & water_surface generator', () => {
     expect(waterMat!.uniforms.uTime.value).toBeCloseTo(1.25, 5);
     updater(2.5);
     expect(waterMat!.uniforms.uTime.value).toBeCloseTo(2.5, 5);
+
+    // Every water ShaderMaterial and waterfall puff material must opt in to disposeWithObject (Important #2)
+    group.traverse((child) => {
+      if (child instanceof THREE.Mesh) {
+        const mat = child.material as THREE.Material;
+        expect(mat.userData.disposeWithObject).toBe(true);
+      }
+    });
     lib.dispose();
   });
 });

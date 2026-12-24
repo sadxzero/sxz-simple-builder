@@ -22,6 +22,7 @@ const WATER_VERTEX_SHADER = /* glsl */ `
   uniform float uIsWaterfall;
 
   varying vec2 vUv;
+  varying vec3 vLocalPos;
   varying vec3 vWorldPos;
   varying vec3 vWorldNormal;
   varying float vEdgeMask;
@@ -46,6 +47,7 @@ const WATER_VERTEX_SHADER = /* glsl */ `
       pos.y += amp;
     }
 
+    vLocalPos = pos;
     vec4 worldPosition = modelMatrix * vec4(pos, 1.0);
     vWorldPos = worldPosition.xyz;
     vWorldNormal = normalize(mat3(modelMatrix) * normal);
@@ -69,6 +71,7 @@ const WATER_FRAGMENT_SHADER = /* glsl */ `
   uniform vec3 uSunDir;
 
   varying vec2 vUv;
+  varying vec3 vLocalPos;
   varying vec3 vWorldPos;
   varying vec3 vWorldNormal;
   varying float vEdgeMask;
@@ -141,7 +144,7 @@ const WATER_FRAGMENT_SHADER = /* glsl */ `
 
   void main() {
     float t = uTime * uWaveSpeed;
-    vec3 N = normalize(vWorldNormal);
+    vec3 N = normalize(vWorldNormal) * (gl_FrontFacing ? 1.0 : -1.0);
     vec3 V = normalize(cameraPosition - vWorldPos);
     vec3 L = normalize(uSunDir);
 
@@ -157,7 +160,7 @@ const WATER_FRAGMENT_SHADER = /* glsl */ `
       float streaks = smoothstep(0.54, 0.86, streak1 * 0.65 + streak2 * 0.45);
 
       caustics = voronoiCaustics(flowUv * 1.15, t * 1.8) * 0.65;
-      depthFactor = clamp(0.25 + 0.55 * (1.0 - vUv.y) + streaks * 0.25, 0.0, 1.0);
+      depthFactor = clamp(0.22 + 0.55 * (1.0 - vUv.y) + streaks * 0.25, 0.0, 1.0);
 
       // Crest foam (top) + splash foam (bottom) + rushing vertical foam ribbons
       float topCrest = smoothstep(0.76, 0.98, vUv.y + (streak1 - 0.5) * 0.14);
@@ -165,15 +168,15 @@ const WATER_FRAGMENT_SHADER = /* glsl */ `
       float sideEdges = smoothstep(1.0 - max(0.08, uFoamWidth * 0.7), 1.0, vEdgeMask + (streak1 - 0.5) * 0.12);
       foam = clamp(max(max(topCrest, baseSplash), max(sideEdges * 0.75, streaks * 0.62)), 0.0, 1.0);
     } else {
-      // Pond / pool horizontal stylized water
-      vec2 p = vWorldPos.xz * uWaveScale;
+      // Pond / pool horizontal stylized water (anchored in local space so buildingRotationY rotates caustics cleanly)
+      vec2 p = vLocalPos.xz * uWaveScale;
       float c1 = voronoiCaustics(p * 1.35 + vec2(t * 0.22, -t * 0.16), t * 1.1);
       float c2 = voronoiCaustics(p * 2.15 - vec2(t * 0.18, t * 0.24) + 3.7, t * 0.95);
       caustics = clamp(c1 * 0.68 + c2 * 0.45, 0.0, 1.0);
 
       // Soft stylized wave-height band tint
       float waveBand = valueNoise(p * 1.2 + vec2(t * 0.3, t * 0.22));
-      depthFactor = clamp(vEdgeMask * 0.85 + waveBand * 0.22, 0.0, 1.0);
+      depthFactor = clamp(vEdgeMask * 0.88 + waveBand * 0.20, 0.0, 1.0);
 
       // Bubbly scalloped shore foam ring
       float shoreNoise = valueNoise(p * 3.1 + vec2(t * 0.45, -t * 0.35));
@@ -197,7 +200,7 @@ const WATER_FRAGMENT_SHADER = /* glsl */ `
 
     // Subtle soft Fresnel sky bounce
     float fresnel = pow(1.0 - max(dot(N, V), 0.0), 2.4);
-    waterCol = mix(waterCol, mix(uShallowColor, uFoamColor, 0.5), fresnel * 0.28);
+    waterCol = mix(waterCol, mix(uShallowColor, uFoamColor, 0.5), fresnel * 0.24);
 
     // Crisp sun directional specular highlight (toon-softened)
     vec3 H = normalize(L + V);
@@ -208,7 +211,7 @@ const WATER_FRAGMENT_SHADER = /* glsl */ `
     // Drifting cute star sparkles
     vec2 spCoord = uIsWaterfall > 0.5
       ? vec2(vUv.x * 6.0, vUv.y * 8.0 - t * 2.4)
-      : vWorldPos.xz * (uWaveScale * 2.4) + vec2(t * 0.14, -t * 0.1);
+      : vLocalPos.xz * (uWaveScale * 2.4) + vec2(t * 0.14, -t * 0.1);
     float sparkles = sparkleField(spCoord, t) * uSparkleStrength;
     waterCol = mix(waterCol, uFoamColor, clamp(sparkles * 0.85, 0.0, 0.9));
 
@@ -254,6 +257,7 @@ export function createStylizedWaterMaterial(options: StylizedWaterShaderOptions)
     depthWrite: false,
     side: THREE.DoubleSide,
   });
+  material.userData.disposeWithObject = true;
 
   const updateTime = (timeSec: number) => {
     uniforms.uTime.value = timeSec;

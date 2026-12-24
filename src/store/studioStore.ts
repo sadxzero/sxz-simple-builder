@@ -2083,21 +2083,40 @@ export function createStudioStore(): StudioStore {
           isDeleted: _d,
           isHidden: _h,
           isUserAdded: _u,
+          userGroupId,
           customMaterial,
+          effectiveDeform,
           ...rawEl
         } = source;
+
+        const parentGrp = userGroupId ? st.groups[userGroupId] : undefined;
+        const worldTRS = parentGrp
+          ? composeGroupElementTransform(
+              {
+                position: effectivePosition,
+                rotation: effectiveRotation,
+                scale: effectiveScale,
+              },
+              parentGrp,
+            )
+          : {
+              position: effectivePosition,
+              rotation: effectiveRotation,
+              scale: effectiveScale,
+            };
 
         const cloned = BlueprintElementSchema.parse({
           ...cloneState(rawEl),
           id: newId,
           name: `${source.name} (копия)`,
           position: [
-            round4(effectivePosition[0] + 0.5),
-            round4(effectivePosition[1]),
-            round4(effectivePosition[2]),
+            round4(worldTRS.position[0] + 0.5),
+            round4(worldTRS.position[1]),
+            round4(worldTRS.position[2]),
           ],
-          rotation: [...effectiveRotation],
-          scale: [...effectiveScale],
+          rotation: [...worldTRS.rotation],
+          scale: [...worldTRS.scale],
+          ...(effectiveDeform ? { deform: { ...effectiveDeform } } : {}),
         });
 
         commitStudioState((current) => {
@@ -2150,6 +2169,7 @@ export function createStudioStore(): StudioStore {
         const bp = get().blueprint;
         const st = get().studioState;
         if (!bp || !st) return null;
+        if (get().selectedGroupId) return null;
 
         const merged = mergeBlueprintWithStudioState(bp, st);
         const liveById = new Map(
@@ -2695,22 +2715,37 @@ export function createStudioStore(): StudioStore {
             isDeleted: _d,
             isHidden: _h,
             isUserAdded: _u,
-            userGroupId: _ug,
+            userGroupId,
             customMaterial,
             effectiveDeform,
             ...rawEl
           } = source;
+          const parentGrp = userGroupId ? st.groups[userGroupId] : undefined;
+          const worldTRS = parentGrp
+            ? composeGroupElementTransform(
+                {
+                  position: effectivePosition,
+                  rotation: effectiveRotation,
+                  scale: effectiveScale,
+                },
+                parentGrp,
+              )
+            : {
+                position: effectivePosition,
+                rotation: effectiveRotation,
+                scale: effectiveScale,
+              };
           const cloned = BlueprintElementSchema.parse({
             ...cloneState(rawEl),
             id: newId,
             name: `${source.name} (копия)`,
             position: [
-              round4(effectivePosition[0] + 0.5),
-              round4(effectivePosition[1]),
-              round4(effectivePosition[2]),
+              round4(worldTRS.position[0] + 0.5),
+              round4(worldTRS.position[1]),
+              round4(worldTRS.position[2]),
             ],
-            rotation: [...effectiveRotation],
-            scale: [...effectiveScale],
+            rotation: [...worldTRS.rotation],
+            scale: [...worldTRS.scale],
             ...(effectiveDeform ? { deform: { ...effectiveDeform } } : {}),
           });
           newEls.push(cloned);
@@ -2915,6 +2950,8 @@ export function createStudioStore(): StudioStore {
               studioState: freshState,
               referenceUrl: resolveEffectiveReferenceUrl(bakedBp, freshState, inheritedRef),
               selectedElementId: null,
+              selectedElementIds: [],
+              selectedGroupId: null,
               hoveredElementId: null,
               historyPast: [],
               historyFuture: [],
@@ -3045,10 +3082,24 @@ export function createStudioStore(): StudioStore {
             syncLocalBuildingsList();
           }
 
+          const liveJsonIds = new Set<string>([
+            ...nextBp.elements.map((e) => e.id),
+            ...nextSt.userAddedElements.map((e) => e.id),
+          ]);
+          const prevGrp = get().selectedGroupId;
+          const nextGrp = prevGrp && nextSt.groups?.[prevGrp] ? prevGrp : null;
+          const nextIds = nextGrp
+            ? [...nextSt.groups[nextGrp].memberIds]
+            : get().selectedElementIds.filter(
+                (id) => liveJsonIds.has(id) && !nextSt.elementOverrides[id]?.deleted,
+              );
           set({
             activeSlug: nextBp.slug,
             blueprint: nextBp,
             studioState: nextSt,
+            selectedGroupId: nextGrp,
+            selectedElementIds: nextIds,
+            selectedElementId: nextGrp ? null : (nextIds[nextIds.length - 1] ?? null),
             lastSavedAt: new Date().toISOString(),
           });
           void get().fetchBuildings();
@@ -3144,7 +3195,7 @@ export function createStudioStore(): StudioStore {
       },
 
       undo: () => {
-        const { historyPast, historyFuture, studioState } = get();
+        const { historyPast, historyFuture, studioState, blueprint } = get();
         if (historyPast.length === 0 || !studioState) return;
 
         const previous = historyPast[historyPast.length - 1];
@@ -3157,19 +3208,28 @@ export function createStudioStore(): StudioStore {
         };
 
         const nextRef = resolveEffectiveReferenceUrl(
-          get().blueprint,
+          blueprint,
           restored,
           baseReferenceFallback,
         );
 
-        const nextGrpId =
-          get().selectedGroupId && restored.groups?.[get().selectedGroupId!]
-            ? get().selectedGroupId
-            : null;
+        const liveIds = new Set<string>([
+          ...(blueprint?.elements.map((e) => e.id) ?? []),
+          ...restored.userAddedElements.map((e) => e.id),
+        ]);
+        const prevGrp = get().selectedGroupId;
+        const nextGrpId = prevGrp && restored.groups?.[prevGrp] ? prevGrp : null;
+        const nextSelIds = nextGrpId
+          ? [...restored.groups[nextGrpId].memberIds]
+          : get().selectedElementIds.filter(
+              (id) => liveIds.has(id) && !restored.elementOverrides[id]?.deleted,
+            );
         set({
           studioState: restored,
           referenceUrl: nextRef,
           selectedGroupId: nextGrpId,
+          selectedElementIds: nextSelIds,
+          selectedElementId: nextGrpId ? null : (nextSelIds[nextSelIds.length - 1] ?? null),
           historyPast: nextPast,
           historyFuture: nextFuture,
           canUndo: nextPast.length > 0,
@@ -3189,7 +3249,7 @@ export function createStudioStore(): StudioStore {
       },
 
       redo: () => {
-        const { historyPast, historyFuture, studioState } = get();
+        const { historyPast, historyFuture, studioState, blueprint } = get();
         if (historyFuture.length === 0 || !studioState) return;
 
         const [next, ...restFuture] = historyFuture;
@@ -3201,14 +3261,28 @@ export function createStudioStore(): StudioStore {
         };
 
         const nextRef = resolveEffectiveReferenceUrl(
-          get().blueprint,
+          blueprint,
           restored,
           baseReferenceFallback,
         );
 
+        const liveIds = new Set<string>([
+          ...(blueprint?.elements.map((e) => e.id) ?? []),
+          ...restored.userAddedElements.map((e) => e.id),
+        ]);
+        const prevGrp = get().selectedGroupId;
+        const nextGrpId = prevGrp && restored.groups?.[prevGrp] ? prevGrp : null;
+        const nextSelIds = nextGrpId
+          ? [...restored.groups[nextGrpId].memberIds]
+          : get().selectedElementIds.filter(
+              (id) => liveIds.has(id) && !restored.elementOverrides[id]?.deleted,
+            );
         set({
           studioState: restored,
           referenceUrl: nextRef,
+          selectedGroupId: nextGrpId,
+          selectedElementIds: nextSelIds,
+          selectedElementId: nextGrpId ? null : (nextSelIds[nextSelIds.length - 1] ?? null),
           historyPast: nextPast,
           historyFuture: restFuture,
           canUndo: nextPast.length > 0,

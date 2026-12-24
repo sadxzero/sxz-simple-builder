@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Search,
   Eye,
@@ -303,6 +303,7 @@ const AxisNumberInput: React.FC<{
 }> = React.memo(({ value, nudgeStep, decimals, ariaLabel, onChange }) => {
   const [focused, setFocused] = useState(false);
   const [draft, setDraft] = useState(() => formatNum(value, decimals));
+  const cancelledRef = useRef(false);
 
   useEffect(() => {
     if (!focused) {
@@ -319,6 +320,18 @@ const AxisNumberInput: React.FC<{
     return Number.isFinite(parsed) ? parsed : null;
   };
 
+  const commitDraft = () => {
+    const parsed = parseDraft(draft);
+    if (parsed !== null) {
+      if (Math.abs(parsed - value) > 1e-6) {
+        onChange(parsed);
+      }
+      setDraft(formatNum(parsed, decimals));
+    } else {
+      setDraft(formatNum(value, decimals));
+    }
+  };
+
   return (
     <input
       type="text"
@@ -326,36 +339,31 @@ const AxisNumberInput: React.FC<{
       aria-label={ariaLabel}
       value={focused ? draft : formatNum(value, decimals)}
       onFocus={(e) => {
+        cancelledRef.current = false;
         setFocused(true);
         setDraft(formatNum(value, decimals));
         e.currentTarget.select();
       }}
       onChange={(e) => {
-        const raw = e.target.value;
-        setDraft(raw);
-        if (!/[.,]$/.test(raw.trim())) {
-          const parsed = parseDraft(raw);
-          if (parsed !== null) {
-            onChange(parsed);
-          }
-        }
+        setDraft(e.target.value);
       }}
       onBlur={() => {
         setFocused(false);
-        const parsed = parseDraft(draft);
-        if (parsed !== null) {
-          onChange(parsed);
-          setDraft(formatNum(parsed, decimals));
-        } else {
+        if (cancelledRef.current) {
+          cancelledRef.current = false;
           setDraft(formatNum(value, decimals));
+          return;
         }
+        commitDraft();
       }}
       onKeyDown={(e) => {
         if (e.key === 'Enter') {
-          const parsed = parseDraft(draft);
-          if (parsed !== null) onChange(parsed);
+          e.preventDefault();
+          commitDraft();
           e.currentTarget.blur();
         } else if (e.key === 'Escape') {
+          e.preventDefault();
+          cancelledRef.current = true;
           setDraft(formatNum(value, decimals));
           e.currentTarget.blur();
         } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
@@ -587,6 +595,7 @@ const SelectedGroupPanel: React.FC<{ group: ElementGroup }> = React.memo(({ grou
   const setActiveTab = useStudioStore((s) => s.setActiveTab);
 
   const [nameDraft, setNameDraft] = useState(group.name);
+  const nameCancelRef = useRef(false);
   useEffect(() => {
     setNameDraft(group.name);
   }, [group.id, group.name]);
@@ -627,8 +636,16 @@ const SelectedGroupPanel: React.FC<{ group: ElementGroup }> = React.memo(({ grou
             <input
               type="text"
               value={nameDraft}
+              onFocus={() => {
+                nameCancelRef.current = false;
+              }}
               onChange={(e) => setNameDraft(e.target.value)}
               onBlur={() => {
+                if (nameCancelRef.current) {
+                  nameCancelRef.current = false;
+                  setNameDraft(group.name);
+                  return;
+                }
                 if (nameDraft.trim()) renameGroup(group.id, nameDraft);
                 else setNameDraft(group.name);
               }}
@@ -637,6 +654,7 @@ const SelectedGroupPanel: React.FC<{ group: ElementGroup }> = React.memo(({ grou
                   if (nameDraft.trim()) renameGroup(group.id, nameDraft);
                   e.currentTarget.blur();
                 } else if (e.key === 'Escape') {
+                  nameCancelRef.current = true;
                   setNameDraft(group.name);
                   e.currentTarget.blur();
                 }

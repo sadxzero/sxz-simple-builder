@@ -278,6 +278,7 @@ export function buildWaterSurface(
       transparent: true,
       opacity: Math.min(0.95, params.opacity + 0.05),
     });
+    puffMat.userData.disposeWithObject = true;
     const puffCount = Math.max(5, Math.min(11, Math.round(params.width * 7)));
     const puffGeo = new THREE.IcosahedronGeometry(1, 1);
 

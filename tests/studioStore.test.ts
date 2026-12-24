@@ -631,4 +631,39 @@ describe('StudioStore undo/redo and non-destructive editing', () => {
     store.getState().setMaterialLabel('wall', '   ');
     expect(store.getState().studioState!.materialLabels['wall']).toBeUndefined();
   });
+
+  it('sanitizes selectedGroupId/selectedElementIds on undo/redo, guards Ctrl+G on active group, and composes group transform when duplicating a member', () => {
+    const bp = makeSampleBlueprint();
+    const store = createStudioStore();
+    store.getState().loadBuildingLocal(bp, createDefaultStudioState(bp));
+
+    store.getState().setSelectedElement('e1');
+    store.getState().toggleSelectElement('e2');
+    const gid = store.getState().createGroupFromSelection('Башня-группа')!;
+    expect(store.getState().selectedGroupId).toBe(gid);
+
+    // Calling createGroupFromSelection while a group is already selected must NOT destroy/recreate it (Important #1)
+    expect(store.getState().createGroupFromSelection()).toBeNull();
+    expect(store.getState().studioState!.groups[gid]?.name).toBe('Башня-группа');
+
+    // Move group by [3, 1, 0], select member 'e1', duplicate -> clone spawns at transformed world pos + 0.5 X (Important #5)
+    store.getState().applyGroupOverride(gid, { positionDelta: [3, 1, 0] });
+    store.getState().setSelectedElement('e1');
+    const dupId = store.getState().duplicateElement('e1')!;
+    const dupEl = store.getState().studioState!.userAddedElements.find((e) => e.id === dupId)!;
+    // e1 base pos = [1, 0, -1], group delta = [3, 1, 0] -> world [4, 1, -1] + [0.5, 0, 0] = [4.5, 1, -1]
+    expect(dupEl.position[0]).toBeCloseTo(4.5, 4);
+    expect(dupEl.position[1]).toBeCloseTo(1, 4);
+    expect(dupEl.position[2]).toBeCloseTo(-1, 4);
+
+    // Select group -> ungroup -> undo -> redo -> selectedGroupId MUST be cleared on redo! (Critical #1)
+    store.getState().setSelectedGroup(gid);
+    store.getState().ungroup(gid);
+    store.getState().undo();
+    store.getState().setSelectedGroup(gid);
+    expect(store.getState().selectedGroupId).toBe(gid);
+    store.getState().redo();
+    expect(store.getState().studioState!.groups[gid]).toBeUndefined();
+    expect(store.getState().selectedGroupId).toBeNull();
+  });
 });

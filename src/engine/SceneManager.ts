@@ -391,6 +391,7 @@ export class SceneManager {
   private pointerDownPos: { x: number; y: number } | null = null;
   private isDraggingGizmo = false;
   private isDraggingSun = false;
+  private forceTransformReconcile = false;
 
   // On-demand render scheduler (0% idle GPU usage, instant response on changes)
   private resizeObserver: ResizeObserver | null = null;
@@ -555,9 +556,9 @@ export class SceneManager {
             shouldComposite = true;
           }
         } else {
-          // Quantized 24 FPS VFX playback (saves GPU while preserving crisp stylized animation!)
+          // Quantized 24 FPS monotonic playback (continuous for water/VFX with zero 2s jump!)
           const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
-          const frameIdx = Math.floor(((nowMs - this.vfxStartMs) / 1000) * 24) % 48;
+          const frameIdx = Math.floor(((nowMs - this.vfxStartMs) / 1000) * 24);
           if (frameIdx !== this.lastRenderedVfxFrame) {
             const tSec = frameIdx / 24;
             for (let i = 0; i < this.vfxUpdaters.length; i++) {
@@ -1027,13 +1028,31 @@ export class SceneManager {
         const active = this.activeElementGroups.get(el.id);
 
         if (!visible) {
-          if (active && active.group.visible) {
-            active.group.visible = false;
-            this.cachedBuildingBounds = null;
-            handPaintAoDirty = true;
-            frameRectDirty = true;
-            if (el.id === this.selectedElementId) {
-              selectedGroupSwapped = true;
+          if (active) {
+            const selectedContainerOffset = this.selectedGroupId
+              ? this.groupContainers.get(this.selectedGroupId)?.offset
+              : undefined;
+            const wasInSelectedGroup =
+              Boolean(selectedContainerOffset && active.group.parent === selectedContainerOffset);
+
+            // Detach deleted or ungrouped members from group containers so BoxHelper never encloses phantom bounds
+            if ((el.isDeleted || !el.userGroupId) && active.group.parent && active.group.parent !== this.buildingRoot) {
+              this.buildingRoot.add(active.group);
+              selectedGroupSwapped = selectedGroupSwapped || wasInSelectedGroup;
+            }
+            if (active.group.visible) {
+              active.group.visible = false;
+              this.cachedBuildingBounds = null;
+              handPaintAoDirty = true;
+              frameRectDirty = true;
+              if (
+                el.id === this.selectedElementId ||
+                this.selectedElementIds.includes(el.id) ||
+                (el.userGroupId && el.userGroupId === this.selectedGroupId) ||
+                wasInSelectedGroup
+              ) {
+                selectedGroupSwapped = true;
+              }
             }
           }
           continue;
@@ -1202,6 +1221,14 @@ export class SceneManager {
       this.lastDetailLevel = clampedDetail;
     }
 
+    if (this.forceTransformReconcile) {
+      this.forceTransformReconcile = false;
+      this.cachedBuildingBounds = null;
+      geometryBoundsChanged = true;
+      handPaintAoDirty = true;
+      frameRectDirty = true;
+    }
+
     // 5a. Whole-building continuous Space Warp deformation (keeps ALL joints welded!)
     const mergedBuildingDeform = resolveMergedDeform(blueprint, studioState.buildingDeform);
     const buildingDeformChanged = !deformConfigsEqual(
@@ -1307,9 +1334,10 @@ export class SceneManager {
     this.n8aoPass.configuration.aoRadius = lighting.aoRadius;
     this.n8aoPass.configuration.distanceFalloff = lighting.aoDistanceFalloff;
     this.n8aoPass.configuration.intensity = lighting.aoIntensity;
-    if (lighting.aoTint !== this.lastAoTint) {
-      this.n8aoPass.configuration.color = new THREE.Color(lighting.aoTint);
-      this.lastAoTint = lighting.aoTint;
+    const effectiveAoTint = this.aoDebugMode ? '#000000' : lighting.aoTint;
+    if (effectiveAoTint !== this.lastAoTint) {
+      this.n8aoPass.configuration.color = new THREE.Color(effectiveAoTint);
+      this.lastAoTint = effectiveAoTint;
     }
     const nextAoMode = resolveAoDisplayMode(lighting.aoEnabled, this.aoDebugMode, false);
     if (nextAoMode !== this.lastAoDisplayMode) {
@@ -1326,6 +1354,15 @@ export class SceneManager {
       this.lastAppliedLighting?.aoEnabled ??
       this.currentStudioState?.lighting.aoEnabled ??
       true;
+    const tintHex = enabled
+      ? '#000000'
+      : (this.lastAppliedLighting?.aoTint ??
+          this.currentStudioState?.lighting.aoTint ??
+          DEFAULT_LIGHTING.aoTint);
+    if (tintHex !== this.lastAoTint) {
+      this.n8aoPass.configuration.color = new THREE.Color(tintHex);
+      this.lastAoTint = tintHex;
+    }
     const nextAoMode = resolveAoDisplayMode(aoEnabled, this.aoDebugMode, false);
     if (nextAoMode !== this.lastAoDisplayMode) {
       this.n8aoPass.setDisplayMode(nextAoMode);
@@ -1725,11 +1762,19 @@ export class SceneManager {
       this.lastAppliedLighting?.aoEnabled ??
       this.currentStudioState?.lighting.aoEnabled ??
       true;
+    const normalTint =
+      this.lastAppliedLighting?.aoTint ??
+      this.currentStudioState?.lighting.aoTint ??
+      DEFAULT_LIGHTING.aoTint;
     const exportAoMode = resolveAoDisplayMode(aoEnabled, this.aoDebugMode, true);
     const liveAoMode = resolveAoDisplayMode(aoEnabled, this.aoDebugMode, false);
     if (exportAoMode !== this.lastAoDisplayMode) {
       this.n8aoPass.setDisplayMode(exportAoMode);
       this.lastAoDisplayMode = exportAoMode;
+    }
+    if (this.aoDebugMode && normalTint !== this.lastAoTint) {
+      this.n8aoPass.configuration.color = new THREE.Color(normalTint);
+      this.lastAoTint = normalTint;
     }
 
     let dataUrl: string;
@@ -1748,6 +1793,11 @@ export class SceneManager {
       if (liveAoMode !== this.lastAoDisplayMode) {
         this.n8aoPass.setDisplayMode(liveAoMode);
         this.lastAoDisplayMode = liveAoMode;
+      }
+      const restoreTint = this.aoDebugMode ? '#000000' : normalTint;
+      if (restoreTint !== this.lastAoTint) {
+        this.n8aoPass.configuration.color = new THREE.Color(restoreTint);
+        this.lastAoTint = restoreTint;
       }
     }
     this.requestRender(1);
@@ -1863,6 +1913,7 @@ export class SceneManager {
     if (!dragging && this.selectedGroupId) {
       const container = this.groupContainers.get(this.selectedGroupId);
       if (container) {
+        this.forceTransformReconcile = true;
         const root = container.root;
         const [px, py, pz] = container.pivot;
         const positionDelta: Vec3 = [
@@ -1890,6 +1941,7 @@ export class SceneManager {
       const obj = this.findElementObject(this.selectedElementId);
       const baseEl = this.baseElementsById.get(this.selectedElementId);
       if (obj && baseEl) {
+        this.forceTransformReconcile = true;
         const positionDelta: Vec3 = [
           round4(obj.position.x - baseEl.position[0]),
           round4(obj.position.y - baseEl.position[1]),

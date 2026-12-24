@@ -35,10 +35,10 @@ export const App: React.FC = () => {
       });
 
       if (!action) {
-        // Still prevent default browser find/save-dialog hijacking on Ctrl+G even if <2 items selected
+        // Prevent browser find/dialog hijacking on Ctrl+G even if <2 items selected (never overwrite an active group!)
         if ((e.ctrlKey || e.metaKey) && e.code === 'KeyG') {
           e.preventDefault();
-          if (!e.shiftKey) {
+          if (!e.shiftKey && !state.selectedGroupId) {
             state.createGroupFromSelection();
           }
         }
@@ -70,24 +70,24 @@ export const App: React.FC = () => {
           break;
         case 'toggle_vfx_pause':
           e.preventDefault();
-          if (state.studioState) {
+          if (!e.repeat && state.studioState) {
             state.setVfxPaused(!state.studioState.vfxPaused);
           }
           break;
         case 'toggle_viewfinder':
           e.preventDefault();
-          state.toggleViewfinder();
+          if (!e.repeat) state.toggleViewfinder();
           break;
         case 'transform_mode':
           state.setTransformMode(action.mode);
           break;
         case 'toggle_grid':
-          if (state.studioState) {
+          if (!e.repeat && state.studioState) {
             state.setGridVisible(!state.studioState.showGrid);
           }
           break;
         case 'toggle_visibility':
-          state.toggleSelectionVisibility();
+          if (!e.repeat) state.toggleSelectionVisibility();
           break;
         case 'delete_selection':
           e.preventDefault();

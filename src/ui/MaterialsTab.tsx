@@ -1236,19 +1236,23 @@ export const MaterialsTab: React.FC = React.memo(() => {
         <TexturePBRPanel
           targetKey={
             effectiveScope === 'group' && selectedGroup
-              ? `group:${selectedGroup.id}`
+              ? (selectedGroup.memberIds[0] ?? `group:${selectedGroup.id}`)
               : effectiveScope === 'element' && selectedElement
                 ? selectedElement.id
                 : activeSlot
           }
           altKeys={
             effectiveScope === 'group' && selectedGroup
-              ? [`slot:${effectiveSlot}`, `group:${selectedGroup.id}`]
+              ? [
+                  ...selectedGroup.memberIds.slice(1, 3),
+                  `group:${selectedGroup.id}`,
+                  ...(isTextureInherited ? [`slot:${effectiveSlot}`] : []),
+                ]
               : effectiveScope === 'element' && selectedElement
                 ? [
-                    `slot:${effectiveSlot}`,
                     `element:${selectedElement.id}`,
                     `${selectedElement.id}:${effectiveSlot}`,
+                    ...(isTextureInherited ? [`slot:${effectiveSlot}`] : []),
                   ]
                 : [`slot:${activeSlot}`]
           }

@@ -769,14 +769,26 @@ export class BuildingStorage {
       }
     }
 
+    const groupTextureByMemberId = new Map<string, NonNullable<StudioState['groups'][string]['customMaterial']>['texture']>();
+    for (const grp of Object.values(effectiveStudioState.groups ?? {})) {
+      if (!grp.customMaterial?.texture) continue;
+      for (const mid of grp.memberIds) {
+        if (!groupTextureByMemberId.has(mid)) {
+          groupTextureByMemberId.set(mid, grp.customMaterial.texture);
+        }
+      }
+    }
+
     const carriedElementOverrides: StudioState['elementOverrides'] = {};
-    for (const [id, elOverride] of Object.entries(effectiveStudioState.elementOverrides)) {
-      if (!survivingIds.has(id) || elOverride?.deleted) continue;
-      if (elOverride?.customMaterial?.texture) {
+    for (const id of survivingIds) {
+      const elOverride = effectiveStudioState.elementOverrides[id];
+      if (elOverride?.deleted) continue;
+      const effectiveTex = elOverride?.customMaterial?.texture ?? groupTextureByMemberId.get(id);
+      if (effectiveTex) {
         carriedElementOverrides[id] = {
           customMaterial: {
             texture: rewriteBuildingUrls(
-              elOverride.customMaterial.texture,
+              effectiveTex,
               safeSourceSlug,
               targetSlug,
             ),

@@ -359,6 +359,7 @@ export function createReferenceGrid(
     depthWrite: false,
     side: THREE.DoubleSide,
   });
+  planeMat.userData.disposeWithObject = true;
   const infinitePlane = new THREE.Mesh(planeGeo, planeMat);
   infinitePlane.name = 'infinite_grid_plane';
   infinitePlane.position.set(0, 0.003, 0);
@@ -387,6 +388,7 @@ export function createReferenceGrid(
       opacity: 0.55,
       depthWrite: false,
     });
+    innerMat.userData.disposeWithObject = true;
     const innerLines = new THREE.LineSegments(innerGeo, innerMat);
     innerLines.name = 'footprint_cells';
     disableRaycast(innerLines);
@@ -414,6 +416,7 @@ export function createReferenceGrid(
     opacity: 0.9,
     depthWrite: false,
   });
+  borderMat.userData.disposeWithObject = true;
   const borderLoop = new THREE.LineLoop(borderGeo, borderMat);
   borderLoop.name = 'footprint_border';
   disableRaycast(borderLoop);
@@ -441,6 +444,7 @@ export function createReferenceGrid(
     opacity: 0.95,
     depthWrite: false,
   });
+  tickMat.userData.disposeWithObject = true;
   const tickLines = new THREE.LineSegments(tickGeo, tickMat);
   tickLines.name = 'front_corner_anchor';
   disableRaycast(tickLines);
