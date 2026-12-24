@@ -1,13 +1,15 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { RotateCcw, Sparkles } from 'lucide-react';
+import { RotateCcw, Sparkles, Waves, Layers, Pencil, Check } from 'lucide-react';
 import {
   DEFAULT_PALETTE,
   HAND_PAINT_STYLES,
   MATERIAL_SLOT_NAMES,
+  WaterSurfaceParamsSchema,
   type CustomMaterialOverride,
   type EnergyVfxParams,
   type HandPaintStyle,
   type MaterialSlotName,
+  type WaterSurfaceParams,
 } from '../types/blueprint';
 import { createStylizedMaterialConfig } from '../engine/StylizedMaterials';
 import { useStudioStore } from '../store/studioStore';
@@ -37,33 +39,43 @@ const HAND_PAINT_STYLE_LABELS: Record<HandPaintStyle, string> = {
   halftone: 'Растр',
 };
 
-type MaterialEditScope = 'slot' | 'element';
+const WATER_SHAPE_LABELS: Record<WaterSurfaceParams['shape'], string> = {
+  pond: 'Пруд',
+  pool: 'Бассейн',
+  waterfall: 'Водопад',
+};
+
+type MaterialEditScope = 'slot' | 'element' | 'group';
 
 interface PaletteSlotRowProps {
   slot: MaterialSlotName;
+  label: string;
   swatch: string;
   isModified: boolean;
   isActive: boolean;
   onSelect: (slot: MaterialSlotName) => void;
+  onDoubleClick?: (slot: MaterialSlotName) => void;
 }
 
 const PaletteSlotRow: React.FC<PaletteSlotRowProps> = React.memo(
-  ({ slot, swatch, isModified, isActive, onSelect }) => (
+  ({ slot, label, swatch, isModified, isActive, onSelect, onDoubleClick }) => (
     <button
       type="button"
       onClick={() => onSelect(slot)}
+      onDoubleClick={() => onDoubleClick?.(slot)}
       className={`flex items-center justify-between gap-2 h-8 px-2 rounded-lg text-[12px] transition-colors cursor-pointer ${
         isActive
           ? 'bg-[#262932] text-[#f2f3f5] ring-1 ring-inset ring-white/[0.10]'
           : 'text-[#9ea2ad] hover:bg-white/[0.04] hover:text-[#f2f3f5]'
       }`}
+      title={`${label} (${slot}) · двойной клик — переименовать`}
     >
       <span className="flex items-center gap-2 min-w-0">
         <span
           className="w-3.5 h-3.5 rounded-[4px] ring-1 ring-inset ring-white/20 shrink-0"
           style={{ backgroundColor: swatch }}
         />
-        <span className="truncate">{SLOT_LABELS[slot]}</span>
+        <span className="truncate">{label}</span>
       </span>
       {isModified && (
         <span
@@ -76,17 +88,26 @@ const PaletteSlotRow: React.FC<PaletteSlotRowProps> = React.memo(
 );
 
 export const MaterialsTab: React.FC = React.memo(() => {
-  const [scope, setScope] = useState<MaterialEditScope>(() =>
-    useStudioStore.getState().selectedElementId ? 'element' : 'slot',
-  );
+  const [scope, setScope] = useState<MaterialEditScope>(() => {
+    const st = useStudioStore.getState();
+    if (st.selectedGroupId) return 'group';
+    if (st.selectedElementId) return 'element';
+    return 'slot';
+  });
   const [activeSlot, setActiveSlot] = useState<MaterialSlotName>('wall');
+  const [editingSlotLabel, setEditingSlotLabel] = useState(false);
+  const [slotLabelDraft, setSlotLabelDraft] = useState('');
 
   // Granular selectors — NEVER subscribe to full studioState or call mergeBlueprintWithStudioState!
   const blueprintPalette = useStudioStore((s) => s.blueprint?.palette);
   const blueprintDefaultMaterials = useStudioStore((s) => s.blueprint?.defaultMaterialOverrides);
+  const blueprintDefaultLabels = useStudioStore((s) => s.blueprint?.defaultMaterialLabels);
   const blueprintElements = useStudioStore((s) => s.blueprint?.elements);
   const selectedElementId = useStudioStore((s) => s.selectedElementId);
+  const selectedGroupId = useStudioStore((s) => s.selectedGroupId);
   const materialOverrides = useStudioStore((s) => s.studioState?.materialOverrides);
+  const studioMaterialLabels = useStudioStore((s) => s.studioState?.materialLabels);
+  const userGroups = useStudioStore((s) => s.studioState?.groups);
   const globalHandPaintStyle = useStudioStore(
     (s) => s.studioState?.lighting.handPaintStyle ?? s.blueprint?.defaultLighting?.handPaintStyle ?? 'combo',
   );
@@ -94,33 +115,61 @@ export const MaterialsTab: React.FC = React.memo(() => {
     selectedElementId ? s.studioState?.elementOverrides[selectedElementId] : undefined,
   );
   const userAddedElements = useStudioStore((s) =>
-    selectedElementId ? s.studioState?.userAddedElements : undefined,
+    selectedElementId || selectedGroupId ? s.studioState?.userAddedElements : undefined,
   );
 
+  const setMaterialLabel = useStudioStore((s) => s.setMaterialLabel);
   const setMaterialOverride = useStudioStore((s) => s.setMaterialOverride);
   const resetMaterialProperty = useStudioStore((s) => s.resetMaterialProperty);
   const setElementMaterialOverride = useStudioStore((s) => s.setElementMaterialOverride);
   const resetElementMaterialProperty = useStudioStore((s) => s.resetElementMaterialProperty);
+  const setGroupMaterialOverride = useStudioStore((s) => s.setGroupMaterialOverride);
+  const resetGroupMaterialProperty = useStudioStore((s) => s.resetGroupMaterialProperty);
   const applyElementOverride = useStudioStore((s) => s.applyElementOverride);
   const uploadTexture = useStudioStore((s) => s.uploadTexture);
   const beginHistoryBatch = useStudioStore((s) => s.beginHistoryBatch);
   const endHistoryBatch = useStudioStore((s) => s.endHistoryBatch);
 
-  // Automatically follow direct clicks on building objects while keeping manual Palette switching free
-  const prevSelectedRef = useRef<string | null>(selectedElementId);
+  const getSlotLabel = useCallback(
+    (slot: MaterialSlotName) =>
+      studioMaterialLabels?.[slot] ?? blueprintDefaultLabels?.[slot] ?? SLOT_LABELS[slot],
+    [studioMaterialLabels, blueprintDefaultLabels],
+  );
+
+  const getDefaultSlotLabel = useCallback(
+    (slot: MaterialSlotName) => blueprintDefaultLabels?.[slot] ?? SLOT_LABELS[slot],
+    [blueprintDefaultLabels],
+  );
+
+  // Automatically follow direct clicks on building objects / groups while keeping manual Palette switching free
+  const prevTargetKeyRef = useRef<string>(
+    selectedGroupId ? `g:${selectedGroupId}` : selectedElementId ? `e:${selectedElementId}` : '',
+  );
   useEffect(() => {
-    if (selectedElementId !== prevSelectedRef.current) {
-      prevSelectedRef.current = selectedElementId;
-      if (selectedElementId) {
-        setScope('element');
-      } else {
-        setScope('slot');
-      }
+    const nextKey = selectedGroupId
+      ? `g:${selectedGroupId}`
+      : selectedElementId
+        ? `e:${selectedElementId}`
+        : '';
+    if (nextKey !== prevTargetKeyRef.current) {
+      prevTargetKeyRef.current = nextKey;
+      if (selectedGroupId) setScope('group');
+      else if (selectedElementId) setScope('element');
+      else setScope('slot');
     }
-  }, [selectedElementId]);
+  }, [selectedElementId, selectedGroupId]);
+
+  useEffect(() => {
+    setEditingSlotLabel(false);
+  }, [activeSlot]);
+
+  const selectedGroup = useMemo(() => {
+    if (!selectedGroupId || !userGroups) return null;
+    return userGroups[selectedGroupId] ?? null;
+  }, [selectedGroupId, userGroups]);
 
   const selectedElement = useMemo(() => {
-    if (!selectedElementId || selectedElementOverride?.deleted) return null;
+    if (selectedGroupId || !selectedElementId || selectedElementOverride?.deleted) return null;
     const base =
       blueprintElements?.find((e) => e.id === selectedElementId) ??
       userAddedElements?.find((e) => e.id === selectedElementId);
@@ -135,14 +184,36 @@ export const MaterialsTab: React.FC = React.memo(() => {
       paramsPatch: selectedElementOverride?.paramsPatch,
       customMaterial: selectedElementOverride?.customMaterial,
     };
-  }, [selectedElementId, selectedElementOverride, blueprintElements, userAddedElements]);
+  }, [selectedGroupId, selectedElementId, selectedElementOverride, blueprintElements, userAddedElements]);
+
+  const parentGroupOfElement = useMemo(() => {
+    if (!selectedElement || !userGroups) return null;
+    for (const grp of Object.values(userGroups)) {
+      if (grp.memberIds.includes(selectedElement.id)) return grp;
+    }
+    return null;
+  }, [selectedElement, userGroups]);
+
+  const groupBaseSlot = useMemo<MaterialSlotName>(() => {
+    if (!selectedGroup) return activeSlot;
+    for (const mid of selectedGroup.memberIds) {
+      const el =
+        blueprintElements?.find((e) => e.id === mid) ??
+        userAddedElements?.find((e) => e.id === mid);
+      if (el?.materialSlot) return el.materialSlot;
+    }
+    return 'wall';
+  }, [selectedGroup, blueprintElements, userAddedElements, activeSlot]);
 
   const handleChangeTexture = useCallback(
     (nextTex: CustomMaterialOverride['texture']) => {
       const st = useStudioStore.getState();
       const sState = st.studioState;
       if (!sState) return;
-      if (scope === 'element' && selectedElementId) {
+      if (scope === 'group' && selectedGroupId) {
+        const cur = sState.groups[selectedGroupId]?.customMaterial ?? {};
+        st.setGroupMaterialOverride(selectedGroupId, { ...cur, texture: nextTex });
+      } else if (scope === 'element' && selectedElementId) {
         const cur = sState.elementOverrides[selectedElementId]?.customMaterial ?? {};
         st.setElementMaterialOverride(selectedElementId, { ...cur, texture: nextTex });
       } else {
@@ -150,7 +221,7 @@ export const MaterialsTab: React.FC = React.memo(() => {
         st.setMaterialOverride(activeSlot, { ...cur, texture: nextTex });
       }
     },
-    [scope, selectedElementId, activeSlot],
+    [scope, selectedGroupId, selectedElementId, activeSlot],
   );
 
   if (!blueprintPalette || !materialOverrides) {
@@ -158,15 +229,23 @@ export const MaterialsTab: React.FC = React.memo(() => {
   }
 
   const effectiveScope: MaterialEditScope =
-    scope === 'element' && selectedElement ? 'element' : 'slot';
+    scope === 'group' && selectedGroup
+      ? 'group'
+      : scope === 'element' && selectedElement
+        ? 'element'
+        : 'slot';
 
   const effectiveSlot: MaterialSlotName =
-    effectiveScope === 'element' && selectedElement
-      ? (selectedElement.materialSlot ?? 'wall')
-      : activeSlot;
+    effectiveScope === 'group'
+      ? groupBaseSlot
+      : effectiveScope === 'element' && selectedElement
+        ? (selectedElement.materialSlot ?? 'wall')
+        : activeSlot;
 
   const isSelectedVfx =
     effectiveScope === 'element' && selectedElement?.type === 'energy_vfx';
+  const isSelectedWater =
+    effectiveScope === 'element' && selectedElement?.type === 'water_surface';
 
   // Dedicated VFX inspector for procedural energy_vfx elements (instead of inert PBR controls)
   if (isSelectedVfx && selectedElement) {
@@ -453,27 +532,237 @@ export const MaterialsTab: React.FC = React.memo(() => {
     );
   }
 
+  // Dedicated stylized water shader inspector for water_surface elements
+  if (isSelectedWater && selectedElement) {
+    const baseWater = WaterSurfaceParamsSchema.parse(selectedElement.baseParams ?? {});
+    const patch = (selectedElement.paramsPatch ?? {}) as Partial<WaterSurfaceParams>;
+    const curShape = patch.shape ?? baseWater.shape;
+    const curShallow = patch.shallowColor ?? baseWater.shallowColor;
+    const curDeep = patch.deepColor ?? baseWater.deepColor;
+    const curFoam = patch.foamColor ?? baseWater.foamColor;
+    const curOpacity = patch.opacity ?? baseWater.opacity;
+    const curFoamWidth = patch.foamWidth ?? baseWater.foamWidth;
+    const curWaveScale = patch.waveScale ?? baseWater.waveScale;
+    const curWaveSpeed = patch.waveSpeed ?? baseWater.waveSpeed;
+    const curCaustics = patch.causticsStrength ?? baseWater.causticsStrength;
+    const curSparkle = patch.sparkleStrength ?? baseWater.sparkleStrength;
+
+    const updateWaterParam = (nextPatch: Partial<WaterSurfaceParams>) => {
+      applyElementOverride(selectedElement.id, {
+        paramsPatch: { ...(selectedElement.paramsPatch ?? {}), ...nextPatch },
+      });
+    };
+
+    const resetWaterParam = (key: keyof WaterSurfaceParams) => {
+      const next = { ...(selectedElement.paramsPatch ?? {}) };
+      delete next[key];
+      applyElementOverride(selectedElement.id, {
+        paramsPatch: Object.keys(next).length > 0 ? next : undefined,
+      });
+    };
+
+    const hasWaterEdit = Boolean(
+      selectedElement.paramsPatch && Object.keys(selectedElement.paramsPatch).length > 0,
+    );
+
+    const waterSliders: Array<{
+      key: 'opacity' | 'foamWidth' | 'waveScale' | 'waveSpeed' | 'causticsStrength' | 'sparkleStrength';
+      label: string;
+      val: number;
+      def: number;
+      min: number;
+      max: number;
+      step: number;
+      decimals: number;
+      scale?: number;
+      suffix?: string;
+    }> = [
+      { key: 'opacity', label: 'Прозрачность', val: curOpacity, def: baseWater.opacity, min: 0.15, max: 1, step: 0.02, decimals: 0, scale: 100, suffix: '%' },
+      { key: 'foamWidth', label: 'Ширина пены', val: curFoamWidth, def: baseWater.foamWidth, min: 0, max: 0.5, step: 0.02, decimals: 2 },
+      { key: 'causticsStrength', label: 'Каустика', val: curCaustics, def: baseWater.causticsStrength, min: 0, max: 1.5, step: 0.05, decimals: 2 },
+      { key: 'sparkleStrength', label: 'Блики-искры', val: curSparkle, def: baseWater.sparkleStrength, min: 0, max: 1.5, step: 0.05, decimals: 2 },
+      { key: 'waveScale', label: 'Масштаб волн', val: curWaveScale, def: baseWater.waveScale, min: 0.3, max: 6, step: 0.1, decimals: 1 },
+      { key: 'waveSpeed', label: 'Скорость волн', val: curWaveSpeed, def: baseWater.waveSpeed, min: 0, max: 4, step: 0.1, decimals: 1 },
+    ];
+
+    return (
+      <div className="divide-y divide-white/[0.08]">
+        <section className="p-3 space-y-3">
+          <div className="grid grid-cols-2 gap-1 p-0.5 rounded-lg bg-[#111215] border border-white/[0.08]">
+            <button
+              type="button"
+              onClick={() => setScope('slot')}
+              className="h-7 rounded-md text-[12px] font-medium text-[#9ea2ad] hover:text-[#f2f3f5] transition-colors cursor-pointer"
+            >
+              Палитра
+            </button>
+            <button
+              type="button"
+              onClick={() => setScope('element')}
+              className="h-7 px-2 rounded-md text-[12px] font-medium truncate bg-[#262932] text-[#f2f3f5] cursor-pointer"
+            >
+              {selectedElement.name}
+            </button>
+          </div>
+          <div className="flex items-center justify-between gap-2 py-0.5">
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5 text-[12px] font-medium text-[#f2f3f5] truncate">
+                <Waves className="w-3.5 h-3.5 text-[#52e1ff] shrink-0" strokeWidth={1.6} />
+                <span className="truncate">{selectedElement.name}</span>
+              </div>
+              <div className="text-[11px] text-[#686c77]">Стилизованный шейдер воды</div>
+            </div>
+            <span className="text-[10px] font-mono text-[#686c77] shrink-0">water_surface</span>
+          </div>
+          <div className="grid grid-cols-3 gap-1 p-0.5 rounded-lg bg-[#111215] border border-white/[0.08]">
+            {(['pond', 'pool', 'waterfall'] as const).map((shape) => (
+              <button
+                key={shape}
+                type="button"
+                onClick={() => updateWaterParam({ shape })}
+                className={`h-6 rounded-md text-[11px] font-medium transition-colors cursor-pointer ${
+                  curShape === shape
+                    ? 'bg-[#262932] text-[#f2f3f5]'
+                    : 'text-[#9ea2ad] hover:text-[#f2f3f5]'
+                }`}
+              >
+                {WATER_SHAPE_LABELS[shape]}
+              </button>
+            ))}
+          </div>
+        </section>
+
+        <section className="p-3">
+          <VfxPlaybackControls />
+        </section>
+
+        <section className="p-3 space-y-2.5">
+          {[
+            { key: 'shallowColor' as const, label: 'Мелководье', val: curShallow, def: baseWater.shallowColor },
+            { key: 'deepColor' as const, label: 'Глубина', val: curDeep, def: baseWater.deepColor },
+            { key: 'foamColor' as const, label: 'Пена и блики', val: curFoam, def: baseWater.foamColor },
+          ].map((c) => (
+            <div key={c.key} className="flex items-center justify-between gap-2">
+              <span className="text-[12px] text-[#9ea2ad]">{c.label}</span>
+              <div className="flex items-center gap-1.5">
+                <ParamResetButton
+                  modified={isParamModified(c.val, c.def)}
+                  onReset={() => resetWaterParam(c.key)}
+                  label={c.label}
+                  defaultLabel={c.def.toLowerCase()}
+                  paramId={`water.${c.key}`}
+                />
+                <EditableHexColor
+                  value={c.val}
+                  fallback={c.def}
+                  onChange={(hex) => updateWaterParam({ [c.key]: hex })}
+                  ariaLabel={c.label}
+                />
+              </div>
+            </div>
+          ))}
+
+          <div className="grid grid-cols-2 gap-x-3 gap-y-2.5 pt-1">
+            {waterSliders.map((s) => {
+              const pct = ((s.val - s.min) / (s.max - s.min)) * 100;
+              return (
+                <div key={s.key} className="space-y-1">
+                  <div className="flex items-center justify-between text-[10.5px]">
+                    <span className="text-[#9ea2ad] truncate">{s.label}</span>
+                    <div className="flex items-center gap-0.5 shrink-0">
+                      <EditableNumber
+                        value={s.val}
+                        min={s.min}
+                        max={s.max}
+                        step={s.step}
+                        decimals={s.decimals}
+                        displayScale={s.scale ?? 1}
+                        suffix={s.suffix}
+                        onChange={(v) => updateWaterParam({ [s.key]: v })}
+                        ariaLabel={s.label}
+                        widthClass="w-11"
+                        textClassName="text-[10.5px] text-[#f2f3f5]"
+                      />
+                      <ParamResetButton
+                        modified={isParamModified(s.val, s.def, 0.005)}
+                        onReset={() => resetWaterParam(s.key)}
+                        label={s.label}
+                        defaultLabel={
+                          s.scale ? `${Math.round(s.def * s.scale)}${s.suffix ?? ''}` : s.def.toFixed(s.decimals)
+                        }
+                        paramId={`water.${s.key}`}
+                      />
+                    </div>
+                  </div>
+                  <input
+                    type="range"
+                    min={s.min}
+                    max={s.max}
+                    step={s.step}
+                    value={s.val}
+                    style={{ '--slider-pct': `${Math.max(0, Math.min(100, pct))}%` } as React.CSSProperties}
+                    onPointerDown={beginHistoryBatch}
+                    onPointerUp={endHistoryBatch}
+                    onBlur={endHistoryBatch}
+                    onChange={(e) => updateWaterParam({ [s.key]: parseFloat(e.target.value) })}
+                    className="studio-slider w-full"
+                  />
+                </div>
+              );
+            })}
+          </div>
+        </section>
+
+        <section className="p-3">
+          <button
+            type="button"
+            disabled={!hasWaterEdit}
+            onClick={() => applyElementOverride(selectedElement.id, { paramsPatch: undefined })}
+            className="w-full flex items-center justify-center gap-1.5 h-8 rounded-lg text-[12px] font-medium bg-[#1d1f25] hover:bg-[#262932] border border-white/[0.08] text-[#9ea2ad] hover:text-[#f2f3f5] transition-colors disabled:opacity-35 cursor-pointer"
+          >
+            <RotateCcw className="w-3.5 h-3.5" strokeWidth={1.5} />
+            <span>Сбросить воду</span>
+          </button>
+        </section>
+      </div>
+    );
+  }
+
   const blueprintSlotDefault = blueprintDefaultMaterials?.[effectiveSlot];
   const inheritedSlotOverride: CustomMaterialOverride = {
     ...(blueprintSlotDefault ?? {}),
     ...(materialOverrides[effectiveSlot] ?? {}),
     texture: materialOverrides[effectiveSlot]?.texture ?? blueprintSlotDefault?.texture,
   };
+  const inheritedGroupOverride: CustomMaterialOverride =
+    effectiveScope === 'element' && parentGroupOfElement?.customMaterial
+      ? {
+          ...inheritedSlotOverride,
+          ...parentGroupOfElement.customMaterial,
+          texture:
+            parentGroupOfElement.customMaterial.texture ?? inheritedSlotOverride.texture,
+        }
+      : inheritedSlotOverride;
 
   const currentOverride: CustomMaterialOverride =
-    effectiveScope === 'element' && selectedElement
-      ? (selectedElement.customMaterial ?? {})
-      : inheritedSlotOverride;
+    effectiveScope === 'group' && selectedGroup
+      ? (selectedGroup.customMaterial ?? {})
+      : effectiveScope === 'element' && selectedElement
+        ? (selectedElement.customMaterial ?? {})
+        : inheritedSlotOverride;
 
   const userSlotOverride =
     effectiveScope === 'slot' ? materialOverrides[activeSlot] : undefined;
 
   const effectiveTexture =
-    effectiveScope === 'element'
+    effectiveScope === 'group'
       ? (currentOverride.texture ?? inheritedSlotOverride.texture)
-      : currentOverride.texture;
+      : effectiveScope === 'element'
+        ? (currentOverride.texture ?? inheritedGroupOverride.texture)
+        : currentOverride.texture;
   const isTextureInherited =
-    effectiveScope === 'element' && !currentOverride.texture && Boolean(inheritedSlotOverride.texture);
+    (effectiveScope === 'group' && !currentOverride.texture && Boolean(inheritedSlotOverride.texture)) ||
+    (effectiveScope === 'element' && !currentOverride.texture && Boolean(inheritedGroupOverride.texture));
 
   const slotBaseColor =
     blueprintSlotDefault?.color ??
@@ -482,30 +771,43 @@ export const MaterialsTab: React.FC = React.memo(() => {
   const slotSpec = createStylizedMaterialConfig(effectiveSlot, slotBaseColor);
 
   const defaultColor =
-    effectiveScope === 'element' && selectedElement
-      ? (inheritedSlotOverride.color ?? selectedElement.colorOverride ?? slotBaseColor)
-      : slotBaseColor;
+    effectiveScope === 'group'
+      ? (inheritedSlotOverride.color ?? slotBaseColor)
+      : effectiveScope === 'element' && selectedElement
+        ? (inheritedGroupOverride.color ?? selectedElement.colorOverride ?? slotBaseColor)
+        : slotBaseColor;
   const defaultRoughness =
-    effectiveScope === 'element'
+    effectiveScope === 'group'
       ? (inheritedSlotOverride.roughness ?? effectiveTexture?.roughnessLevel ?? slotSpec.roughness)
-      : (blueprintSlotDefault?.roughness ?? blueprintSlotDefault?.texture?.roughnessLevel ?? slotSpec.roughness);
+      : effectiveScope === 'element'
+        ? (inheritedGroupOverride.roughness ?? effectiveTexture?.roughnessLevel ?? slotSpec.roughness)
+        : (blueprintSlotDefault?.roughness ?? blueprintSlotDefault?.texture?.roughnessLevel ?? slotSpec.roughness);
   const defaultMetalness =
-    effectiveScope === 'element'
+    effectiveScope === 'group'
       ? (inheritedSlotOverride.metalness ?? slotSpec.metalness)
-      : (blueprintSlotDefault?.metalness ?? slotSpec.metalness);
+      : effectiveScope === 'element'
+        ? (inheritedGroupOverride.metalness ?? slotSpec.metalness)
+        : (blueprintSlotDefault?.metalness ?? slotSpec.metalness);
   const defaultHandPaint =
-    effectiveScope === 'element'
+    effectiveScope === 'group'
       ? (currentOverride.texture?.handPaintBlend ??
           inheritedSlotOverride.handPaintBlend ??
           inheritedSlotOverride.texture?.handPaintBlend ??
           1.0)
-      : (blueprintSlotDefault?.handPaintBlend ??
-          blueprintSlotDefault?.texture?.handPaintBlend ??
-          1.0);
+      : effectiveScope === 'element'
+        ? (currentOverride.texture?.handPaintBlend ??
+            inheritedGroupOverride.handPaintBlend ??
+            inheritedGroupOverride.texture?.handPaintBlend ??
+            1.0)
+        : (blueprintSlotDefault?.handPaintBlend ??
+            blueprintSlotDefault?.texture?.handPaintBlend ??
+            1.0);
   const defaultHandPaintStyle: HandPaintStyle =
-    effectiveScope === 'element'
+    effectiveScope === 'group'
       ? (inheritedSlotOverride.handPaintStyle ?? globalHandPaintStyle)
-      : (blueprintSlotDefault?.handPaintStyle ?? globalHandPaintStyle);
+      : effectiveScope === 'element'
+        ? (inheritedGroupOverride.handPaintStyle ?? globalHandPaintStyle)
+        : (blueprintSlotDefault?.handPaintStyle ?? globalHandPaintStyle);
 
   const currentColor = currentOverride.color ?? defaultColor;
   const currentRoughness = currentOverride.roughness ?? defaultRoughness;
@@ -514,7 +816,7 @@ export const MaterialsTab: React.FC = React.memo(() => {
   const currentHandPaintStyle = currentOverride.handPaintStyle ?? defaultHandPaintStyle;
 
   const activeOverrideForMod =
-    effectiveScope === 'element' ? currentOverride : (userSlotOverride ?? {});
+    effectiveScope === 'slot' ? (userSlotOverride ?? {}) : currentOverride;
 
   const colorModified =
     activeOverrideForMod.color !== undefined && isParamModified(currentColor, defaultColor);
@@ -532,9 +834,11 @@ export const MaterialsTab: React.FC = React.memo(() => {
     currentHandPaintStyle !== defaultHandPaintStyle;
 
   const updateCurrent = (patch: Partial<CustomMaterialOverride>) => {
-    const base = effectiveScope === 'element' ? currentOverride : (userSlotOverride ?? {});
+    const base = effectiveScope === 'slot' ? (userSlotOverride ?? {}) : currentOverride;
     const next: CustomMaterialOverride = { ...base, ...patch };
-    if (effectiveScope === 'element' && selectedElement) {
+    if (effectiveScope === 'group' && selectedGroup) {
+      setGroupMaterialOverride(selectedGroup.id, next);
+    } else if (effectiveScope === 'element' && selectedElement) {
       setElementMaterialOverride(selectedElement.id, next);
     } else {
       setMaterialOverride(activeSlot, next);
@@ -542,7 +846,9 @@ export const MaterialsTab: React.FC = React.memo(() => {
   };
 
   const resetProperty = (prop: keyof CustomMaterialOverride) => {
-    if (effectiveScope === 'element' && selectedElement) {
+    if (effectiveScope === 'group' && selectedGroup) {
+      resetGroupMaterialProperty(selectedGroup.id, prop);
+    } else if (effectiveScope === 'element' && selectedElement) {
       resetElementMaterialProperty(selectedElement.id, prop);
     } else {
       resetMaterialProperty(activeSlot, prop);
@@ -550,7 +856,9 @@ export const MaterialsTab: React.FC = React.memo(() => {
   };
 
   const resetCurrent = () => {
-    if (effectiveScope === 'element' && selectedElement) {
+    if (effectiveScope === 'group' && selectedGroup) {
+      setGroupMaterialOverride(selectedGroup.id, null);
+    } else if (effectiveScope === 'element' && selectedElement) {
       setElementMaterialOverride(selectedElement.id, null);
     } else {
       setMaterialOverride(activeSlot, null);
@@ -558,9 +866,40 @@ export const MaterialsTab: React.FC = React.memo(() => {
   };
 
   const hasCustomOverride =
-    effectiveScope === 'element'
-      ? Object.keys(currentOverride).length > 0
-      : Boolean(userSlotOverride && Object.keys(userSlotOverride).length > 0);
+    effectiveScope === 'slot'
+      ? Boolean(userSlotOverride && Object.keys(userSlotOverride).length > 0)
+      : Object.keys(currentOverride).length > 0;
+
+  const startRenameSlot = (slot: MaterialSlotName) => {
+    setActiveSlot(slot);
+    setSlotLabelDraft(getSlotLabel(slot));
+    setEditingSlotLabel(true);
+  };
+
+  const commitSlotRename = () => {
+    const trimmed = slotLabelDraft.trim();
+    const defLabel = getDefaultSlotLabel(activeSlot);
+    if (!trimmed || trimmed === defLabel) {
+      setMaterialLabel(activeSlot, null);
+    } else {
+      setMaterialLabel(activeSlot, trimmed);
+    }
+    setEditingSlotLabel(false);
+  };
+
+  const activeSlotLabel = getSlotLabel(activeSlot);
+  const activeSlotDefaultLabel = getDefaultSlotLabel(activeSlot);
+  const activeSlotRenamed = Boolean(
+    studioMaterialLabels?.[activeSlot] &&
+      studioMaterialLabels[activeSlot] !== activeSlotDefaultLabel,
+  );
+
+  const rightTargetLabel = selectedGroup
+    ? selectedGroup.name
+    : selectedElement
+      ? selectedElement.name
+      : 'Элемент';
+  const hasRightTarget = Boolean(selectedGroup || selectedElement);
 
   return (
     <div className="divide-y divide-white/[0.08]">
@@ -580,38 +919,124 @@ export const MaterialsTab: React.FC = React.memo(() => {
           </button>
           <button
             type="button"
-            disabled={!selectedElement}
-            onClick={() => setScope('element')}
-            className={`h-7 px-2 rounded-md text-[12px] font-medium truncate transition-colors cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed ${
-              effectiveScope === 'element'
+            disabled={!hasRightTarget}
+            onClick={() => setScope(selectedGroup ? 'group' : 'element')}
+            className={`h-7 px-2 rounded-md text-[12px] font-medium truncate flex items-center justify-center gap-1 transition-colors cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed ${
+              effectiveScope !== 'slot'
                 ? 'bg-[#262932] text-[#f2f3f5]'
                 : 'text-[#9ea2ad] hover:text-[#f2f3f5]'
             }`}
-            title={selectedElement ? selectedElement.name : 'Сначала выберите элемент'}
+            title={
+              selectedGroup
+                ? `Группа: ${selectedGroup.name}`
+                : selectedElement
+                  ? selectedElement.name
+                  : 'Сначала выберите элемент или группу'
+            }
           >
-            {selectedElement ? selectedElement.name : 'Элемент'}
+            {selectedGroup && <Layers className="w-3 h-3 text-[#5b8ef0] shrink-0" strokeWidth={1.6} />}
+            <span className="truncate">{rightTargetLabel}</span>
           </button>
         </div>
 
         {effectiveScope === 'slot' ? (
-          <div className="grid grid-cols-2 gap-1">
-            {MATERIAL_SLOT_NAMES.map((slot) => {
-              const swatch =
-                materialOverrides[slot]?.color ??
-                blueprintPalette[slot] ??
-                DEFAULT_PALETTE[slot];
-              const isModified = Boolean(materialOverrides[slot]);
-              return (
-                <PaletteSlotRow
-                  key={slot}
-                  slot={slot}
-                  swatch={swatch}
-                  isModified={isModified}
-                  isActive={slot === activeSlot}
-                  onSelect={setActiveSlot}
-                />
-              );
-            })}
+          <>
+            <div className="grid grid-cols-2 gap-1">
+              {MATERIAL_SLOT_NAMES.map((slot) => {
+                const swatch =
+                  materialOverrides[slot]?.color ??
+                  blueprintPalette[slot] ??
+                  DEFAULT_PALETTE[slot];
+                const isModified = Boolean(
+                  materialOverrides[slot] || studioMaterialLabels?.[slot],
+                );
+                return (
+                  <PaletteSlotRow
+                    key={slot}
+                    slot={slot}
+                    label={getSlotLabel(slot)}
+                    swatch={swatch}
+                    isModified={isModified}
+                    isActive={slot === activeSlot}
+                    onSelect={setActiveSlot}
+                    onDoubleClick={startRenameSlot}
+                  />
+                );
+              })}
+            </div>
+
+            {/* Per-building material slot display name editor */}
+            <div className="pt-2 border-t border-white/[0.06] flex items-center justify-between gap-2">
+              {editingSlotLabel ? (
+                <div className="flex-1 flex items-center gap-1 min-w-0">
+                  <input
+                    type="text"
+                    autoFocus
+                    value={slotLabelDraft}
+                    onChange={(e) => setSlotLabelDraft(e.target.value)}
+                    onBlur={commitSlotRename}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') commitSlotRename();
+                      else if (e.key === 'Escape') setEditingSlotLabel(false);
+                    }}
+                    placeholder={activeSlotDefaultLabel}
+                    aria-label="Название материала"
+                    className="flex-1 min-w-0 h-7 px-2 rounded-md bg-[#111215] border border-[#5b8ef0] text-[12px] text-[#f2f3f5] outline-none"
+                  />
+                  <button
+                    type="button"
+                    onMouseDown={(e) => {
+                      e.preventDefault();
+                      commitSlotRename();
+                    }}
+                    className="h-7 w-7 rounded-md bg-[#262932] flex items-center justify-center text-[#5b8ef0] hover:text-[#82afff] cursor-pointer"
+                    aria-label="Сохранить название материала"
+                  >
+                    <Check className="w-3.5 h-3.5" strokeWidth={1.8} />
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => startRenameSlot(activeSlot)}
+                    className="flex-1 min-w-0 flex items-center gap-1.5 text-left group cursor-pointer"
+                    title="Переименовать этот слот материала для текущего здания"
+                  >
+                    <span className="text-[12px] font-medium text-[#f2f3f5] truncate group-hover:text-[#82afff] transition-colors">
+                      {activeSlotLabel}
+                    </span>
+                    <Pencil
+                      className="w-3 h-3 text-[#686c77] group-hover:text-[#9ea2ad] shrink-0"
+                      strokeWidth={1.6}
+                    />
+                  </button>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <ParamResetButton
+                      modified={activeSlotRenamed}
+                      onReset={() => setMaterialLabel(activeSlot, null)}
+                      label="Название материала"
+                      defaultLabel={activeSlotDefaultLabel}
+                      paramId={`materialLabel.${activeSlot}`}
+                    />
+                    <span className="text-[10px] font-mono text-[#686c77]">{activeSlot}</span>
+                  </div>
+                </>
+              )}
+            </div>
+          </>
+        ) : effectiveScope === 'group' && selectedGroup ? (
+          <div className="flex items-center justify-between gap-2 py-0.5">
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5 text-[12px] font-medium text-[#f2f3f5] truncate">
+                <Layers className="w-3.5 h-3.5 text-[#5b8ef0] shrink-0" strokeWidth={1.6} />
+                <span className="truncate">{selectedGroup.name}</span>
+              </div>
+              <div className="text-[11px] text-[#686c77]">
+                Общий материал группы · {selectedGroup.memberIds.length} эл.
+              </div>
+            </div>
+            <span className="text-[10px] font-mono text-[#686c77] shrink-0">group</span>
           </div>
         ) : (
           selectedElement && (
@@ -621,7 +1046,7 @@ export const MaterialsTab: React.FC = React.memo(() => {
                   {selectedElement.name}
                 </div>
                 <div className="text-[11px] text-[#686c77]">
-                  Локальный материал · слот «{SLOT_LABELS[effectiveSlot]}»
+                  Локальный материал · слот «{getSlotLabel(effectiveSlot)}»
                 </div>
               </div>
               <span className="text-[10px] font-mono text-[#686c77] shrink-0">
@@ -803,21 +1228,29 @@ export const MaterialsTab: React.FC = React.memo(() => {
       <div>
         {isTextureInherited && (
           <div className="px-3 pt-2.5 text-[10.5px] text-[#7a8294]">
-            Унаследована текстура слота «{SLOT_LABELS[effectiveSlot]}» (изменения применятся только к элементу)
+            {effectiveScope === 'group'
+              ? `Унаследована текстура слота «${getSlotLabel(effectiveSlot)}» (изменения применятся ко всей группе)`
+              : `Унаследована текстура слота «${getSlotLabel(effectiveSlot)}» (изменения применятся только к элементу)`}
           </div>
         )}
         <TexturePBRPanel
           targetKey={
-            effectiveScope === 'element' && selectedElement ? selectedElement.id : activeSlot
+            effectiveScope === 'group' && selectedGroup
+              ? `group:${selectedGroup.id}`
+              : effectiveScope === 'element' && selectedElement
+                ? selectedElement.id
+                : activeSlot
           }
           altKeys={
-            effectiveScope === 'element' && selectedElement
-              ? [
-                  `slot:${effectiveSlot}`,
-                  `element:${selectedElement.id}`,
-                  `${selectedElement.id}:${effectiveSlot}`,
-                ]
-              : [`slot:${activeSlot}`]
+            effectiveScope === 'group' && selectedGroup
+              ? [`slot:${effectiveSlot}`, `group:${selectedGroup.id}`]
+              : effectiveScope === 'element' && selectedElement
+                ? [
+                    `slot:${effectiveSlot}`,
+                    `element:${selectedElement.id}`,
+                    `${selectedElement.id}:${effectiveSlot}`,
+                  ]
+                : [`slot:${activeSlot}`]
           }
           texture={effectiveTexture}
           onChangeTexture={handleChangeTexture}

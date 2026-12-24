@@ -649,46 +649,24 @@ export const TexturePBRPanel: React.FC<TexturePBRPanelProps> = React.memo(({
               />
             </div>
 
-            <div className="grid grid-cols-2 gap-3 pt-1 items-center">
-              <div className="flex items-center justify-between gap-1">
-                <span className="text-[11px] text-[#9ea2ad] truncate">Оттенок</span>
-                <div className="flex items-center gap-1 shrink-0">
-                  <ParamResetButton
-                    modified={isParamModified(texture.tint, DEFAULT_CUSTOM_TEXTURE_CONFIG.tint)}
-                    onReset={() => patchTexture({ tint: DEFAULT_CUSTOM_TEXTURE_CONFIG.tint })}
-                    label="Оттенок"
-                    defaultLabel={DEFAULT_CUSTOM_TEXTURE_CONFIG.tint}
-                    paramId="texture.tint"
-                  />
-                  <EditableHexColor
-                    value={texture.tint}
-                    fallback="#ffffff"
-                    compact
-                    onChange={(tint) => patchTexture({ tint })}
-                    ariaLabel="Оттенок текстуры"
-                  />
-                </div>
+            <div className="pt-1 flex items-center justify-between gap-2">
+              <span className="text-[11px] text-[#9ea2ad] truncate">Оттенок текстуры</span>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <ParamResetButton
+                  modified={isParamModified(texture.tint, DEFAULT_CUSTOM_TEXTURE_CONFIG.tint)}
+                  onReset={() => patchTexture({ tint: DEFAULT_CUSTOM_TEXTURE_CONFIG.tint })}
+                  label="Оттенок"
+                  defaultLabel={DEFAULT_CUSTOM_TEXTURE_CONFIG.tint}
+                  paramId="texture.tint"
+                />
+                <EditableHexColor
+                  value={texture.tint}
+                  fallback="#ffffff"
+                  compact
+                  onChange={(tint) => patchTexture({ tint })}
+                  ariaLabel="Оттенок текстуры"
+                />
               </div>
-
-              <CompactSlider
-                label="Hand-paint"
-                value={texture.handPaintBlend}
-                defaultValue={DEFAULT_CUSTOM_TEXTURE_CONFIG.handPaintBlend}
-                defaultLabel={`${Math.round(DEFAULT_CUSTOM_TEXTURE_CONFIG.handPaintBlend * 100)}%`}
-                paramId="texture.handPaintBlend"
-                min={0}
-                max={1}
-                step={0.05}
-                decimals={0}
-                displayScale={100}
-                suffix="%"
-                onBeginBatch={onBeginBatch}
-                onEndBatch={onEndBatch}
-                onChange={(v) => patchTexture({ handPaintBlend: v })}
-                onReset={() =>
-                  patchTexture({ handPaintBlend: DEFAULT_CUSTOM_TEXTURE_CONFIG.handPaintBlend })
-                }
-              />
             </div>
           </div>
         </div>

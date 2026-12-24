@@ -29,7 +29,8 @@ const TRANSFORM_TOOLS: Array<{
   { mode: 'scale', label: 'Масштаб', hotkey: 'S', icon: Scaling },
 ];
 
-const SNAP_STEPS: SnapStep[] = [0.25, 0.5, 1];
+const SNAP_STEPS: SnapStep[] = [0.1, 0.25, 0.5, 1];
+const ROTATE_SNAP_STEPS = [1, 5, 15, 45] as const;
 const QUICK_ANGLES = [0, 90, 180, 270] as const;
 
 const TransformToolsCluster: React.FC = React.memo(() => {
@@ -71,8 +72,10 @@ const SnapControlsCluster: React.FC = React.memo(() => {
 
   const snapEnabled = useStudioStore((s) => s.snapEnabled);
   const snapStep = useStudioStore((s) => s.snapStep);
+  const rotateSnapDeg = useStudioStore((s) => s.rotateSnapDeg);
   const setSnapEnabled = useStudioStore((s) => s.setSnapEnabled);
   const setSnapStep = useStudioStore((s) => s.setSnapStep);
+  const setRotateSnapDeg = useStudioStore((s) => s.setRotateSnapDeg);
 
   useEffect(() => {
     if (!snapMenuOpen) return;
@@ -102,7 +105,11 @@ const SnapControlsCluster: React.FC = React.memo(() => {
             ? 'bg-[#262932] border-[#5b8ef0]/45 text-[#5b8ef0]'
             : 'border-transparent text-[#686c77] hover:text-[#f2f3f5] hover:bg-white/[0.04]'
         }`}
-        title="Привязка к сетке (шаг и 15° вращения)"
+        title={
+          snapEnabled
+            ? `Привязка к шагу вкл. (${snapStep} кл., ${rotateSnapDeg}°) — нажмите для свободной трансформации`
+            : 'Свободная трансформация без ограничений шага — нажмите, чтобы включить привязку'
+        }
         aria-pressed={snapEnabled}
         aria-label="Привязка к сетке"
       >
@@ -114,33 +121,57 @@ const SnapControlsCluster: React.FC = React.memo(() => {
         disabled={!snapEnabled}
         onClick={() => setSnapMenuOpen((v) => !v)}
         className="h-8 px-2 rounded-lg text-[11px] font-mono tabular-nums text-[#9ea2ad] hover:text-[#f2f3f5] hover:bg-white/[0.04] transition-colors disabled:opacity-35 cursor-pointer"
-        title="Шаг привязки"
+        title="Настройки шага привязки"
       >
-        {snapStep.toFixed(snapStep === 1 ? 1 : 2)}
+        {snapEnabled ? `${snapStep}·${rotateSnapDeg}°` : 'Своб.'}
       </button>
 
       {snapMenuOpen && snapEnabled && (
-        <div className="studio-popover absolute bottom-full left-0 mb-2 p-1 rounded-lg bg-[#16171b] border border-white/[0.10] shadow-xl shadow-black/60 flex items-center gap-0.5">
-          {SNAP_STEPS.map((st) => {
-            const active = snapStep === st;
-            return (
-              <button
-                key={st}
-                type="button"
-                onClick={() => {
-                  setSnapStep(st);
-                  setSnapMenuOpen(false);
-                }}
-                className={`h-7 px-2 rounded-md text-[11px] font-mono tabular-nums transition-colors cursor-pointer ${
-                  active
-                    ? 'bg-[#262932] text-[#f2f3f5]'
-                    : 'text-[#9ea2ad] hover:text-[#f2f3f5] hover:bg-white/[0.04]'
-                }`}
-              >
-                {st.toFixed(st === 1 ? 1 : 2)}
-              </button>
-            );
-          })}
+        <div className="studio-popover absolute bottom-full left-0 mb-2 p-2 rounded-lg bg-[#16171b] border border-white/[0.10] shadow-xl shadow-black/60 space-y-2 min-w-[176px]">
+          <div className="space-y-1">
+            <div className="text-[10px] text-[#686c77] px-0.5">Шаг перемещения (кл.)</div>
+            <div className="grid grid-cols-4 gap-0.5">
+              {SNAP_STEPS.map((st) => {
+                const active = snapStep === st;
+                return (
+                  <button
+                    key={st}
+                    type="button"
+                    onClick={() => setSnapStep(st)}
+                    className={`h-6 rounded-md text-[11px] font-mono tabular-nums transition-colors cursor-pointer ${
+                      active
+                        ? 'bg-[#262932] text-[#f2f3f5]'
+                        : 'text-[#9ea2ad] hover:text-[#f2f3f5] hover:bg-white/[0.04]'
+                    }`}
+                  >
+                    {st}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+          <div className="space-y-1">
+            <div className="text-[10px] text-[#686c77] px-0.5">Шаг поворота</div>
+            <div className="grid grid-cols-4 gap-0.5">
+              {ROTATE_SNAP_STEPS.map((deg) => {
+                const active = rotateSnapDeg === deg;
+                return (
+                  <button
+                    key={deg}
+                    type="button"
+                    onClick={() => setRotateSnapDeg(deg)}
+                    className={`h-6 rounded-md text-[11px] font-mono tabular-nums transition-colors cursor-pointer ${
+                      active
+                        ? 'bg-[#262932] text-[#f2f3f5]'
+                        : 'text-[#9ea2ad] hover:text-[#f2f3f5] hover:bg-white/[0.04]'
+                    }`}
+                  >
+                    {deg}°
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         </div>
       )}
     </div>

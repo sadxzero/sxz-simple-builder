@@ -4,17 +4,7 @@ import { useStudioStore } from './store/studioStore';
 import { TopBar } from './ui/TopBar';
 import { ViewportCanvas } from './ui/ViewportCanvas';
 import { RightInspector } from './ui/RightInspector';
-
-function isEditableTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  const tag = target.tagName;
-  return (
-    tag === 'INPUT' ||
-    tag === 'TEXTAREA' ||
-    tag === 'SELECT' ||
-    target.isContentEditable
-  );
-}
+import { isEditableEventTarget, resolveStudioShortcut } from './ui/shortcuts';
 
 export const App: React.FC = () => {
   const initBridge = useStudioStore((s) => s.initBridge);
@@ -34,78 +24,80 @@ export const App: React.FC = () => {
   // Global Blender-style keyboard shortcuts (layout-independent via event.code)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (isEditableTarget(e.target)) return;
+      if (isEditableEventTarget(e.target)) return;
 
       const state = useStudioStore.getState();
-      const mod = e.ctrlKey || e.metaKey;
+      const action = resolveStudioShortcut(e, {
+        hasStudioState: Boolean(state.studioState),
+        selectedGroupId: state.selectedGroupId,
+        selectedElementIds: state.selectedElementIds,
+        exportPopoverOpen: state.exportPopoverOpen,
+      });
 
-      // Undo / Redo
-      if (mod && e.code === 'KeyZ') {
-        e.preventDefault();
-        if (e.shiftKey) {
-          state.redo();
-        } else {
-          state.undo();
-        }
-        return;
-      }
-      if (mod && e.code === 'KeyY') {
-        e.preventDefault();
-        state.redo();
-        return;
-      }
-
-      // Duplicate (Ctrl+D)
-      if (mod && e.code === 'KeyD') {
-        if (state.selectedElementId) {
+      if (!action) {
+        // Still prevent default browser find/save-dialog hijacking on Ctrl+G even if <2 items selected
+        if ((e.ctrlKey || e.metaKey) && e.code === 'KeyG') {
           e.preventDefault();
-          state.duplicateElement(state.selectedElementId);
+          if (!e.shiftKey) {
+            state.createGroupFromSelection();
+          }
         }
         return;
       }
 
-      // Ignore remaining shortcuts when modifier keys are held
-      if (mod || e.altKey) return;
-
-      switch (e.code) {
-        case 'Tab':
+      switch (action.type) {
+        case 'undo':
+          e.preventDefault();
+          state.undo();
+          break;
+        case 'redo':
+          e.preventDefault();
+          state.redo();
+          break;
+        case 'duplicate_selection':
+          e.preventDefault();
+          state.duplicateSelection();
+          break;
+        case 'group_selection':
+          e.preventDefault();
+          state.createGroupFromSelection();
+          break;
+        case 'ungroup_selection':
+          e.preventDefault();
+          if (state.selectedGroupId) {
+            state.ungroup(state.selectedGroupId);
+          }
+          break;
+        case 'toggle_vfx_pause':
+          e.preventDefault();
+          if (state.studioState) {
+            state.setVfxPaused(!state.studioState.vfxPaused);
+          }
+          break;
+        case 'toggle_viewfinder':
           e.preventDefault();
           state.toggleViewfinder();
           break;
-        case 'KeyQ':
-          state.setTransformMode('select');
+        case 'transform_mode':
+          state.setTransformMode(action.mode);
           break;
-        case 'KeyG':
-          state.setTransformMode('translate');
-          break;
-        case 'KeyR':
-          state.setTransformMode('rotate');
-          break;
-        case 'KeyS':
-          state.setTransformMode('scale');
-          break;
-        case 'KeyM':
+        case 'toggle_grid':
           if (state.studioState) {
             state.setGridVisible(!state.studioState.showGrid);
           }
           break;
-        case 'KeyH':
-          if (state.selectedElementId) {
-            state.toggleElementVisibility(state.selectedElementId);
-          }
+        case 'toggle_visibility':
+          state.toggleSelectionVisibility();
           break;
-        case 'Delete':
-        case 'Backspace':
-          if (state.selectedElementId) {
-            e.preventDefault();
-            state.deleteElement(state.selectedElementId);
-          }
+        case 'delete_selection':
+          e.preventDefault();
+          state.deleteSelection();
           break;
-        case 'Escape':
+        case 'escape':
           if (state.exportPopoverOpen) {
             state.setExportPopoverOpen(false);
-          } else if (state.selectedElementId) {
-            state.setSelectedElement(null);
+          } else if (state.selectedGroupId || state.selectedElementIds.length > 0) {
+            state.clearSelection();
           } else {
             state.setTransformMode('select');
           }

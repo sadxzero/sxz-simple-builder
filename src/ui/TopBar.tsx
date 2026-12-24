@@ -592,8 +592,16 @@ const TopBarDetailControl: React.FC = React.memo(() => {
 const TopBarVfxToggle: React.FC = React.memo(() => {
   const hasVfx = useStudioStore(
     (s) =>
-      Boolean(s.blueprint?.elements.some((e) => e.type === 'energy_vfx')) ||
-      Boolean(s.studioState?.userAddedElements.some((e) => e.type === 'energy_vfx')),
+      Boolean(
+        s.blueprint?.elements.some(
+          (e) => e.type === 'energy_vfx' || e.type === 'water_surface',
+        ),
+      ) ||
+      Boolean(
+        s.studioState?.userAddedElements.some(
+          (e) => e.type === 'energy_vfx' || e.type === 'water_surface',
+        ),
+      ),
   );
   const vfxPaused = useStudioStore((s) => s.studioState?.vfxPaused ?? false);
   const vfxFrame = useStudioStore((s) => s.studioState?.vfxFrame ?? 0);
@@ -611,8 +619,8 @@ const TopBarVfxToggle: React.FC = React.memo(() => {
       }`}
       title={
         vfxPaused
-          ? `VFX на паузе (кадр #${vfxFrame}, 24 FPS) — нажмите для запуска`
-          : 'VFX 24 FPS — нажмите для паузы'
+          ? `Анимация на паузе (кадр #${vfxFrame}, 24 FPS) — запуск (Space)`
+          : 'Анимация 24 FPS — пауза (Space)'
       }
     >
       {vfxPaused ? (

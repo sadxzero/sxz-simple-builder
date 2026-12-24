@@ -38,7 +38,11 @@ export const VfxPlaybackControls: React.FC<{ compact?: boolean }> = React.memo(
                 ? 'bg-[#262932] border-[#5b8ef0]/40 text-[#f2f3f5]'
                 : 'bg-[#1d1f25] border-white/[0.08] text-[#9ea2ad] hover:text-[#f2f3f5]'
             }`}
-            title={vfxPaused ? 'Возобновить анимацию (24 FPS)' : 'Поставить анимацию VFX на паузу'}
+            title={
+              vfxPaused
+                ? 'Возобновить анимацию 24 FPS (Space)'
+                : 'Поставить анимацию на паузу (Space)'
+            }
           >
             {vfxPaused ? (
               <>

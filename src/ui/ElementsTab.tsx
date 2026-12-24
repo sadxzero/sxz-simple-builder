@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Search,
   Eye,
@@ -11,6 +11,12 @@ import {
   Palette,
   X,
   Box,
+  Folder,
+  FolderOpen,
+  Layers,
+  Ungroup,
+  Pencil,
+  Check,
 } from 'lucide-react';
 import {
   DEFAULT_DEFORM,
@@ -18,6 +24,7 @@ import {
   type BlueprintElement,
   type DeformConfig,
   type ElementCategory,
+  type ElementGroup,
   type ElementOverride,
   type Vec3,
 } from '../types/blueprint';
@@ -277,7 +284,8 @@ const BuildingDeformPanel: React.FC = React.memo(() => {
 interface Vec3RowProps {
   label: string;
   values: Vec3;
-  step?: number;
+  nudgeStep?: number;
+  decimals?: number;
   unit?: string;
   axisModified?: [boolean, boolean, boolean];
   axisDefaultLabels?: [string, string, string];
@@ -286,11 +294,91 @@ interface Vec3RowProps {
   onResetAxis?: (axis: 0 | 1 | 2) => void;
 }
 
+const AxisNumberInput: React.FC<{
+  value: number;
+  nudgeStep: number;
+  decimals: number;
+  ariaLabel: string;
+  onChange: (next: number) => void;
+}> = React.memo(({ value, nudgeStep, decimals, ariaLabel, onChange }) => {
+  const [focused, setFocused] = useState(false);
+  const [draft, setDraft] = useState(() => formatNum(value, decimals));
+
+  useEffect(() => {
+    if (!focused) {
+      setDraft(formatNum(value, decimals));
+    }
+  }, [value, decimals, focused]);
+
+  const parseDraft = (raw: string): number | null => {
+    const normalized = raw.trim().replace(',', '.');
+    if (!normalized || normalized === '-' || normalized === '.' || normalized === '-.') {
+      return null;
+    }
+    const parsed = Number(normalized);
+    return Number.isFinite(parsed) ? parsed : null;
+  };
+
+  return (
+    <input
+      type="text"
+      inputMode="decimal"
+      aria-label={ariaLabel}
+      value={focused ? draft : formatNum(value, decimals)}
+      onFocus={(e) => {
+        setFocused(true);
+        setDraft(formatNum(value, decimals));
+        e.currentTarget.select();
+      }}
+      onChange={(e) => {
+        const raw = e.target.value;
+        setDraft(raw);
+        if (!/[.,]$/.test(raw.trim())) {
+          const parsed = parseDraft(raw);
+          if (parsed !== null) {
+            onChange(parsed);
+          }
+        }
+      }}
+      onBlur={() => {
+        setFocused(false);
+        const parsed = parseDraft(draft);
+        if (parsed !== null) {
+          onChange(parsed);
+          setDraft(formatNum(parsed, decimals));
+        } else {
+          setDraft(formatNum(value, decimals));
+        }
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') {
+          const parsed = parseDraft(draft);
+          if (parsed !== null) onChange(parsed);
+          e.currentTarget.blur();
+        } else if (e.key === 'Escape') {
+          setDraft(formatNum(value, decimals));
+          e.currentTarget.blur();
+        } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+          e.preventDefault();
+          const mult = e.shiftKey ? 10 : e.altKey ? 0.1 : 1;
+          const dir = e.key === 'ArrowUp' ? 1 : -1;
+          const base = parseDraft(draft) ?? value;
+          const next = Number((base + dir * nudgeStep * mult).toFixed(4));
+          setDraft(formatNum(next, decimals));
+          onChange(next);
+        }
+      }}
+      className="w-full min-w-0 bg-transparent text-[11px] font-mono text-[#f2f3f5] tabular-nums outline-none"
+    />
+  );
+});
+
 const Vec3Row: React.FC<Vec3RowProps> = React.memo(
   ({
     label,
     values,
-    step = 0.05,
+    nudgeStep = 0.05,
+    decimals = 3,
     unit,
     axisModified,
     axisDefaultLabels,
@@ -337,18 +425,16 @@ const Vec3Row: React.FC<Vec3RowProps> = React.memo(
                 >
                   {axis}
                 </span>
-                <input
-                  type="number"
-                  step={step}
-                  value={formatNum(values[idx], 2)}
-                  onChange={(e) => {
-                    const parsed = parseFloat(e.target.value);
-                    if (!Number.isFinite(parsed)) return;
+                <AxisNumberInput
+                  value={values[idx]}
+                  nudgeStep={nudgeStep}
+                  decimals={decimals}
+                  ariaLabel={`${label} ${axis}`}
+                  onChange={(parsed) => {
                     const next: Vec3 = [values[0], values[1], values[2]];
                     next[idx] = parsed;
                     onChange(next);
                   }}
-                  className="w-full min-w-0 bg-transparent text-[11px] font-mono text-[#f2f3f5] tabular-nums outline-none"
                 />
                 {onResetAxis && (
                   <ParamResetButton
@@ -374,10 +460,12 @@ interface OutlinerRowProps {
   category: ElementCategory;
   minDetail: number;
   isSelected: boolean;
+  isGroupHighlighted?: boolean;
   isHovered: boolean;
   isHidden: boolean;
   visibleByDetail: boolean;
-  onSelect: (id: string) => void;
+  indented?: boolean;
+  onSelect: (id: string, shiftKey: boolean) => void;
   onHover: (id: string | null) => void;
   onToggleVisibility: (id: string) => void;
   onDuplicate: (id: string) => void;
@@ -391,9 +479,11 @@ const OutlinerRow: React.FC<OutlinerRowProps> = React.memo(
     category,
     minDetail,
     isSelected,
+    isGroupHighlighted = false,
     isHovered,
     isHidden,
     visibleByDetail,
+    indented = false,
     onSelect,
     onHover,
     onToggleVisibility,
@@ -405,15 +495,20 @@ const OutlinerRow: React.FC<OutlinerRowProps> = React.memo(
 
     return (
       <div
-        onClick={() => onSelect(id)}
+        onClick={(e) => {
+          if (e.shiftKey) e.preventDefault();
+          onSelect(id, e.shiftKey);
+        }}
         onMouseEnter={() => onHover(id)}
         onMouseLeave={() => onHover(null)}
-        className={`flex items-center gap-2 h-8 px-2 rounded-lg text-[12px] cursor-pointer transition-colors ${
+        className={`flex items-center gap-2 h-8 ${indented ? 'pl-4 pr-2' : 'px-2'} rounded-lg text-[12px] cursor-pointer select-none transition-colors ${
           isSelected
-            ? 'bg-[#262932] text-[#f2f3f5]'
-            : isHovered
-              ? 'bg-white/[0.04] text-[#f2f3f5]'
-              : 'text-[#9ea2ad] hover:bg-white/[0.03] hover:text-[#f2f3f5]'
+            ? 'bg-[#262932] text-[#f2f3f5] ring-1 ring-inset ring-[#5b8ef0]/40'
+            : isGroupHighlighted
+              ? 'bg-[#5b8ef0]/[0.09] text-[#dce4f5]'
+              : isHovered
+                ? 'bg-white/[0.04] text-[#f2f3f5]'
+                : 'text-[#9ea2ad] hover:bg-white/[0.03] hover:text-[#f2f3f5]'
         } ${isHidden || !visibleByDetail ? 'opacity-50' : ''}`}
       >
         <span
@@ -483,8 +578,176 @@ const OutlinerRow: React.FC<OutlinerRowProps> = React.memo(
   },
 );
 
-const SelectedElementPanel: React.FC<{ selectedElement: OutlinerElementItem | null }> = React.memo(
-  ({ selectedElement }) => {
+const SelectedGroupPanel: React.FC<{ group: ElementGroup }> = React.memo(({ group }) => {
+  const renameGroup = useStudioStore((s) => s.renameGroup);
+  const setGroupEffectiveTransform = useStudioStore((s) => s.setGroupEffectiveTransform);
+  const resetGroupTransform = useStudioStore((s) => s.resetGroupTransform);
+  const resetGroupTransformAxis = useStudioStore((s) => s.resetGroupTransformAxis);
+  const ungroup = useStudioStore((s) => s.ungroup);
+  const setActiveTab = useStudioStore((s) => s.setActiveTab);
+
+  const [nameDraft, setNameDraft] = useState(group.name);
+  useEffect(() => {
+    setNameDraft(group.name);
+  }, [group.id, group.name]);
+
+  const posDelta = group.positionDelta ?? [0, 0, 0];
+  const rotDelta = group.rotationDelta ?? [0, 0, 0];
+  const sclMult = group.scaleMult ?? [1, 1, 1];
+  const effPos: Vec3 = [
+    group.pivot[0] + posDelta[0],
+    group.pivot[1] + posDelta[1],
+    group.pivot[2] + posDelta[2],
+  ];
+
+  const posModified: [boolean, boolean, boolean] = [
+    isParamModified(posDelta[0], 0, 1e-3),
+    isParamModified(posDelta[1], 0, 1e-3),
+    isParamModified(posDelta[2], 0, 1e-3),
+  ];
+  const rotModified: [boolean, boolean, boolean] = [
+    isParamModified(rotDelta[0], 0, 1e-3),
+    isParamModified(rotDelta[1], 0, 1e-3),
+    isParamModified(rotDelta[2], 0, 1e-3),
+  ];
+  const scaleModified: [boolean, boolean, boolean] = [
+    isParamModified(sclMult[0], 1, 1e-3),
+    isParamModified(sclMult[1], 1, 1e-3),
+    isParamModified(sclMult[2], 1, 1e-3),
+  ];
+  const anyTransformModified =
+    posModified.some(Boolean) || rotModified.some(Boolean) || scaleModified.some(Boolean);
+
+  return (
+    <div className="border-t border-white/[0.08] bg-[#131418] p-3 space-y-3 shrink-0 max-h-[54%] overflow-y-auto">
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-1.5">
+            <Layers className="w-3.5 h-3.5 text-[#5b8ef0] shrink-0" strokeWidth={1.6} />
+            <input
+              type="text"
+              value={nameDraft}
+              onChange={(e) => setNameDraft(e.target.value)}
+              onBlur={() => {
+                if (nameDraft.trim()) renameGroup(group.id, nameDraft);
+                else setNameDraft(group.name);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  if (nameDraft.trim()) renameGroup(group.id, nameDraft);
+                  e.currentTarget.blur();
+                } else if (e.key === 'Escape') {
+                  setNameDraft(group.name);
+                  e.currentTarget.blur();
+                }
+              }}
+              aria-label="Название группы"
+              className="w-full min-w-0 bg-transparent text-[13px] font-medium text-[#f2f3f5] border-b border-transparent focus:border-[#5b8ef0] outline-none pb-0.5"
+            />
+          </div>
+          <div className="flex items-center gap-1.5 mt-0.5 text-[10px] font-mono text-[#686c77]">
+            <span className="text-[#9ea2ad]">Группа</span>
+            <span>·</span>
+            <span>{group.memberIds.length} эл.</span>
+          </div>
+        </div>
+        <div className="flex items-center gap-1 shrink-0">
+          <button
+            type="button"
+            onClick={() => setActiveTab('materials')}
+            className="flex items-center gap-1.5 h-7 px-2 rounded-md bg-[#1d1f25] hover:bg-[#262932] border border-white/[0.08] text-[11px] font-medium text-[#f2f3f5] transition-colors cursor-pointer"
+            title="Общий материал для всей группы"
+          >
+            <Palette className="w-3.5 h-3.5 text-[#9ea2ad]" strokeWidth={1.5} />
+            <span>Материал</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => ungroup(group.id)}
+            className="h-7 w-7 rounded-md bg-[#1d1f25] hover:bg-[#262932] border border-white/[0.08] flex items-center justify-center text-[#9ea2ad] hover:text-[#f2f3f5] transition-colors cursor-pointer"
+            title="Разгруппировать (Ctrl+Shift+G)"
+            aria-label="Разгруппировать"
+          >
+            <Ungroup className="w-3.5 h-3.5" strokeWidth={1.5} />
+          </button>
+        </div>
+      </div>
+
+      <div className="space-y-2.5 pt-2.5 border-t border-white/[0.08]">
+        <div className="flex items-center justify-between">
+          <span className="text-[12px] font-medium text-[#f2f3f5]">Трансформация группы</span>
+          <button
+            type="button"
+            disabled={!anyTransformModified}
+            onClick={() => resetGroupTransform(group.id)}
+            className="flex items-center gap-1 text-[11px] text-[#9ea2ad] hover:text-[#f2f3f5] transition-colors disabled:opacity-35 cursor-pointer"
+            title="Сбросить смещение, поворот и масштаб группы"
+          >
+            <RotateCcw className="w-3 h-3" strokeWidth={1.6} />
+            <span>Сбросить</span>
+          </button>
+        </div>
+
+        <Vec3Row
+          label="Позиция"
+          unit="кл."
+          values={effPos}
+          nudgeStep={0.05}
+          decimals={3}
+          axisModified={posModified}
+          axisDefaultLabels={[
+            formatNum(group.pivot[0], 2),
+            formatNum(group.pivot[1], 2),
+            formatNum(group.pivot[2], 2),
+          ]}
+          paramPrefix="group.position"
+          onChange={(position) => setGroupEffectiveTransform(group.id, { position })}
+          onResetAxis={(axis) => resetGroupTransformAxis(group.id, 'positionDelta', axis)}
+        />
+
+        <Vec3Row
+          label="Поворот"
+          unit="°"
+          values={[
+            rotDelta[0] * RAD_TO_DEG,
+            rotDelta[1] * RAD_TO_DEG,
+            rotDelta[2] * RAD_TO_DEG,
+          ]}
+          nudgeStep={1}
+          decimals={2}
+          axisModified={rotModified}
+          axisDefaultLabels={['0°', '0°', '0°']}
+          paramPrefix="group.rotation"
+          onChange={(deg) =>
+            setGroupEffectiveTransform(group.id, {
+              rotation: [deg[0] * DEG_TO_RAD, deg[1] * DEG_TO_RAD, deg[2] * DEG_TO_RAD],
+            })
+          }
+          onResetAxis={(axis) => resetGroupTransformAxis(group.id, 'rotationDelta', axis)}
+        />
+
+        <Vec3Row
+          label="Масштаб"
+          unit="×"
+          values={sclMult}
+          nudgeStep={0.05}
+          decimals={3}
+          axisModified={scaleModified}
+          axisDefaultLabels={['1', '1', '1']}
+          paramPrefix="group.scale"
+          onChange={(scale) => setGroupEffectiveTransform(group.id, { scale })}
+          onResetAxis={(axis) => resetGroupTransformAxis(group.id, 'scaleMult', axis)}
+        />
+      </div>
+    </div>
+  );
+});
+
+const SelectedElementPanel: React.FC<{
+  selectedElement: OutlinerElementItem | null;
+  parentGroup?: ElementGroup | null;
+}> = React.memo(
+  ({ selectedElement, parentGroup }) => {
     const applyElementOverride = useStudioStore((s) => s.applyElementOverride);
     const setElementEffectiveTransform = useStudioStore((s) => s.setElementEffectiveTransform);
     const resetElementTransform = useStudioStore((s) => s.resetElementTransform);
@@ -494,6 +757,7 @@ const SelectedElementPanel: React.FC<{ selectedElement: OutlinerElementItem | nu
     const beginHistoryBatch = useStudioStore((s) => s.beginHistoryBatch);
     const endHistoryBatch = useStudioStore((s) => s.endHistoryBatch);
     const setActiveTab = useStudioStore((s) => s.setActiveTab);
+    const setSelectedGroup = useStudioStore((s) => s.setSelectedGroup);
     const [deformOpen, setDeformOpen] = useState(false);
 
     const nameModified = selectedElement
@@ -531,12 +795,26 @@ const SelectedElementPanel: React.FC<{ selectedElement: OutlinerElementItem | nu
     return (
       <div className="border-t border-white/[0.08] bg-[#131418] p-3 space-y-3 shrink-0 max-h-[54%] overflow-y-auto">
         {!selectedElement ? (
-          <div className="flex items-center gap-2 py-2 text-[12px] text-[#686c77]">
+          <div className="flex items-center gap-2 py-2 text-[11.5px] text-[#686c77]">
             <Box className="w-4 h-4 shrink-0" strokeWidth={1.5} />
-            <span>Выберите элемент на сцене или в списке</span>
+            <span>Клик — выбрать · Shift+Клик — несколько · Ctrl+G — группа</span>
           </div>
         ) : (
           <>
+            {parentGroup && (
+              <button
+                type="button"
+                onClick={() => setSelectedGroup(parentGroup.id)}
+                className="w-full flex items-center justify-between gap-2 h-6 px-2 rounded-md bg-[#5b8ef0]/[0.10] hover:bg-[#5b8ef0]/[0.16] border border-[#5b8ef0]/25 text-[10.5px] text-[#a6c4fa] transition-colors cursor-pointer"
+                title="Выбрать всю группу целиком"
+              >
+                <span className="flex items-center gap-1.5 truncate">
+                  <Layers className="w-3 h-3 shrink-0" strokeWidth={1.6} />
+                  <span className="truncate">Элемент в группе «{parentGroup.name}»</span>
+                </span>
+                <span className="shrink-0 font-medium text-[#dce8ff]">Выбрать группу</span>
+              </button>
+            )}
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-1">
@@ -681,7 +959,8 @@ const SelectedElementPanel: React.FC<{ selectedElement: OutlinerElementItem | nu
                 label="Позиция"
                 unit="кл."
                 values={selectedElement.effectivePosition}
-                step={0.05}
+                nudgeStep={0.05}
+                decimals={3}
                 axisModified={posModified}
                 axisDefaultLabels={[
                   formatNum(selectedElement.basePosition[0], 2),
@@ -705,7 +984,8 @@ const SelectedElementPanel: React.FC<{ selectedElement: OutlinerElementItem | nu
                   selectedElement.effectiveRotation[1] * RAD_TO_DEG,
                   selectedElement.effectiveRotation[2] * RAD_TO_DEG,
                 ]}
-                step={5}
+                nudgeStep={1}
+                decimals={2}
                 axisModified={rotModified}
                 axisDefaultLabels={[
                   `${formatNum(selectedElement.baseRotation[0] * RAD_TO_DEG, 1)}°`,
@@ -727,7 +1007,8 @@ const SelectedElementPanel: React.FC<{ selectedElement: OutlinerElementItem | nu
                 label="Масштаб"
                 unit="×"
                 values={selectedElement.effectiveScale}
-                step={0.05}
+                nudgeStep={0.05}
+                decimals={3}
                 axisModified={scaleModified}
                 axisDefaultLabels={[
                   formatNum(selectedElement.baseScale[0], 2),
@@ -742,7 +1023,7 @@ const SelectedElementPanel: React.FC<{ selectedElement: OutlinerElementItem | nu
               />
             </div>
 
-            {selectedElement.type !== 'energy_vfx' && (
+            {selectedElement.type !== 'energy_vfx' && selectedElement.type !== 'water_surface' && (
               <div className="pt-2.5 border-t border-white/[0.08] space-y-2">
                 <button
                   type="button"
@@ -849,20 +1130,46 @@ export const ElementsTab: React.FC = React.memo(() => {
   const [query, setQuery] = useState('');
   const [showHiddenOnly, setShowHiddenOnly] = useState(false);
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
+  const [renamingGroupId, setRenamingGroupId] = useState<string | null>(null);
+  const [renameGroupDraft, setRenameGroupDraft] = useState('');
 
   // Granular selectors: zero re-renders on buildingRotationY, materialOverrides, or lighting ticks!
   const blueprintElements = useStudioStore((s) => s.blueprint?.elements);
   const elementOverrides = useStudioStore((s) => s.studioState?.elementOverrides);
+  const userGroups = useStudioStore((s) => s.studioState?.groups);
   const userAddedElements = useStudioStore((s) => s.studioState?.userAddedElements);
   const detailLevel = useStudioStore((s) => s.studioState?.detailLevel ?? 100);
   const selectedElementId = useStudioStore((s) => s.selectedElementId);
+  const selectedElementIds = useStudioStore((s) => s.selectedElementIds);
+  const selectedGroupId = useStudioStore((s) => s.selectedGroupId);
   const hoveredElementId = useStudioStore((s) => s.hoveredElementId);
 
   const setSelectedElement = useStudioStore((s) => s.setSelectedElement);
+  const toggleSelectElement = useStudioStore((s) => s.toggleSelectElement);
+  const setSelectedGroup = useStudioStore((s) => s.setSelectedGroup);
   const setHoveredElement = useStudioStore((s) => s.setHoveredElement);
   const toggleElementVisibility = useStudioStore((s) => s.toggleElementVisibility);
   const duplicateElement = useStudioStore((s) => s.duplicateElement);
   const deleteElement = useStudioStore((s) => s.deleteElement);
+  const createGroupFromSelection = useStudioStore((s) => s.createGroupFromSelection);
+  const renameGroup = useStudioStore((s) => s.renameGroup);
+  const ungroup = useStudioStore((s) => s.ungroup);
+  const toggleGroupVisibility = useStudioStore((s) => s.toggleGroupVisibility);
+  const duplicateGroup = useStudioStore((s) => s.duplicateGroup);
+  const deleteGroup = useStudioStore((s) => s.deleteGroup);
+  const toggleSelectionVisibility = useStudioStore((s) => s.toggleSelectionVisibility);
+  const deleteSelection = useStudioStore((s) => s.deleteSelection);
+
+  const handleSelectRow = useCallback(
+    (id: string, shiftKey: boolean) => {
+      if (shiftKey) {
+        toggleSelectElement(id);
+      } else {
+        setSelectedElement(id);
+      }
+    },
+    [setSelectedElement, toggleSelectElement],
+  );
 
   const handleHover = useCallback(
     (id: string | null) => {
@@ -882,6 +1189,14 @@ export const ElementsTab: React.FC = React.memo(() => {
     if (!blueprintElements || !elementOverrides || !userAddedElements) return [];
     const seen = new Set<string>();
     const list: OutlinerElementItem[] = [];
+    const groupHiddenByEl = new Map<string, boolean>();
+    if (userGroups) {
+      for (const grp of Object.values(userGroups)) {
+        for (const mid of grp.memberIds) {
+          if (grp.hidden) groupHiddenByEl.set(mid, true);
+        }
+      }
+    }
 
     const pushEl = (el: BlueprintElement) => {
       if (seen.has(el.id)) return;
@@ -901,7 +1216,7 @@ export const ElementsTab: React.FC = React.memo(() => {
         minDetail: ov?.minDetail ?? el.minDetail,
         baseMinDetail: el.minDetail,
         maxDetail,
-        isHidden: Boolean(ov?.hidden),
+        isHidden: Boolean(ov?.hidden || groupHiddenByEl.get(el.id)),
         basePosition: el.position,
         baseRotation: el.rotation,
         baseScale: el.scale,
@@ -919,7 +1234,7 @@ export const ElementsTab: React.FC = React.memo(() => {
     for (const el of blueprintElements) pushEl(el);
     for (const el of userAddedElements) pushEl(el);
     return list;
-  }, [blueprintElements, elementOverrides, userAddedElements]);
+  }, [blueprintElements, elementOverrides, userAddedElements, userGroups]);
 
   const hiddenCount = useMemo(
     () => allLiveElements.reduce((acc, el) => acc + (el.isHidden ? 1 : 0), 0),
@@ -940,12 +1255,37 @@ export const ElementsTab: React.FC = React.memo(() => {
     });
   }, [allLiveElements, query, showHiddenOnly]);
 
+  const { userGroupEntries, ungroupedElements } = useMemo(() => {
+    const liveById = new Map(activeElements.map((e) => [e.id, e]));
+    const claimedIds = new Set<string>();
+    const entries: Array<{ group: ElementGroup; items: OutlinerElementItem[] }> = [];
+    const q = query.trim().toLowerCase();
+
+    if (userGroups) {
+      for (const grp of Object.values(userGroups)) {
+        const items: OutlinerElementItem[] = [];
+        for (const mid of grp.memberIds) {
+          claimedIds.add(mid);
+          const item = liveById.get(mid);
+          if (item) items.push(item);
+        }
+        const matchesGroupName = q.length > 0 && grp.name.toLowerCase().includes(q);
+        if (items.length > 0 || matchesGroupName) {
+          entries.push({ group: grp, items });
+        }
+      }
+    }
+
+    const ungrouped = activeElements.filter((el) => !claimedIds.has(el.id));
+    return { userGroupEntries: entries, ungroupedElements: ungrouped };
+  }, [activeElements, userGroups, query]);
+
   const groupedElements = useMemo(() => {
-    const hasGroups = activeElements.some((el) => Boolean(el.groupId));
+    const hasGroups = ungroupedElements.some((el) => Boolean(el.groupId));
     const map = new Map<string, { key: string; label: string; items: OutlinerElementItem[] }>();
 
     if (hasGroups) {
-      for (const el of activeElements) {
+      for (const el of ungroupedElements) {
         const key = el.groupId ? `grp:${el.groupId}` : `cat:${el.category}`;
         const label = el.groupId ?? CATEGORY_META[el.category].full;
         if (!map.has(key)) map.set(key, { key, label, items: [] });
@@ -953,7 +1293,7 @@ export const ElementsTab: React.FC = React.memo(() => {
       }
     } else {
       for (const cat of ELEMENT_CATEGORIES) {
-        const items = activeElements.filter((el) => el.category === cat);
+        const items = ungroupedElements.filter((el) => el.category === cat);
         if (items.length > 0) {
           map.set(`cat:${cat}`, { key: `cat:${cat}`, label: CATEGORY_META[cat].full, items });
         }
@@ -961,12 +1301,27 @@ export const ElementsTab: React.FC = React.memo(() => {
     }
 
     return Array.from(map.values());
-  }, [activeElements]);
+  }, [ungroupedElements]);
 
   const selectedElement = useMemo(() => {
-    if (!selectedElementId) return null;
+    if (selectedGroupId || !selectedElementId) return null;
     return allLiveElements.find((e) => e.id === selectedElementId) ?? null;
-  }, [allLiveElements, selectedElementId]);
+  }, [allLiveElements, selectedElementId, selectedGroupId]);
+
+  const selectedGroup = useMemo(() => {
+    if (!selectedGroupId || !userGroups) return null;
+    return userGroups[selectedGroupId] ?? null;
+  }, [selectedGroupId, userGroups]);
+
+  const parentGroupOfSelectedElement = useMemo(() => {
+    if (!selectedElement || !userGroups) return null;
+    for (const grp of Object.values(userGroups)) {
+      if (grp.memberIds.includes(selectedElement.id)) return grp;
+    }
+    return null;
+  }, [selectedElement, userGroups]);
+
+  const selectedIdSet = useMemo(() => new Set(selectedElementIds), [selectedElementIds]);
 
   if (!blueprintElements || !elementOverrides) {
     return <div className="p-4 text-[12px] text-[#686c77]">Загрузка элементов...</div>;
@@ -978,8 +1333,18 @@ export const ElementsTab: React.FC = React.memo(() => {
     setCollapsedGroups((prev) => ({ ...prev, [key]: !prev[key] }));
   };
 
+  const commitInlineGroupRename = () => {
+    if (renamingGroupId && renameGroupDraft.trim()) {
+      renameGroup(renamingGroupId, renameGroupDraft.trim());
+    }
+    setRenamingGroupId(null);
+  };
+
   return (
     <div className="flex flex-col h-full min-h-0">
+      {/* Whole-building silhouette deformation — placed directly below inspector tab bar */}
+      <BuildingDeformPanel />
+
       {/* Search + Quick Add Header */}
       <div className="px-3 py-2.5 border-b border-white/[0.08] flex items-center gap-2 shrink-0">
         <div className="flex-1 flex items-center gap-2 h-8 px-2.5 rounded-lg bg-[#111215] border border-white/[0.08] focus-within:border-[#5b8ef0] transition-colors">
@@ -1049,12 +1414,9 @@ export const ElementsTab: React.FC = React.memo(() => {
         </button>
       </div>
 
-      {/* Whole-building silhouette deformation (keeps all seams welded!) */}
-      <BuildingDeformPanel />
-
       {/* Outliner List */}
       <div className="flex-1 min-h-[160px] overflow-y-auto px-2 py-2 space-y-2">
-        {groupedElements.length === 0 ? (
+        {userGroupEntries.length === 0 && groupedElements.length === 0 ? (
           <div className="py-10 px-3 text-center text-[12px] text-[#686c77]">
             {showHiddenOnly
               ? query
@@ -1065,58 +1427,307 @@ export const ElementsTab: React.FC = React.memo(() => {
                 : 'В чертеже нет элементов'}
           </div>
         ) : (
-          groupedElements.map((group) => {
-            const isCollapsed = Boolean(collapsedGroups[group.key]);
-            return (
-              <div key={group.key} className="space-y-0.5">
-                <button
-                  type="button"
-                  onClick={() => toggleGroup(group.key)}
-                  className="w-full flex items-center justify-between px-1.5 h-7 rounded-md text-[11px] font-medium text-[#686c77] hover:text-[#9ea2ad] transition-colors cursor-pointer"
-                >
-                  <span className="flex items-center gap-1.5 truncate">
-                    {isCollapsed ? (
-                      <ChevronRight className="w-3.5 h-3.5 shrink-0" strokeWidth={1.5} />
-                    ) : (
-                      <ChevronDown className="w-3.5 h-3.5 shrink-0" strokeWidth={1.5} />
-                    )}
-                    <span className="truncate">{group.label}</span>
-                  </span>
-                  <span className="text-[10px] font-mono tabular-nums pl-2">
-                    {group.items.length}
-                  </span>
-                </button>
+          <>
+            {/* User-created named groups (Ctrl+G) */}
+            {userGroupEntries.map(({ group, items }) => {
+              const collapseKey = `ugrp:${group.id}`;
+              const isCollapsed = Boolean(collapsedGroups[collapseKey]);
+              const isGroupSelected = selectedGroupId === group.id;
+              const isRenaming = renamingGroupId === group.id;
 
-                {!isCollapsed && (
-                  <div className="space-y-0.5">
-                    {group.items.map((el) => (
-                      <OutlinerRow
-                        key={el.id}
-                        id={el.id}
-                        name={el.name}
-                        category={el.category}
-                        minDetail={el.minDetail}
-                        isSelected={el.id === selectedElementId}
-                        isHovered={el.id === hoveredElementId}
-                        isHidden={el.isHidden}
-                        visibleByDetail={isElementVisibleAtDetail(el, detailLevel)}
-                        onSelect={setSelectedElement}
-                        onHover={handleHover}
-                        onToggleVisibility={toggleElementVisibility}
-                        onDuplicate={duplicateElement}
-                        onDelete={deleteElement}
+              return (
+                <div
+                  key={collapseKey}
+                  className={`rounded-lg border transition-colors ${
+                    isGroupSelected
+                      ? 'border-[#5b8ef0]/40 bg-[#5b8ef0]/[0.05]'
+                      : 'border-white/[0.06] bg-white/[0.015]'
+                  }`}
+                >
+                  <div
+                    onClick={() => setSelectedGroup(group.id)}
+                    className={`flex items-center gap-1.5 h-8 px-1.5 rounded-lg text-[12px] cursor-pointer select-none transition-colors ${
+                      isGroupSelected
+                        ? 'bg-[#262932] text-[#f2f3f5]'
+                        : 'text-[#c5c9d4] hover:bg-white/[0.04]'
+                    } ${group.hidden ? 'opacity-55' : ''}`}
+                  >
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        toggleGroup(collapseKey);
+                      }}
+                      className="h-5 w-5 rounded flex items-center justify-center text-[#686c77] hover:text-[#f2f3f5] shrink-0 cursor-pointer"
+                      aria-label={isCollapsed ? 'Развернуть группу' : 'Свернуть группу'}
+                    >
+                      {isCollapsed ? (
+                        <ChevronRight className="w-3.5 h-3.5" strokeWidth={1.6} />
+                      ) : (
+                        <ChevronDown className="w-3.5 h-3.5" strokeWidth={1.6} />
+                      )}
+                    </button>
+
+                    {isCollapsed ? (
+                      <Folder
+                        className={`w-3.5 h-3.5 shrink-0 ${
+                          isGroupSelected ? 'text-[#5b8ef0]' : 'text-[#8997b3]'
+                        }`}
+                        strokeWidth={1.6}
                       />
-                    ))}
+                    ) : (
+                      <FolderOpen
+                        className={`w-3.5 h-3.5 shrink-0 ${
+                          isGroupSelected ? 'text-[#5b8ef0]' : 'text-[#8997b3]'
+                        }`}
+                        strokeWidth={1.6}
+                      />
+                    )}
+
+                    {isRenaming ? (
+                      <div
+                        className="flex-1 flex items-center gap-1 min-w-0"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <input
+                          type="text"
+                          autoFocus
+                          value={renameGroupDraft}
+                          onChange={(e) => setRenameGroupDraft(e.target.value)}
+                          onBlur={commitInlineGroupRename}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') commitInlineGroupRename();
+                            else if (e.key === 'Escape') setRenamingGroupId(null);
+                          }}
+                          className="w-full min-w-0 h-6 px-1.5 rounded bg-[#111215] border border-[#5b8ef0] text-[11.5px] text-[#f2f3f5] outline-none"
+                        />
+                        <button
+                          type="button"
+                          onMouseDown={(e) => {
+                            e.preventDefault();
+                            commitInlineGroupRename();
+                          }}
+                          className="h-5 w-5 rounded flex items-center justify-center text-[#5b8ef0] hover:bg-white/[0.06] cursor-pointer"
+                          aria-label="Сохранить название группы"
+                        >
+                          <Check className="w-3 h-3" strokeWidth={1.8} />
+                        </button>
+                      </div>
+                    ) : (
+                      <span
+                        onDoubleClick={(e) => {
+                          e.stopPropagation();
+                          setRenamingGroupId(group.id);
+                          setRenameGroupDraft(group.name);
+                        }}
+                        className="flex-1 truncate font-medium leading-none"
+                        title="Клик — выбрать группу · двойной клик — переименовать"
+                      >
+                        {group.name}
+                      </span>
+                    )}
+
+                    <span className="text-[10px] font-mono tabular-nums text-[#686c77] shrink-0">
+                      {items.length}
+                    </span>
+
+                    <div className="flex items-center gap-0.5 shrink-0">
+                      {!isRenaming && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setRenamingGroupId(group.id);
+                            setRenameGroupDraft(group.name);
+                          }}
+                          className="h-6 w-6 rounded flex items-center justify-center text-[#9ea2ad] hover:text-[#f2f3f5] hover:bg-white/[0.06] cursor-pointer"
+                          title="Переименовать группу"
+                          aria-label="Переименовать группу"
+                        >
+                          <Pencil className="w-3 h-3" strokeWidth={1.5} />
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          toggleGroupVisibility(group.id);
+                        }}
+                        className="h-6 w-6 rounded flex items-center justify-center text-[#9ea2ad] hover:text-[#f2f3f5] hover:bg-white/[0.06] cursor-pointer"
+                        title={group.hidden ? 'Показать группу (H)' : 'Скрыть группу (H)'}
+                        aria-label={group.hidden ? 'Показать группу' : 'Скрыть группу'}
+                      >
+                        {group.hidden ? (
+                          <EyeOff className="w-3.5 h-3.5 text-[#d89b44]" strokeWidth={1.5} />
+                        ) : (
+                          <Eye className="w-3.5 h-3.5" strokeWidth={1.5} />
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          duplicateGroup(group.id);
+                        }}
+                        className="h-6 w-6 rounded flex items-center justify-center text-[#9ea2ad] hover:text-[#f2f3f5] hover:bg-white/[0.06] cursor-pointer"
+                        title="Дублировать группу (Ctrl+D)"
+                        aria-label="Дублировать группу"
+                      >
+                        <Copy className="w-3 h-3" strokeWidth={1.5} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          ungroup(group.id);
+                        }}
+                        className="h-6 w-6 rounded flex items-center justify-center text-[#9ea2ad] hover:text-[#f2f3f5] hover:bg-white/[0.06] cursor-pointer"
+                        title="Разгруппировать (Ctrl+Shift+G)"
+                        aria-label="Разгруппировать"
+                      >
+                        <Ungroup className="w-3.5 h-3.5" strokeWidth={1.5} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          deleteGroup(group.id);
+                        }}
+                        className="h-6 w-6 rounded flex items-center justify-center text-[#9ea2ad] hover:text-[#e06c75] hover:bg-white/[0.06] cursor-pointer"
+                        title="Удалить группу и её элементы (Del)"
+                        aria-label="Удалить группу"
+                      >
+                        <Trash2 className="w-3 h-3" strokeWidth={1.5} />
+                      </button>
+                    </div>
                   </div>
-                )}
-              </div>
-            );
-          })
+
+                  {!isCollapsed && items.length > 0 && (
+                    <div className="px-1 pb-1 pt-0.5 space-y-0.5">
+                      {items.map((el) => (
+                        <OutlinerRow
+                          key={el.id}
+                          id={el.id}
+                          name={el.name}
+                          category={el.category}
+                          minDetail={el.minDetail}
+                          isSelected={!selectedGroupId && selectedIdSet.has(el.id)}
+                          isGroupHighlighted={isGroupSelected}
+                          isHovered={el.id === hoveredElementId}
+                          isHidden={el.isHidden}
+                          visibleByDetail={isElementVisibleAtDetail(el, detailLevel)}
+                          indented
+                          onSelect={handleSelectRow}
+                          onHover={handleHover}
+                          onToggleVisibility={toggleElementVisibility}
+                          onDuplicate={duplicateElement}
+                          onDelete={deleteElement}
+                        />
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+
+            {/* Standard ungrouped elements */}
+            {groupedElements.map((group) => {
+              const isCollapsed = Boolean(collapsedGroups[group.key]);
+              return (
+                <div key={group.key} className="space-y-0.5">
+                  <button
+                    type="button"
+                    onClick={() => toggleGroup(group.key)}
+                    className="w-full flex items-center justify-between px-1.5 h-7 rounded-md text-[11px] font-medium text-[#686c77] hover:text-[#9ea2ad] transition-colors cursor-pointer"
+                  >
+                    <span className="flex items-center gap-1.5 truncate">
+                      {isCollapsed ? (
+                        <ChevronRight className="w-3.5 h-3.5 shrink-0" strokeWidth={1.5} />
+                      ) : (
+                        <ChevronDown className="w-3.5 h-3.5 shrink-0" strokeWidth={1.5} />
+                      )}
+                      <span className="truncate">{group.label}</span>
+                    </span>
+                    <span className="text-[10px] font-mono tabular-nums pl-2">
+                      {group.items.length}
+                    </span>
+                  </button>
+
+                  {!isCollapsed && (
+                    <div className="space-y-0.5">
+                      {group.items.map((el) => (
+                        <OutlinerRow
+                          key={el.id}
+                          id={el.id}
+                          name={el.name}
+                          category={el.category}
+                          minDetail={el.minDetail}
+                          isSelected={!selectedGroupId && selectedIdSet.has(el.id)}
+                          isHovered={el.id === hoveredElementId}
+                          isHidden={el.isHidden}
+                          visibleByDetail={isElementVisibleAtDetail(el, detailLevel)}
+                          onSelect={handleSelectRow}
+                          onHover={handleHover}
+                          onToggleVisibility={toggleElementVisibility}
+                          onDuplicate={duplicateElement}
+                          onDelete={deleteElement}
+                        />
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </>
         )}
       </div>
 
-      {/* Selected Element Properties (memoized — skipped on detailLevel drag!) */}
-      <SelectedElementPanel selectedElement={selectedElement} />
+      {/* Multi-Select Batch Action Bar */}
+      {!selectedGroup && selectedElementIds.length >= 2 && (
+        <div className="px-3 py-2 border-t border-white/[0.08] bg-[#161922] flex items-center justify-between gap-2 shrink-0">
+          <span className="text-[11.5px] font-medium text-[#dce4f5]">
+            Выбрано: <span className="font-mono tabular-nums">{selectedElementIds.length}</span>
+          </span>
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => createGroupFromSelection()}
+              className="h-7 px-2 rounded-md bg-[#5b8ef0] hover:bg-[#6d9bf3] text-[#0f1012] text-[11px] font-semibold flex items-center gap-1 transition-colors cursor-pointer"
+              title="Объединить выбранные элементы в группу (Ctrl+G)"
+            >
+              <Layers className="w-3 h-3" strokeWidth={2} />
+              <span>Группа</span>
+              <span className="text-[9.5px] opacity-75 font-mono">Ctrl+G</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => toggleSelectionVisibility()}
+              className="h-7 w-7 rounded-md bg-[#1d1f25] hover:bg-[#262932] border border-white/[0.08] flex items-center justify-center text-[#9ea2ad] hover:text-[#f2f3f5] cursor-pointer"
+              title="Скрыть / показать выбранные (H)"
+            >
+              <EyeOff className="w-3.5 h-3.5" strokeWidth={1.5} />
+            </button>
+            <button
+              type="button"
+              onClick={() => deleteSelection()}
+              className="h-7 w-7 rounded-md bg-[#1d1f25] hover:bg-[#262932] border border-white/[0.08] flex items-center justify-center text-[#9ea2ad] hover:text-[#e06c75] cursor-pointer"
+              title="Удалить выбранные (Del)"
+            >
+              <Trash2 className="w-3.5 h-3.5" strokeWidth={1.5} />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Selected Group OR Selected Element Properties */}
+      {selectedGroup ? (
+        <SelectedGroupPanel group={selectedGroup} />
+      ) : (
+        <SelectedElementPanel
+          selectedElement={selectedElement}
+          parentGroup={parentGroupOfSelectedElement}
+        />
+      )}
     </div>
   );
 });
