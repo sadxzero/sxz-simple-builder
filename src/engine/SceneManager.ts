@@ -19,7 +19,7 @@ import {
   type StudioState,
   type Vec3,
 } from '../types/blueprint';
-import { CameraRig, createReferenceGrid } from './CameraRig';
+import { CameraRig, createReferenceGrid, updateReferenceGridCenter } from './CameraRig';
 import {
   getDistinctDetailBucketSamples,
   getElementDetailBucket,
@@ -245,6 +245,22 @@ function resolveMergedLighting(
   };
 }
 
+export type AoDisplayMode = 'Combined' | 'AO' | 'No AO';
+
+/**
+ * Resolves the N8AOPass display mode cleanly, automatically bypassing grayscale
+ * AO debug visualization during transparent PNG exports so difference matting stays intact.
+ */
+export function resolveAoDisplayMode(
+  aoEnabled: boolean,
+  aoDebugMode: boolean,
+  forAlphaExport: boolean = false,
+): AoDisplayMode {
+  if (!aoEnabled) return 'No AO';
+  if (aoDebugMode && !forAlphaExport) return 'AO';
+  return 'Combined';
+}
+
 export class SceneManager {
   private readonly container: HTMLElement;
   private readonly callbacks: SceneManagerCallbacks;
@@ -271,7 +287,8 @@ export class SceneManager {
   private currentSlug: string | null = null;
   private lastFootprintKey: string = '';
   private lastAppliedLighting: LightingConfig | null = null;
-  private lastAoEnabled: boolean | null = null;
+  private lastAoDisplayMode: AoDisplayMode | null = null;
+  private aoDebugMode: boolean = false;
   private lastAoTint: string = '';
   private buildingRotationYDeg: number = 0;
 
@@ -410,7 +427,8 @@ export class SceneManager {
     this.n8aoPass.configuration.intensity = DEFAULT_LIGHTING.aoIntensity;
     this.n8aoPass.configuration.color = new THREE.Color(DEFAULT_LIGHTING.aoTint);
     this.lastAoTint = DEFAULT_LIGHTING.aoTint;
-    this.lastAoEnabled = DEFAULT_LIGHTING.aoEnabled;
+    this.lastAoDisplayMode = resolveAoDisplayMode(DEFAULT_LIGHTING.aoEnabled, false, false);
+    this.n8aoPass.setDisplayMode(this.lastAoDisplayMode);
     this.n8aoPass.setQualityMode('Medium');
     this.composer.addPass(this.n8aoPass);
 
@@ -852,6 +870,12 @@ export class SceneManager {
         blueprint.footprint.depth,
       );
       this.referenceGrid.visible = this.gridVisible;
+      updateReferenceGridCenter(
+        this.referenceGrid,
+        this.cameraRig.controls.target.x,
+        this.cameraRig.controls.target.z,
+        this.backdropMode,
+      );
       this.scene.add(this.referenceGrid);
       this.lastFootprintKey = footprintKey;
     }
@@ -1135,11 +1159,27 @@ export class SceneManager {
       this.n8aoPass.configuration.color = new THREE.Color(lighting.aoTint);
       this.lastAoTint = lighting.aoTint;
     }
-    if (lighting.aoEnabled !== this.lastAoEnabled) {
-      this.n8aoPass.setDisplayMode(lighting.aoEnabled ? 'Combined' : 'No AO');
-      this.lastAoEnabled = lighting.aoEnabled;
+    const nextAoMode = resolveAoDisplayMode(lighting.aoEnabled, this.aoDebugMode, false);
+    if (nextAoMode !== this.lastAoDisplayMode) {
+      this.n8aoPass.setDisplayMode(nextAoMode);
+      this.lastAoDisplayMode = nextAoMode;
     }
     this.lightingRig.applyConfig(lighting, bounds);
+  }
+
+  public setAoDebugMode(enabled: boolean): void {
+    if (enabled === this.aoDebugMode) return;
+    this.aoDebugMode = enabled;
+    const aoEnabled =
+      this.lastAppliedLighting?.aoEnabled ??
+      this.currentStudioState?.lighting.aoEnabled ??
+      true;
+    const nextAoMode = resolveAoDisplayMode(aoEnabled, this.aoDebugMode, false);
+    if (nextAoMode !== this.lastAoDisplayMode) {
+      this.n8aoPass.setDisplayMode(nextAoMode);
+      this.lastAoDisplayMode = nextAoMode;
+    }
+    this.requestRender(1);
   }
 
   /**
@@ -1389,6 +1429,12 @@ export class SceneManager {
       this.scene.background =
         this.checkerboardBgTexture ?? new THREE.Color('#d8dce3');
     }
+    updateReferenceGridCenter(
+      this.referenceGrid,
+      this.cameraRig.controls.target.x,
+      this.cameraRig.controls.target.z,
+      mode,
+    );
     this.requestRender(1);
   }
 
@@ -1447,16 +1493,35 @@ export class SceneManager {
       }
       this.lastRenderedVfxFrame = this.vfxFrame;
     }
-    const dataUrl = await captureSquareAlphaPNG({
-      renderer: this.renderer,
-      composer: this.composer,
-      scene: this.scene,
-      cameraRig: this.cameraRig,
-      lightingRig: this.lightingRig,
-      buildingRoot: this.buildingRoot,
-      helpersToHide: this.getHelpersToHide(),
-      options,
-    });
+    const aoEnabled =
+      this.lastAppliedLighting?.aoEnabled ??
+      this.currentStudioState?.lighting.aoEnabled ??
+      true;
+    const exportAoMode = resolveAoDisplayMode(aoEnabled, this.aoDebugMode, true);
+    const liveAoMode = resolveAoDisplayMode(aoEnabled, this.aoDebugMode, false);
+    if (exportAoMode !== this.lastAoDisplayMode) {
+      this.n8aoPass.setDisplayMode(exportAoMode);
+      this.lastAoDisplayMode = exportAoMode;
+    }
+
+    let dataUrl: string;
+    try {
+      dataUrl = await captureSquareAlphaPNG({
+        renderer: this.renderer,
+        composer: this.composer,
+        scene: this.scene,
+        cameraRig: this.cameraRig,
+        lightingRig: this.lightingRig,
+        buildingRoot: this.buildingRoot,
+        helpersToHide: this.getHelpersToHide(),
+        options,
+      });
+    } finally {
+      if (liveAoMode !== this.lastAoDisplayMode) {
+        this.n8aoPass.setDisplayMode(liveAoMode);
+        this.lastAoDisplayMode = liveAoMode;
+      }
+    }
     this.requestRender(1);
     return dataUrl;
   }
@@ -1542,6 +1607,12 @@ export class SceneManager {
   }
 
   private handleCameraControlChange = (): void => {
+    updateReferenceGridCenter(
+      this.referenceGrid,
+      this.cameraRig.controls.target.x,
+      this.cameraRig.controls.target.z,
+      this.backdropMode,
+    );
     this.markViewportFrameDirty();
     this.requestRender(3);
   };

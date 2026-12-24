@@ -256,6 +256,7 @@ export const ViewportCanvas: React.FC = React.memo(() => {
     let prevSnapStep = snap.snapStep;
     let prevRotateSnapDeg = snap.rotateSnapDeg;
     let prevSunGizmo = snap.sunGizmoVisible;
+    let prevAoDebug = snap.aoDebugMode;
 
     if (prevBlueprint && prevStudioState) {
       manager.setSceneData(prevBlueprint, prevStudioState);
@@ -264,6 +265,7 @@ export const ViewportCanvas: React.FC = React.memo(() => {
     manager.setTransformMode(prevTransformMode);
     manager.setSnapSettings(prevSnapEnabled, prevSnapStep, prevRotateSnapDeg);
     manager.setSunGizmoVisible(prevSunGizmo);
+    manager.setAoDebugMode(prevAoDebug);
     viewfinderSyncRef.current?.();
 
     // Direct imperative Zustand subscription bypasses React reconciliation for 3D scene ticks
@@ -297,6 +299,10 @@ export const ViewportCanvas: React.FC = React.memo(() => {
       if (state.sunGizmoVisible !== prevSunGizmo) {
         prevSunGizmo = state.sunGizmoVisible;
         manager.setSunGizmoVisible(state.sunGizmoVisible);
+      }
+      if (state.aoDebugMode !== prevAoDebug) {
+        prevAoDebug = state.aoDebugMode;
+        manager.setAoDebugMode(state.aoDebugMode);
       }
     });
 

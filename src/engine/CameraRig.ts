@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import type { CameraPreset, CaptureView, Vec3 } from '../types/blueprint';
+import type { BackdropMode, CameraPreset, CaptureView, Vec3 } from '../types/blueprint';
 
 export const TRIMETRIC_FACADE_ANGLE_DEG = 25;
 export const TRIMETRIC_RIGHT_ANGLE_DEG = 50;
@@ -245,54 +245,127 @@ function disableRaycast(obj: THREE.Object3D): void {
   obj.userData.isHelper = true;
 }
 
+const INFINITE_GRID_VERTEX_SHADER = /* glsl */ `
+  varying vec3 vWorldPos;
+  void main() {
+    vec4 wp = modelMatrix * vec4(position, 1.0);
+    vWorldPos = wp.xyz;
+    gl_Position = projectionMatrix * viewMatrix * wp;
+  }
+`;
+
+const INFINITE_GRID_FRAGMENT_SHADER = /* glsl */ `
+  uniform vec2 uGridOffset;
+  uniform vec2 uPlaneCenter;
+  uniform vec3 uLineColor;
+  uniform vec3 uMajorColor;
+  uniform float uOpacity;
+
+  varying vec3 vWorldPos;
+
+  float computeGridLine(vec2 coord, float lineWidth) {
+    vec2 deriv = max(fwidth(coord), vec2(1e-4));
+    vec2 grid = abs(fract(coord - 0.5) - 0.5) / deriv;
+    float d = min(grid.x, grid.y);
+    return 1.0 - min(d / max(lineWidth, 0.5), 1.0);
+  }
+
+  void main() {
+    vec2 coord = vWorldPos.xz + uGridOffset;
+    float minor = computeGridLine(coord, 1.05);
+    float major = computeGridLine(coord * 0.2, 1.2);
+
+    // Fade only near the distant 1200x1200 plane boundary so ortho views stay edge-to-edge infinite
+    float dist = length(vWorldPos.xz - uPlaneCenter);
+    float edgeFade = 1.0 - smoothstep(420.0, 580.0, dist);
+
+    float lineStrength = max(minor * uOpacity, major * min(1.0, uOpacity * 1.45));
+    float alpha = lineStrength * edgeFade;
+    if (alpha < 0.004) discard;
+
+    vec3 col = mix(uLineColor, uMajorColor, major * 0.55);
+    gl_FragColor = vec4(col, alpha);
+  }
+`;
+
 /**
- * Builds a crisp integer-cell Y=0 reference grid matching `сетка.png`, centered
- * around the origin with a highlighted border on `[-W/2, +W/2] × [-D/2, +D/2]`.
+ * Updates the infinite shader grid plane center to follow camera pan targets
+ * seamlessly so grid lines always extend past every viewport edge while keeping
+ * the building footprint border anchored at world origin `(0, 0, 0)`.
+ */
+export function updateReferenceGridCenter(
+  grid: THREE.Group,
+  targetX: number,
+  targetZ: number,
+  backdropMode?: BackdropMode,
+): void {
+  const plane = grid.getObjectByName('infinite_grid_plane') as THREE.Mesh | undefined;
+  if (!plane) return;
+  const cx = Math.floor(Number.isFinite(targetX) ? targetX : 0);
+  const cz = Math.floor(Number.isFinite(targetZ) ? targetZ : 0);
+  plane.position.set(cx, 0.003, cz);
+
+  const mat = plane.material as THREE.ShaderMaterial;
+  if (mat?.uniforms?.uPlaneCenter) {
+    mat.uniforms.uPlaneCenter.value.set(cx, cz);
+  }
+  if (backdropMode && mat?.uniforms?.uLineColor && mat?.uniforms?.uOpacity) {
+    if (backdropMode === 'dark') {
+      mat.uniforms.uLineColor.value.set(0x7c8aa3);
+      mat.uniforms.uMajorColor.value.set(0x9fb0cc);
+      mat.uniforms.uOpacity.value = 0.26;
+    } else {
+      mat.uniforms.uLineColor.value.set(0x7d899a);
+      mat.uniforms.uMajorColor.value.set(0x5b6a80);
+      mat.uniforms.uOpacity.value = 0.34;
+    }
+  }
+}
+
+/**
+ * Builds a crisp infinite integer-cell Y=0 reference grid centered around the
+ * building footprint with a highlighted border on `[-W/2, +W/2] × [-D/2, +D/2]`.
  * Always tagged as a helper and excluded from raycasting & PNG exports.
  */
 export function createReferenceGrid(
   widthCells: number,
   depthCells: number,
-  outerPaddingCells: number = 8,
+  _outerPaddingCells: number = 8,
 ): THREE.Group {
   const w = Math.max(1, Math.round(widthCells));
   const d = Math.max(1, Math.round(depthCells));
-  const pad = Math.max(0, Math.round(outerPaddingCells));
 
   const halfW = w / 2;
   const halfD = d / 2;
-  const minX = -halfW - pad;
-  const maxX = halfW + pad;
-  const minZ = -halfD - pad;
-  const maxZ = halfD + pad;
 
   const group = new THREE.Group();
   group.name = 'reference_grid';
   disableRaycast(group);
 
-  // 1. Extended outer grid aligned strictly to footprint cell intervals
-  const outerPositions: number[] = [];
-  const outerY = 0.004;
-  for (let i = -pad; i <= w + pad; i++) {
-    const x = -halfW + i;
-    outerPositions.push(x, outerY, minZ, x, outerY, maxZ);
-  }
-  for (let j = -pad; j <= d + pad; j++) {
-    const z = -halfD + j;
-    outerPositions.push(minX, outerY, z, maxX, outerY, z);
-  }
-  const outerGeo = new THREE.BufferGeometry();
-  outerGeo.setAttribute('position', new THREE.Float32BufferAttribute(outerPositions, 3));
-  const outerMat = new THREE.LineBasicMaterial({
-    color: 0x8b95a5,
+  // 1. Infinite GPU shader grid aligned strictly to footprint cell intervals
+  const planeGeo = new THREE.PlaneGeometry(1200, 1200, 1, 1);
+  planeGeo.rotateX(-Math.PI / 2);
+  const planeMat = new THREE.ShaderMaterial({
+    uniforms: {
+      uGridOffset: { value: new THREE.Vector2(halfW, halfD) },
+      uPlaneCenter: { value: new THREE.Vector2(0, 0) },
+      uLineColor: { value: new THREE.Color(0x7d899a) },
+      uMajorColor: { value: new THREE.Color(0x5b6a80) },
+      uOpacity: { value: 0.34 },
+    },
+    vertexShader: INFINITE_GRID_VERTEX_SHADER,
+    fragmentShader: INFINITE_GRID_FRAGMENT_SHADER,
     transparent: true,
-    opacity: 0.34,
     depthWrite: false,
+    side: THREE.DoubleSide,
   });
-  const outerLines = new THREE.LineSegments(outerGeo, outerMat);
-  outerLines.name = 'extended_grid';
-  disableRaycast(outerLines);
-  group.add(outerLines);
+  const infinitePlane = new THREE.Mesh(planeGeo, planeMat);
+  infinitePlane.name = 'infinite_grid_plane';
+  infinitePlane.position.set(0, 0.003, 0);
+  infinitePlane.frustumCulled = false;
+  infinitePlane.renderOrder = -1;
+  disableRaycast(infinitePlane);
+  group.add(infinitePlane);
 
   // 2. Interior footprint cell lines (slightly higher contrast)
   const innerPositions: number[] = [];

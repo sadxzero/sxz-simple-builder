@@ -194,6 +194,8 @@ export const LightingTab: React.FC = React.memo(() => {
   const defaultLightingPatch = useStudioStore((s) => s.blueprint?.defaultLighting);
   const sunGizmoVisible = useStudioStore((s) => s.sunGizmoVisible);
   const setSunGizmoVisible = useStudioStore((s) => s.setSunGizmoVisible);
+  const aoDebugMode = useStudioStore((s) => s.aoDebugMode);
+  const setAoDebugMode = useStudioStore((s) => s.setAoDebugMode);
   const updateLighting = useStudioStore((s) => s.updateLighting);
   const resetLightingParam = useStudioStore((s) => s.resetLightingParam);
   const beginHistoryBatch = useStudioStore((s) => s.beginHistoryBatch);
@@ -553,6 +555,15 @@ export const LightingTab: React.FC = React.memo(() => {
               onChange={(aoTint) => updateLighting({ aoTint })}
               onReset={() => resetLightingParam('aoTint')}
             />
+            <label className="flex items-center justify-between gap-2 pt-1 border-t border-white/[0.06] cursor-pointer">
+              <span className="text-[11px] text-[#9ea2ad]">Режим отладки AO (Ч/Б карта)</span>
+              <input
+                type="checkbox"
+                checked={aoDebugMode}
+                onChange={(e) => setAoDebugMode(e.target.checked)}
+                className="studio-check"
+              />
+            </label>
           </>
         )}
       </section>

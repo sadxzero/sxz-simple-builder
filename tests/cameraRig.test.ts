@@ -12,6 +12,7 @@ import {
   createLockedOrthoCamera,
   restoreLockedCameraPose,
   createReferenceGrid,
+  updateReferenceGridCenter,
   CameraRig,
 } from '../src/engine/CameraRig';
 
@@ -198,5 +199,26 @@ describe('Trimetric 25°/50° Orthographic Camera Math', () => {
     rig.restorePose(snap);
     expect(rig.preset).toBe('isometric');
     rig.dispose();
+  });
+
+  it('builds an infinite procedural GPU shader grid aligned to footprint cells and recentered with camera target', () => {
+    const grid = createReferenceGrid(4, 6);
+    const plane = grid.getObjectByName('infinite_grid_plane') as THREE.Mesh;
+    const border = grid.getObjectByName('footprint_border') as THREE.LineLoop;
+
+    expect(plane).toBeDefined();
+    expect(plane.userData.isHelper).toBe(true);
+    expect(plane.material).toBeInstanceOf(THREE.ShaderMaterial);
+
+    const mat = plane.material as THREE.ShaderMaterial;
+    expect(mat.uniforms.uGridOffset.value.x).toBeCloseTo(2, 5);
+    expect(mat.uniforms.uGridOffset.value.y).toBeCloseTo(3, 5);
+
+    // Recenter infinite grid plane under far camera pan while keeping footprint border at origin
+    updateReferenceGridCenter(grid, 142.7, -89.3, 'dark');
+    expect(plane.position.x).toBe(142);
+    expect(plane.position.z).toBe(-90);
+    expect(border.position.x).toBe(0);
+    expect(border.position.z).toBe(0);
   });
 });
