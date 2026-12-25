@@ -14,8 +14,11 @@ import {
   type Vec3,
 } from '../types/blueprint';
 import {
-  composeGroupElementTransform,
-  mergeCustomMaterialOverrides,
+  composeGroupChainElementTransform,
+  getGroupAncestorChain,
+  isCategoryGroupId,
+  mergeGroupChainMaterials,
+  resolveEffectiveGroups,
 } from './groupTransform';
 
 export type EffectiveElement = BlueprintElement & {
@@ -55,7 +58,7 @@ function applyOverrideToElement(
   el: BlueprintElement,
   override: ElementOverride | undefined,
   isUserAdded: boolean,
-  group?: ElementGroup,
+  groupChain: readonly ElementGroup[] = [],
 ): EffectiveElement {
   const effectivePosition = addVec3(el.position, override?.positionDelta);
   const effectiveRotation = addVec3(el.rotation, override?.rotationDelta);
@@ -76,10 +79,9 @@ function applyOverrideToElement(
       ? { ...(el.deform ?? {}), ...(override?.deform ?? {}) }
       : undefined;
 
-  const customMaterial = mergeCustomMaterialOverrides(
-    group?.customMaterial,
-    override?.customMaterial,
-  );
+  const customMaterial = mergeGroupChainMaterials(groupChain, override?.customMaterial);
+  const immediateGroup = groupChain.length > 0 ? groupChain[groupChain.length - 1] : undefined;
+  const hiddenByGroup = groupChain.some((g) => Boolean(g.hidden));
 
   return {
     ...el,
@@ -92,9 +94,9 @@ function applyOverrideToElement(
     effectiveRotation,
     effectiveScale,
     isDeleted: Boolean(override?.deleted),
-    isHidden: Boolean(override?.hidden || group?.hidden),
+    isHidden: Boolean(override?.hidden || hiddenByGroup),
     isUserAdded,
-    ...(group ? { userGroupId: group.id } : {}),
+    ...(immediateGroup ? { userGroupId: immediateGroup.id } : {}),
     customMaterial,
     effectiveDeform,
   } as EffectiveElement;
@@ -140,27 +142,24 @@ export function mergeBlueprintWithStudioState(
 ): MergedSceneState {
   const seenIds = new Set<string>();
   const elements: EffectiveElement[] = [];
-  const groups = studioState.groups ?? {};
-  const elementToGroup = new Map<string, ElementGroup>();
-  for (const grp of Object.values(groups)) {
-    for (const memberId of grp.memberIds) {
-      if (!elementToGroup.has(memberId)) {
-        elementToGroup.set(memberId, grp);
-      }
-    }
-  }
+  const { groups, elementImmediateGroup } = resolveEffectiveGroups(blueprint, studioState);
+
+  const chainFor = (elId: string): ElementGroup[] => {
+    const imm = elementImmediateGroup.get(elId);
+    return imm ? getGroupAncestorChain(imm, groups) : [];
+  };
 
   for (const el of blueprint.elements) {
     seenIds.add(el.id);
     const override = studioState.elementOverrides[el.id];
-    elements.push(applyOverrideToElement(el, override, false, elementToGroup.get(el.id)));
+    elements.push(applyOverrideToElement(el, override, false, chainFor(el.id)));
   }
 
   for (const userEl of studioState.userAddedElements) {
     if (seenIds.has(userEl.id)) continue;
     seenIds.add(userEl.id);
     const override = studioState.elementOverrides[userEl.id];
-    elements.push(applyOverrideToElement(userEl, override, true, elementToGroup.get(userEl.id)));
+    elements.push(applyOverrideToElement(userEl, override, true, chainFor(userEl.id)));
   }
 
   const palette: Record<string, string> = { ...blueprint.palette };
@@ -240,15 +239,58 @@ export function preserveValidOverrides(
   }
 
   const nextGroups: Record<string, ElementGroup> = {};
+  const keptUserGroups = new Map<string, ElementGroup>();
   for (const [groupId, grp] of Object.entries(prevStudioState.groups ?? {})) {
+    if (grp.source === 'category' || isCategoryGroupId(groupId)) continue;
     const keptMembers = grp.memberIds.filter(
       (id) => validIds.has(id) && !resetSet.has(id) && !nextOverrides[id]?.deleted,
     );
-    if (keptMembers.length === 0) continue;
-    nextGroups[groupId] = {
-      ...structuredClone(grp),
-      memberIds: keptMembers,
-    };
+    keptUserGroups.set(groupId, { ...structuredClone(grp), memberIds: keptMembers });
+  }
+  // Keep user groups with >=1 live member OR a surviving child subgroup
+  const survivingUserIds = new Set<string>();
+  let progress = true;
+  while (progress) {
+    progress = false;
+    for (const [gid, grp] of keptUserGroups.entries()) {
+      if (survivingUserIds.has(gid)) continue;
+      if (
+        grp.memberIds.length > 0 ||
+        Array.from(survivingUserIds).some((kid) => keptUserGroups.get(kid)?.parentGroupId === gid)
+      ) {
+        survivingUserIds.add(gid);
+        progress = true;
+      }
+    }
+  }
+  for (const gid of survivingUserIds) {
+    nextGroups[gid] = keptUserGroups.get(gid)!;
+  }
+
+  // Keep category group overrides whose blueprint category still has live elements or child subgroups
+  const liveBlueprintAndUser = [...nextBlueprint.elements, ...keptUserElements].filter(
+    (e) => !nextOverrides[e.id]?.deleted,
+  );
+  const useGrpIds = liveBlueprintAndUser.some((e) => Boolean(e.groupId));
+  const activeCatIds = new Set<string>();
+  for (const el of liveBlueprintAndUser) {
+    const effCat = nextOverrides[el.id]?.category ?? el.category;
+    activeCatIds.add(useGrpIds && el.groupId ? `cat:grp:${el.groupId}` : `cat:type:${effCat}`);
+  }
+  for (const gid of survivingUserIds) {
+    const pid = nextGroups[gid].parentGroupId;
+    if (pid && isCategoryGroupId(pid)) activeCatIds.add(pid);
+  }
+  for (const [groupId, grp] of Object.entries(prevStudioState.groups ?? {})) {
+    if ((grp.source === 'category' || isCategoryGroupId(groupId)) && activeCatIds.has(groupId)) {
+      nextGroups[groupId] = structuredClone(grp);
+    }
+  }
+  // Drop dangling parentGroupId references on user groups
+  for (const grp of Object.values(nextGroups)) {
+    if (grp.parentGroupId && !nextGroups[grp.parentGroupId] && !activeCatIds.has(grp.parentGroupId)) {
+      delete grp.parentGroupId;
+    }
   }
 
   return {
@@ -323,21 +365,24 @@ function bakeMergedElements(
         ...rest
       } = el;
 
-      const group = userGroupId ? merged.groups[userGroupId] : undefined;
-      const composed = group
-        ? composeGroupElementTransform(
-            {
+      const groupChain = userGroupId
+        ? getGroupAncestorChain(userGroupId, merged.groups)
+        : [];
+      const composed =
+        groupChain.length > 0
+          ? composeGroupChainElementTransform(
+              {
+                position: effectivePosition,
+                rotation: effectiveRotation,
+                scale: effectiveScale,
+              },
+              groupChain,
+            )
+          : {
               position: effectivePosition,
               rotation: effectiveRotation,
               scale: effectiveScale,
-            },
-            group,
-          )
-        : {
-            position: effectivePosition,
-            rotation: effectiveRotation,
-            scale: effectiveScale,
-          };
+            };
 
       const bakedPos = rotatePositionAroundY(composed.position, rotRad);
       const bakedRot: Vec3 = [

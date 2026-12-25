@@ -90,4 +90,69 @@ describe('Viewport smart group-first / drill-down / Shift+Click selection (Task 
       }),
     ).toEqual({ kind: 'noop' });
   });
+
+  it('drills down step-by-step through category group -> custom subgroup -> individual element and keeps sibling editing smooth', () => {
+    const chain = ['cat:grp:wing_l', 'sub-1'];
+    // 1st click -> outermost category group
+    expect(
+      resolveViewportClickAction({
+        hitId: 'win-1',
+        hitGroupChain: chain,
+        currentGroupId: null,
+        currentSelectedIds: [],
+        shiftKey: false,
+        altKey: false,
+      }),
+    ).toEqual({ kind: 'select_group', groupId: 'cat:grp:wing_l' });
+
+    // 2nd click while category is selected -> custom subgroup
+    expect(
+      resolveViewportClickAction({
+        hitId: 'win-1',
+        hitGroupChain: chain,
+        currentGroupId: 'cat:grp:wing_l',
+        currentSelectedIds: ['win-1', 'win-2'],
+        shiftKey: false,
+        altKey: false,
+      }),
+    ).toEqual({ kind: 'select_group', groupId: 'sub-1' });
+
+    // 3rd click while subgroup is selected -> individual element
+    expect(
+      resolveViewportClickAction({
+        hitId: 'win-1',
+        hitGroupChain: chain,
+        currentGroupId: 'sub-1',
+        currentSelectedIds: ['win-1', 'win-2'],
+        shiftKey: false,
+        altKey: false,
+      }),
+    ).toEqual({ kind: 'select_element', elementId: 'win-1' });
+
+    // Clicking sibling inside the same subgroup stays at element level
+    expect(
+      resolveViewportClickAction({
+        hitId: 'win-2',
+        hitGroupChain: chain,
+        currentGroupId: null,
+        currentSelectedIds: ['win-1'],
+        currentMemberGroupId: 'sub-1',
+        shiftKey: false,
+        altKey: false,
+      }),
+    ).toEqual({ kind: 'select_element', elementId: 'win-2' });
+
+    // Clicking element in a DIFFERENT category selects that category first
+    expect(
+      resolveViewportClickAction({
+        hitId: 'r-1',
+        hitGroupChain: ['cat:grp:wing_r'],
+        currentGroupId: null,
+        currentSelectedIds: ['win-1'],
+        currentMemberGroupId: 'sub-1',
+        shiftKey: false,
+        altKey: false,
+      }),
+    ).toEqual({ kind: 'select_group', groupId: 'cat:grp:wing_r' });
+  });
 });

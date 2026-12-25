@@ -666,4 +666,87 @@ describe('StudioStore undo/redo and non-destructive editing', () => {
     expect(store.getState().studioState!.groups[gid]).toBeUndefined();
     expect(store.getState().selectedGroupId).toBeNull();
   });
+
+  it('supports Shift+Click range selection, Ctrl+Click point toggle, auto-category groups, and nested custom subgroups', () => {
+    const bp = BuildingBlueprintSchema.parse({
+      slug: 'palace-categories',
+      name: 'Palace Categories',
+      footprint: { width: 8, depth: 4 },
+      elements: [
+        { id: 'w1', name: 'Wing Wall 1', type: 'facade_wall', groupId: 'wing_l', position: [-3, 0, 0] },
+        { id: 'w2', name: 'Wing Win 1', type: 'prop', groupId: 'wing_l', position: [-2, 1, 0] },
+        { id: 'w3', name: 'Wing Win 2', type: 'prop', groupId: 'wing_l', position: [-1, 1, 0] },
+        { id: 'w4', name: 'Wing Parapet', type: 'prop', groupId: 'wing_l', position: [-2, 2, 0] },
+        { id: 'r1', name: 'Right Wall', type: 'facade_wall', groupId: 'wing_r', position: [2, 0, 0] },
+      ],
+    });
+    const store = createStudioStore();
+    store.getState().loadBuildingLocal(bp, createDefaultStudioState(bp));
+
+    // Fresh building has 0 manual edits even though wing_l / wing_r exist as auto-category groups
+    expect(countManualEdits(store.getState().blueprint, store.getState().studioState)).toBe(0);
+
+    // 1. Shift+Click range selection preserves anchor; Ctrl+Click toggles individually
+    const visibleOrder = ['w1', 'w2', 'w3', 'w4', 'r1'];
+    store.getState().setSelectedElement('w1');
+    store.getState().selectElementRange('w3', visibleOrder);
+    expect(store.getState().selectedElementIds).toEqual(['w1', 'w2', 'w3']);
+    expect(store.getState().selectionAnchorId).toBe('w1');
+
+    // Second Shift+Click adjusts range from preserved anchor w1 -> w4
+    store.getState().selectElementRange('w4', visibleOrder);
+    expect(store.getState().selectedElementIds).toEqual(['w1', 'w2', 'w3', 'w4']);
+
+    // Ctrl+Click removes w2 individually and adds r1 individually
+    store.getState().toggleSelectElement('w2');
+    expect(store.getState().selectedElementIds).toEqual(['w1', 'w3', 'w4']);
+    store.getState().toggleSelectElement('r1');
+    expect(store.getState().selectedElementIds).toEqual(['w1', 'w3', 'w4', 'r1']);
+
+    // 2. Selecting an auto-category group edits the whole category without breaking individual element transforms
+    store.getState().setSelectedGroup('cat:grp:wing_l');
+    expect(store.getState().selectedGroupId).toBe('cat:grp:wing_l');
+    expect(store.getState().selectedElementIds).toEqual(['w1', 'w2', 'w3', 'w4']);
+
+    store.getState().renameGroup('cat:grp:wing_l', 'Левое крыло');
+    store.getState().applyGroupOverride('cat:grp:wing_l', { positionDelta: [0, 1, 0] });
+    store.getState().setGroupMaterialOverride('cat:grp:wing_l', { color: '#3388dd' });
+    expect(store.getState().studioState!.groups['cat:grp:wing_l']?.name).toBe('Левое крыло');
+    expect(store.getState().studioState!.groups['cat:grp:wing_l']?.positionDelta).toEqual([0, 1, 0]);
+
+    // 3. Selecting w2 & w3 inside wing_l and pressing Ctrl+G creates a NESTED custom subgroup inside wing_l!
+    store.getState().setSelectedElement('w2');
+    store.getState().selectElementRange('w3', visibleOrder);
+    const subId = store.getState().createGroupFromSelection()!;
+    expect(subId).toBeTruthy();
+    const sub = store.getState().studioState!.groups[subId]!;
+    expect(sub.parentGroupId).toBe('cat:grp:wing_l');
+    expect(sub.name).toBe('Подгруппа 1');
+    expect(sub.memberIds).toEqual(['w2', 'w3']);
+    expect(store.getState().selectedGroupId).toBe(subId);
+
+    // Individual element inside subgroup keeps its own isolated transform
+    store.getState().setSelectedElement('w2');
+    store.getState().applyElementOverride('w2', { positionDelta: [0.25, 0, 0] });
+    expect(store.getState().studioState!.elementOverrides['w2']?.positionDelta).toEqual([0.25, 0, 0]);
+    expect(store.getState().studioState!.elementOverrides['w3']).toBeUndefined();
+
+    // Selecting parent category wing_l still encompasses all 4 descendants (including subgroup members)
+    store.getState().setSelectedGroup('cat:grp:wing_l');
+    expect(store.getState().selectedElementIds).toEqual(['w2', 'w3', 'w1', 'w4']);
+
+    // Ungrouping the nested subgroup preserves its transform on members and returns them into wing_l
+    store.getState().setSelectedGroup(subId);
+    store.getState().applyGroupOverride(subId, { positionDelta: [0, 0.5, 0] });
+    store.getState().ungroup(subId);
+    expect(store.getState().studioState!.groups[subId]).toBeUndefined();
+    expect(store.getState().studioState!.elementOverrides['w2']?.positionDelta).toEqual([0.25, 0.5, 0]);
+    expect(store.getState().studioState!.elementOverrides['w3']?.positionDelta).toEqual([0, 0.5, 0]);
+
+    // Resetting all overrides on category group cleans sparse entry cleanly
+    store.getState().resetGroupTransform('cat:grp:wing_l');
+    store.getState().setGroupMaterialOverride('cat:grp:wing_l', null);
+    store.getState().renameGroup('cat:grp:wing_l', 'wing_l');
+    expect(store.getState().studioState!.groups['cat:grp:wing_l']).toBeUndefined();
+  });
 });

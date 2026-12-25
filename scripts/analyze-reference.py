@@ -586,6 +586,7 @@ def main():
     ap.add_argument("--mode", choices=["auto", "turnaround", "single"], default="auto")
     ap.add_argument("--out", default=None, help="Output directory (defaults to input dir for turnaround)")
     ap.add_argument("--footprint", type=float, default=5.0, help="Target world width W in grid units")
+    ap.add_argument("--depth", type=float, default=None, help="Optional target world depth D for non-square WxD buildings (defaults to auto from TOP view)")
     ap.add_argument("--datum", choices=["auto", "ground", "floating"], default="auto")
     args = ap.parse_args()
 
@@ -650,11 +651,34 @@ def main():
         annotated_panels = []
         primary_res = None
 
+        # Analyze TOP first so non-square WxD buildings scale LEFT/RIGHT by depth D instead of width W
+        top_data = None
+        top_rgb = None
+        top_path = os.path.join(views_dir, "top.png")
+        if os.path.exists(top_path):
+            top_rgba = np.array(Image.open(top_path).convert("RGBA"))
+            top_mask, _ = compute_mask_and_hole_ratio(top_rgba[:, :, :3], top_rgba[:, :, 3])
+            tx0, ty0, tx1, ty1 = find_tight_bbox(top_mask, pad=8)
+            top_rgb = top_rgba[ty0:ty1, tx0:tx1, :3]
+            top_mask_c = top_mask[ty0:ty1, tx0:tx1]
+            top_data = compute_top_metrics(top_mask_c, args.footprint)
+
+        effective_depth = args.footprint
+        depth_source = "footprint_square"
+        if args.depth is not None:
+            effective_depth = args.depth
+            depth_source = "explicit_depth"
+        elif top_data is not None and abs(top_data.get("depth_to_width_ratio", 1.0) - 1.0) > 0.12:
+            effective_depth = round(float(top_data["depth_z_u"]), 3)
+            depth_source = "inferred_from_top"
+
         for vname in ("front", "rear", "left", "right"):
             vpath = os.path.join(views_dir, f"{vname}.png")
             if not os.path.exists(vpath):
                 continue
-            res = analyze_elevation_image(vpath, args.footprint, args.datum)
+            span_u = effective_depth if vname in ("left", "right") else args.footprint
+            res = analyze_elevation_image(vpath, span_u, args.datum)
+            res["data"]["span_units"] = round(float(span_u), 3)
             views_out[vname] = res["data"]
             if primary_res is None:
                 primary_res = res
@@ -664,14 +688,7 @@ def main():
             )
             annotated_panels.append(ann)
 
-        top_path = os.path.join(views_dir, "top.png")
-        if os.path.exists(top_path):
-            top_rgba = np.array(Image.open(top_path).convert("RGBA"))
-            top_mask, _ = compute_mask_and_hole_ratio(top_rgba[:, :, :3], top_rgba[:, :, 3])
-            tx0, ty0, tx1, ty1 = find_tight_bbox(top_mask, pad=8)
-            top_rgb = top_rgba[ty0:ty1, tx0:tx1, :3]
-            top_mask_c = top_mask[ty0:ty1, tx0:tx1]
-            top_data = compute_top_metrics(top_mask_c, args.footprint)
+        if top_data is not None and top_rgb is not None:
             views_out["top"] = top_data
             top_im = Image.fromarray(top_rgb)
             ImageDraw.Draw(top_im).text(
@@ -732,6 +749,8 @@ def main():
         report = {
             "mode": "turnaround",
             "footprint_units": args.footprint,
+            "depth_units": round(float(effective_depth), 3),
+            "depth_source": depth_source,
             "envelope": {
                 "width_x_u": round(float(width_x), 3),
                 "depth_z_u": round(float(depth_z), 3),

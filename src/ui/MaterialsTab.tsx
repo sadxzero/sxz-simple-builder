@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { RotateCcw, Sparkles, Waves, Layers, Pencil, Check } from 'lucide-react';
+import { RotateCcw, Sparkles, Waves, Layers, Folder, Pencil, Check } from 'lucide-react';
 import {
   DEFAULT_PALETTE,
   HAND_PAINT_STYLES,
@@ -11,6 +11,14 @@ import {
   type MaterialSlotName,
   type WaterSurfaceParams,
 } from '../types/blueprint';
+import {
+  collectAllGroupMemberIds,
+  getElementGroupChainIds,
+  getGroupAncestorChain,
+  isCategoryGroupId,
+  mergeGroupChainMaterials,
+  resolveEffectiveGroups,
+} from '../engine/groupTransform';
 import { createStylizedMaterialConfig } from '../engine/StylizedMaterials';
 import { useStudioStore } from '../store/studioStore';
 import { TexturePBRPanel } from './TexturePBRPanel';
@@ -99,21 +107,21 @@ export const MaterialsTab: React.FC = React.memo(() => {
   const [slotLabelDraft, setSlotLabelDraft] = useState('');
 
   // Granular selectors — NEVER subscribe to full studioState or call mergeBlueprintWithStudioState!
-  const blueprintPalette = useStudioStore((s) => s.blueprint?.palette);
-  const blueprintDefaultMaterials = useStudioStore((s) => s.blueprint?.defaultMaterialOverrides);
-  const blueprintDefaultLabels = useStudioStore((s) => s.blueprint?.defaultMaterialLabels);
-  const blueprintElements = useStudioStore((s) => s.blueprint?.elements);
+  const blueprint = useStudioStore((s) => s.blueprint);
+  const blueprintPalette = blueprint?.palette;
+  const blueprintDefaultMaterials = blueprint?.defaultMaterialOverrides;
+  const blueprintDefaultLabels = blueprint?.defaultMaterialLabels;
+  const blueprintElements = blueprint?.elements;
   const selectedElementId = useStudioStore((s) => s.selectedElementId);
   const selectedGroupId = useStudioStore((s) => s.selectedGroupId);
   const materialOverrides = useStudioStore((s) => s.studioState?.materialOverrides);
   const studioMaterialLabels = useStudioStore((s) => s.studioState?.materialLabels);
+  const elementOverrides = useStudioStore((s) => s.studioState?.elementOverrides);
   const userGroups = useStudioStore((s) => s.studioState?.groups);
   const globalHandPaintStyle = useStudioStore(
     (s) => s.studioState?.lighting.handPaintStyle ?? s.blueprint?.defaultLighting?.handPaintStyle ?? 'combo',
   );
-  const selectedElementOverride = useStudioStore((s) =>
-    selectedElementId ? s.studioState?.elementOverrides[selectedElementId] : undefined,
-  );
+  const selectedElementOverride = selectedElementId ? elementOverrides?.[selectedElementId] : undefined;
   const userAddedElements = useStudioStore((s) =>
     selectedElementId || selectedGroupId ? s.studioState?.userAddedElements : undefined,
   );
@@ -163,10 +171,26 @@ export const MaterialsTab: React.FC = React.memo(() => {
     setEditingSlotLabel(false);
   }, [activeSlot]);
 
+  const effectiveGroupsInfo = useMemo(() => {
+    if (!blueprint || !elementOverrides || (!selectedGroupId && !selectedElementId)) {
+      return resolveEffectiveGroups(null, null);
+    }
+    return resolveEffectiveGroups(blueprint, {
+      elementOverrides,
+      groups: userGroups ?? {},
+      userAddedElements: userAddedElements ?? [],
+    } as Parameters<typeof resolveEffectiveGroups>[1]);
+  }, [blueprint, elementOverrides, userGroups, userAddedElements, selectedGroupId, selectedElementId]);
+
   const selectedGroup = useMemo(() => {
-    if (!selectedGroupId || !userGroups) return null;
-    return userGroups[selectedGroupId] ?? null;
-  }, [selectedGroupId, userGroups]);
+    if (!selectedGroupId) return null;
+    return effectiveGroupsInfo.groups[selectedGroupId] ?? null;
+  }, [selectedGroupId, effectiveGroupsInfo]);
+
+  const selectedGroupMemberIds = useMemo(() => {
+    if (!selectedGroup) return [];
+    return collectAllGroupMemberIds(selectedGroup.id, effectiveGroupsInfo.groups);
+  }, [selectedGroup, effectiveGroupsInfo]);
 
   const selectedElement = useMemo(() => {
     if (selectedGroupId || !selectedElementId || selectedElementOverride?.deleted) return null;
@@ -186,24 +210,34 @@ export const MaterialsTab: React.FC = React.memo(() => {
     };
   }, [selectedGroupId, selectedElementId, selectedElementOverride, blueprintElements, userAddedElements]);
 
-  const parentGroupOfElement = useMemo(() => {
-    if (!selectedElement || !userGroups) return null;
-    for (const grp of Object.values(userGroups)) {
-      if (grp.memberIds.includes(selectedElement.id)) return grp;
-    }
-    return null;
-  }, [selectedElement, userGroups]);
+  const ancestorGroupsForElement = useMemo(() => {
+    if (!selectedElement) return [];
+    const chainIds = getElementGroupChainIds(
+      selectedElement.id,
+      effectiveGroupsInfo.elementImmediateGroup,
+      effectiveGroupsInfo.groups,
+    );
+    return chainIds
+      .map((gid) => effectiveGroupsInfo.groups[gid])
+      .filter((g): g is NonNullable<typeof g> => Boolean(g));
+  }, [selectedElement, effectiveGroupsInfo]);
+
+  const ancestorGroupsAboveSelectedGroup = useMemo(() => {
+    if (!selectedGroup) return [];
+    const chain = getGroupAncestorChain(selectedGroup.id, effectiveGroupsInfo.groups);
+    return chain.slice(0, -1);
+  }, [selectedGroup, effectiveGroupsInfo]);
 
   const groupBaseSlot = useMemo<MaterialSlotName>(() => {
     if (!selectedGroup) return activeSlot;
-    for (const mid of selectedGroup.memberIds) {
+    for (const mid of selectedGroupMemberIds) {
       const el =
         blueprintElements?.find((e) => e.id === mid) ??
         userAddedElements?.find((e) => e.id === mid);
       if (el?.materialSlot) return el.materialSlot;
     }
     return 'wall';
-  }, [selectedGroup, blueprintElements, userAddedElements, activeSlot]);
+  }, [selectedGroup, selectedGroupMemberIds, blueprintElements, userAddedElements, activeSlot]);
 
   const handleChangeTexture = useCallback(
     (nextTex: CustomMaterialOverride['texture']) => {
@@ -211,7 +245,8 @@ export const MaterialsTab: React.FC = React.memo(() => {
       const sState = st.studioState;
       if (!sState) return;
       if (scope === 'group' && selectedGroupId) {
-        const cur = sState.groups[selectedGroupId]?.customMaterial ?? {};
+        const eff = resolveEffectiveGroups(st.blueprint, sState);
+        const cur = eff.groups[selectedGroupId]?.customMaterial ?? {};
         st.setGroupMaterialOverride(selectedGroupId, { ...cur, texture: nextTex });
       } else if (scope === 'element' && selectedElementId) {
         const cur = sState.elementOverrides[selectedElementId]?.customMaterial ?? {};
@@ -734,15 +769,22 @@ export const MaterialsTab: React.FC = React.memo(() => {
     ...(materialOverrides[effectiveSlot] ?? {}),
     texture: materialOverrides[effectiveSlot]?.texture ?? blueprintSlotDefault?.texture,
   };
+  const ancestorChainMatForElement = mergeGroupChainMaterials(ancestorGroupsForElement);
+  const ancestorChainMatForGroup = mergeGroupChainMaterials(ancestorGroupsAboveSelectedGroup);
   const inheritedGroupOverride: CustomMaterialOverride =
-    effectiveScope === 'element' && parentGroupOfElement?.customMaterial
+    effectiveScope === 'element' && ancestorChainMatForElement
       ? {
           ...inheritedSlotOverride,
-          ...parentGroupOfElement.customMaterial,
-          texture:
-            parentGroupOfElement.customMaterial.texture ?? inheritedSlotOverride.texture,
+          ...ancestorChainMatForElement,
+          texture: ancestorChainMatForElement.texture ?? inheritedSlotOverride.texture,
         }
-      : inheritedSlotOverride;
+      : effectiveScope === 'group' && ancestorChainMatForGroup
+        ? {
+            ...inheritedSlotOverride,
+            ...ancestorChainMatForGroup,
+            texture: ancestorChainMatForGroup.texture ?? inheritedSlotOverride.texture,
+          }
+        : inheritedSlotOverride;
 
   const currentOverride: CustomMaterialOverride =
     effectiveScope === 'group' && selectedGroup
@@ -756,12 +798,12 @@ export const MaterialsTab: React.FC = React.memo(() => {
 
   const effectiveTexture =
     effectiveScope === 'group'
-      ? (currentOverride.texture ?? inheritedSlotOverride.texture)
+      ? (currentOverride.texture ?? inheritedGroupOverride.texture)
       : effectiveScope === 'element'
         ? (currentOverride.texture ?? inheritedGroupOverride.texture)
         : currentOverride.texture;
   const isTextureInherited =
-    (effectiveScope === 'group' && !currentOverride.texture && Boolean(inheritedSlotOverride.texture)) ||
+    (effectiveScope === 'group' && !currentOverride.texture && Boolean(inheritedGroupOverride.texture)) ||
     (effectiveScope === 'element' && !currentOverride.texture && Boolean(inheritedGroupOverride.texture));
 
   const slotBaseColor =
@@ -772,27 +814,27 @@ export const MaterialsTab: React.FC = React.memo(() => {
 
   const defaultColor =
     effectiveScope === 'group'
-      ? (inheritedSlotOverride.color ?? slotBaseColor)
+      ? (inheritedGroupOverride.color ?? slotBaseColor)
       : effectiveScope === 'element' && selectedElement
         ? (inheritedGroupOverride.color ?? selectedElement.colorOverride ?? slotBaseColor)
         : slotBaseColor;
   const defaultRoughness =
     effectiveScope === 'group'
-      ? (inheritedSlotOverride.roughness ?? effectiveTexture?.roughnessLevel ?? slotSpec.roughness)
+      ? (inheritedGroupOverride.roughness ?? effectiveTexture?.roughnessLevel ?? slotSpec.roughness)
       : effectiveScope === 'element'
         ? (inheritedGroupOverride.roughness ?? effectiveTexture?.roughnessLevel ?? slotSpec.roughness)
         : (blueprintSlotDefault?.roughness ?? blueprintSlotDefault?.texture?.roughnessLevel ?? slotSpec.roughness);
   const defaultMetalness =
     effectiveScope === 'group'
-      ? (inheritedSlotOverride.metalness ?? slotSpec.metalness)
+      ? (inheritedGroupOverride.metalness ?? slotSpec.metalness)
       : effectiveScope === 'element'
         ? (inheritedGroupOverride.metalness ?? slotSpec.metalness)
         : (blueprintSlotDefault?.metalness ?? slotSpec.metalness);
   const defaultHandPaint =
     effectiveScope === 'group'
       ? (currentOverride.texture?.handPaintBlend ??
-          inheritedSlotOverride.handPaintBlend ??
-          inheritedSlotOverride.texture?.handPaintBlend ??
+          inheritedGroupOverride.handPaintBlend ??
+          inheritedGroupOverride.texture?.handPaintBlend ??
           1.0)
       : effectiveScope === 'element'
         ? (currentOverride.texture?.handPaintBlend ??
@@ -804,7 +846,7 @@ export const MaterialsTab: React.FC = React.memo(() => {
             1.0);
   const defaultHandPaintStyle: HandPaintStyle =
     effectiveScope === 'group'
-      ? (inheritedSlotOverride.handPaintStyle ?? globalHandPaintStyle)
+      ? (inheritedGroupOverride.handPaintStyle ?? globalHandPaintStyle)
       : effectiveScope === 'element'
         ? (inheritedGroupOverride.handPaintStyle ?? globalHandPaintStyle)
         : (blueprintSlotDefault?.handPaintStyle ?? globalHandPaintStyle);
@@ -1029,14 +1071,28 @@ export const MaterialsTab: React.FC = React.memo(() => {
           <div className="flex items-center justify-between gap-2 py-0.5">
             <div className="min-w-0">
               <div className="flex items-center gap-1.5 text-[12px] font-medium text-[#f2f3f5] truncate">
-                <Layers className="w-3.5 h-3.5 text-[#5b8ef0] shrink-0" strokeWidth={1.6} />
+                {selectedGroup.source === 'category' || isCategoryGroupId(selectedGroup.id) ? (
+                  <Folder className="w-3.5 h-3.5 text-[#5b8ef0] shrink-0" strokeWidth={1.6} />
+                ) : (
+                  <Layers className="w-3.5 h-3.5 text-[#5b8ef0] shrink-0" strokeWidth={1.6} />
+                )}
                 <span className="truncate">{selectedGroup.name}</span>
               </div>
               <div className="text-[11px] text-[#686c77]">
-                Общий материал группы · {selectedGroup.memberIds.length} эл.
+                {selectedGroup.source === 'category' || isCategoryGroupId(selectedGroup.id)
+                  ? `Общий материал категории · ${selectedGroupMemberIds.length} эл.`
+                  : selectedGroup.parentGroupId
+                    ? `Общий материал подгруппы · ${selectedGroupMemberIds.length} эл.`
+                    : `Общий материал группы · ${selectedGroupMemberIds.length} эл.`}
               </div>
             </div>
-            <span className="text-[10px] font-mono text-[#686c77] shrink-0">group</span>
+            <span className="text-[10px] font-mono text-[#686c77] shrink-0">
+              {selectedGroup.source === 'category' || isCategoryGroupId(selectedGroup.id)
+                ? 'category'
+                : selectedGroup.parentGroupId
+                  ? 'subgroup'
+                  : 'group'}
+            </span>
           </div>
         ) : (
           selectedElement && (
@@ -1236,7 +1292,7 @@ export const MaterialsTab: React.FC = React.memo(() => {
         <TexturePBRPanel
           targetKey={
             effectiveScope === 'group' && selectedGroup
-              ? (selectedGroup.memberIds[0] ?? `group:${selectedGroup.id}`)
+              ? (selectedGroupMemberIds[0] ?? `group:${selectedGroup.id}`)
               : effectiveScope === 'element' && selectedElement
                 ? selectedElement.id
                 : activeSlot
@@ -1244,7 +1300,7 @@ export const MaterialsTab: React.FC = React.memo(() => {
           altKeys={
             effectiveScope === 'group' && selectedGroup
               ? [
-                  ...selectedGroup.memberIds.slice(1, 3),
+                  ...selectedGroupMemberIds.slice(1, 3),
                   `group:${selectedGroup.id}`,
                   ...(isTextureInherited ? [`slot:${effectiveSlot}`] : []),
                 ]

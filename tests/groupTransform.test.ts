@@ -186,4 +186,73 @@ describe('groupTransform & schema extensions (Task 1)', () => {
     expect(preserved.groups.g1.memberIds).toEqual(['a']);
     expect(preserved.groups.g2).toBeUndefined();
   });
+
+  it('auto-derives category groups from blueprint groupId, supports nested custom subgroups, and bakes nested transforms/materials accurately', () => {
+    const bp = BuildingBlueprintSchema.parse({
+      slug: 'palace-wings',
+      name: 'Palace Wings',
+      footprint: { width: 8, depth: 4 },
+      elements: [
+        { id: 'wl-1', name: 'Left Wall', type: 'facade_wall', groupId: 'wing_l', position: [-2, 0, 0], materialSlot: 'wall' },
+        { id: 'wl-2', name: 'Left Win 1', type: 'prop', groupId: 'wing_l', position: [-2, 1, 0], materialSlot: 'trim' },
+        { id: 'wl-3', name: 'Left Win 2', type: 'prop', groupId: 'wing_l', position: [-1, 1, 0], materialSlot: 'trim' },
+        { id: 'wr-1', name: 'Right Wall', type: 'facade_wall', groupId: 'wing_r', position: [2, 0, 0], materialSlot: 'wall' },
+      ],
+    });
+
+    const st = StudioStateSchema.parse({
+      groups: {
+        'cat:grp:wing_l': {
+          id: 'cat:grp:wing_l',
+          name: 'Левое крыло',
+          source: 'category',
+          categoryKey: 'grp:wing_l',
+          memberIds: [],
+          pivot: [-1.5, 0.5, 0],
+          positionDelta: [1, 0, 0],
+          customMaterial: { color: '#4488cc', roughness: 0.5 },
+        },
+        'sub-1': {
+          id: 'sub-1',
+          name: 'Окна крыла',
+          source: 'user',
+          parentGroupId: 'cat:grp:wing_l',
+          memberIds: ['wl-2', 'wl-3'],
+          pivot: [-1.5, 1, 0],
+          positionDelta: [0, 0.5, 0],
+          customMaterial: { roughness: 0.25 },
+        },
+      },
+      elementOverrides: {
+        'wl-2': {
+          positionDelta: [0, 0, 0.25],
+          customMaterial: { metalness: 0.4 },
+        },
+      },
+    });
+
+    const merged = mergeBlueprintWithStudioState(bp, st);
+    // Auto-derived wing_r + edited wing_l + nested sub-1 all exist in merged.groups
+    expect(merged.groups['cat:grp:wing_l']?.name).toBe('Левое крыло');
+    expect(merged.groups['cat:grp:wing_l']?.memberIds).toEqual(['wl-1']);
+    expect(merged.groups['cat:grp:wing_r']?.name).toBe('wing_r');
+    expect(merged.groups['cat:grp:wing_r']?.memberIds).toEqual(['wr-1']);
+    expect(merged.groups['sub-1']?.parentGroupId).toBe('cat:grp:wing_l');
+
+    // Material inheritance: element > subgroup > category group
+    const wl1 = merged.elements.find((e) => e.id === 'wl-1')!;
+    const wl2 = merged.elements.find((e) => e.id === 'wl-2')!;
+    const wl3 = merged.elements.find((e) => e.id === 'wl-3')!;
+    expect(wl1.customMaterial).toEqual({ color: '#4488cc', roughness: 0.5 });
+    expect(wl3.customMaterial).toEqual({ color: '#4488cc', roughness: 0.25 });
+    expect(wl2.customMaterial).toEqual({ color: '#4488cc', roughness: 0.25, metalness: 0.4 });
+
+    // Bake composes category delta (+1,0,0) + subgroup delta (0,+0.5,0) + element delta (0,0,+0.25)
+    const baked = bakeStudioStateIntoBlueprint(bp, st);
+    const bakedWl2 = baked.elements.find((e) => e.id === 'wl-2')!;
+    expect(bakedWl2.position[0]).toBeCloseTo(-1, 4);
+    expect(bakedWl2.position[1]).toBeCloseTo(1.5, 4);
+    expect(bakedWl2.position[2]).toBeCloseTo(0.25, 4);
+    expect(bakedWl2.colorOverride).toBe('#4488cc');
+  });
 });

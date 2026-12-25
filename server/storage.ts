@@ -20,6 +20,7 @@ import {
 } from '../src/types/blueprint';
 import {
   createBakedCopyBlueprint,
+  mergeBlueprintWithStudioState,
   preserveValidOverrides,
 } from '../src/engine/stateMerge';
 
@@ -769,21 +770,17 @@ export class BuildingStorage {
       }
     }
 
-    const groupTextureByMemberId = new Map<string, NonNullable<StudioState['groups'][string]['customMaterial']>['texture']>();
-    for (const grp of Object.values(effectiveStudioState.groups ?? {})) {
-      if (!grp.customMaterial?.texture) continue;
-      for (const mid of grp.memberIds) {
-        if (!groupTextureByMemberId.has(mid)) {
-          groupTextureByMemberId.set(mid, grp.customMaterial.texture);
-        }
-      }
-    }
+    const mergedForTextures = mergeBlueprintWithStudioState(
+      loaded.blueprint,
+      effectiveStudioState,
+    );
+    const mergedById = new Map(mergedForTextures.elements.map((el) => [el.id, el]));
 
     const carriedElementOverrides: StudioState['elementOverrides'] = {};
     for (const id of survivingIds) {
       const elOverride = effectiveStudioState.elementOverrides[id];
       if (elOverride?.deleted) continue;
-      const effectiveTex = elOverride?.customMaterial?.texture ?? groupTextureByMemberId.get(id);
+      const effectiveTex = mergedById.get(id)?.customMaterial?.texture;
       if (effectiveTex) {
         carriedElementOverrides[id] = {
           customMaterial: {

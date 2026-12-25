@@ -26,9 +26,21 @@ import {
 } from '../types/blueprint';
 import type { ViewfinderFrameRect } from '../engine/SceneManager';
 import {
-  computeGroupCentroid,
+  collectAllGroupMemberIds,
+  collectDescendantGroupIds,
+  composeGroupChainElementTransform,
   composeGroupElementTransform,
+  computeGroupCentroid,
+  decomposeWorldTransformIntoGroupChain,
+  findLowestCommonAncestorGroup,
+  getCategoryDescriptorForElement,
+  getElementGroupChainIds,
+  getGroupAncestorChain,
+  isCategoryGroupId,
+  isGroupIdentityTransform,
   mergeCustomMaterialOverrides,
+  mergeGroupChainMaterials,
+  resolveEffectiveGroups,
 } from '../engine/groupTransform';
 import {
   bakeStudioStateIntoBlueprint,
@@ -142,6 +154,7 @@ export interface StudioStoreState {
   // Selection & viewport tools
   selectedElementId: string | null;
   selectedElementIds: string[];
+  selectionAnchorId: string | null;
   selectedGroupId: string | null;
   hoveredElementId: string | null;
   transformMode: TransformMode;
@@ -202,6 +215,11 @@ export interface StudioStoreState {
   // Actions: selection & tool state
   setSelectedElement: (id: string | null) => void;
   toggleSelectElement: (id: string) => void;
+  selectElementRange: (
+    targetId: string,
+    orderedVisibleIds: readonly string[],
+    opts?: { additive?: boolean },
+  ) => void;
   setSelectedGroup: (groupId: string | null) => void;
   clearSelection: () => void;
   setHoveredElement: (id: string | null) => void;
@@ -447,13 +465,26 @@ function cleanMaterialOverride(ov: CustomMaterialOverride | null): CustomMateria
   return Object.keys(cleaned).length > 0 ? (cleaned as CustomMaterialOverride) : null;
 }
 
-function cleanElementGroup(grp: ElementGroup): ElementGroup {
+function cleanElementGroup(
+  grp: ElementGroup,
+  defaultCategoryName?: string,
+): ElementGroup | null {
+  const isCat = grp.source === 'category' || isCategoryGroupId(grp.id);
   const next: ElementGroup = {
     id: grp.id,
     name: grp.name,
     memberIds: [...grp.memberIds],
     pivot: [...grp.pivot] as Vec3,
   };
+  if (grp.parentGroupId) {
+    next.parentGroupId = grp.parentGroupId;
+  }
+  if (grp.source) {
+    next.source = grp.source;
+  }
+  if (grp.categoryKey) {
+    next.categoryKey = grp.categoryKey;
+  }
   if (grp.positionDelta && !isVecEqual(grp.positionDelta, [0, 0, 0])) {
     next.positionDelta = [...grp.positionDelta] as Vec3;
   }
@@ -470,6 +501,19 @@ function cleanElementGroup(grp: ElementGroup): ElementGroup {
   if (cleanedMat) {
     next.customMaterial = cleanedMat;
   }
+  // Drop untouched sparse auto-category group entries so studio-state.json & manual edit count stay clean
+  if (
+    isCat &&
+    !next.positionDelta &&
+    !next.rotationDelta &&
+    !next.scaleMult &&
+    !next.hidden &&
+    !next.customMaterial &&
+    defaultCategoryName !== undefined &&
+    next.name === defaultCategoryName
+  ) {
+    return null;
+  }
   return next;
 }
 
@@ -477,11 +521,41 @@ function pruneIdsFromGroups(
   groups: Record<string, ElementGroup>,
   removedIds: Set<string>,
 ): Record<string, ElementGroup> {
-  const nextGroups: Record<string, ElementGroup> = {};
+  const candidates = new Map<string, ElementGroup>();
   for (const [gid, grp] of Object.entries(groups)) {
+    if (grp.source === 'category' || isCategoryGroupId(gid)) {
+      candidates.set(gid, grp);
+      continue;
+    }
     const kept = grp.memberIds.filter((id) => !removedIds.has(id));
-    if (kept.length === 0) continue;
-    nextGroups[gid] = kept.length === grp.memberIds.length ? grp : { ...grp, memberIds: kept };
+    candidates.set(gid, kept.length === grp.memberIds.length ? grp : { ...grp, memberIds: kept });
+  }
+
+  // Keep every category group + every user group that still has direct members OR a surviving child subgroup
+  const keptIds = new Set<string>();
+  for (const [gid, grp] of candidates.entries()) {
+    if (grp.source === 'category' || isCategoryGroupId(gid) || grp.memberIds.length > 0) {
+      keptIds.add(gid);
+    }
+  }
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const [gid, grp] of candidates.entries()) {
+      if (keptIds.has(gid)) continue;
+      for (const kid of keptIds) {
+        if (candidates.get(kid)?.parentGroupId === gid) {
+          keptIds.add(gid);
+          changed = true;
+          break;
+        }
+      }
+    }
+  }
+
+  const nextGroups: Record<string, ElementGroup> = {};
+  for (const gid of keptIds) {
+    nextGroups[gid] = candidates.get(gid)!;
   }
   return nextGroups;
 }
@@ -1027,9 +1101,10 @@ export function createStudioStore(): StudioStore {
                     incomingState,
                     typeof msg.referenceUrl === 'string' ? msg.referenceUrl : baseReferenceFallback,
                   );
+                  const effectiveIncoming = resolveEffectiveGroups(incomingBp, incomingState);
                   const validSelIds = prevSelIds.filter((id) => allIds.has(id));
                   const validGrpId =
-                    prevGrpId && incomingState.groups?.[prevGrpId] ? prevGrpId : null;
+                    prevGrpId && effectiveIncoming.groups[prevGrpId] ? prevGrpId : null;
                   set({
                     activeSlug: incomingBp.slug,
                     blueprint: incomingBp,
@@ -1037,9 +1112,14 @@ export function createStudioStore(): StudioStore {
                     referenceUrl: nextRef,
                     selectedGroupId: validGrpId,
                     selectedElementIds: validGrpId
-                      ? [...incomingState.groups[validGrpId].memberIds]
+                      ? collectAllGroupMemberIds(validGrpId, effectiveIncoming.groups)
                       : validSelIds,
                     selectedElementId: validGrpId
+                      ? null
+                      : prevSel && allIds.has(prevSel)
+                        ? prevSel
+                        : (validSelIds[validSelIds.length - 1] ?? null),
+                    selectionAnchorId: validGrpId
                       ? null
                       : prevSel && allIds.has(prevSel)
                         ? prevSel
@@ -1150,6 +1230,7 @@ export function createStudioStore(): StudioStore {
 
       selectedElementId: null,
       selectedElementIds: [],
+      selectionAnchorId: null,
       selectedGroupId: null,
       hoveredElementId: null,
       transformMode: 'select',
@@ -1227,6 +1308,7 @@ export function createStudioStore(): StudioStore {
           referencePreviewOpen: Boolean(effectiveRef),
           selectedElementId: null,
           selectedElementIds: [],
+          selectionAnchorId: null,
           selectedGroupId: null,
           hoveredElementId: null,
           historyPast: [],
@@ -1402,6 +1484,7 @@ export function createStudioStore(): StudioStore {
             referencePreviewOpen: Boolean(effectiveRef),
             selectedElementId: null,
             selectedElementIds: [],
+            selectionAnchorId: null,
             selectedGroupId: null,
             hoveredElementId: null,
             historyPast: [],
@@ -1552,39 +1635,113 @@ export function createStudioStore(): StudioStore {
         set({
           selectedElementId: id,
           selectedElementIds: id ? [id] : [],
+          selectionAnchorId: id,
           selectedGroupId: null,
         }),
       toggleSelectElement: (id) => {
         const state = get();
         let baseIds = state.selectedElementIds;
-        if (state.selectedGroupId && state.studioState?.groups[state.selectedGroupId]) {
-          baseIds = state.studioState.groups[state.selectedGroupId].memberIds;
+        if (state.selectedGroupId) {
+          const eff = resolveEffectiveGroups(state.blueprint, state.studioState);
+          if (eff.groups[state.selectedGroupId]) {
+            baseIds = collectAllGroupMemberIds(state.selectedGroupId, eff.groups);
+          }
         }
         const exists = baseIds.includes(id);
         const nextIds = exists
           ? baseIds.filter((item) => item !== id)
           : [...baseIds, id];
+        const nextActive = nextIds.length > 0 ? nextIds[nextIds.length - 1] : null;
         set({
           selectedGroupId: null,
           selectedElementIds: nextIds,
-          selectedElementId: nextIds.length > 0 ? nextIds[nextIds.length - 1] : null,
+          selectedElementId: nextActive,
+          selectionAnchorId: exists ? nextActive : id,
+        });
+      },
+      selectElementRange: (targetId, orderedVisibleIds, opts) => {
+        const targetIdx = orderedVisibleIds.indexOf(targetId);
+        if (targetIdx === -1) {
+          get().setSelectedElement(targetId);
+          return;
+        }
+        const state = get();
+        let anchorId: string | null = null;
+        if (state.selectionAnchorId && orderedVisibleIds.includes(state.selectionAnchorId)) {
+          anchorId = state.selectionAnchorId;
+        } else if (state.selectedElementId && orderedVisibleIds.includes(state.selectedElementId)) {
+          anchorId = state.selectedElementId;
+        } else {
+          for (let i = state.selectedElementIds.length - 1; i >= 0; i--) {
+            if (orderedVisibleIds.includes(state.selectedElementIds[i])) {
+              anchorId = state.selectedElementIds[i];
+              break;
+            }
+          }
+        }
+
+        if (!anchorId) {
+          set({
+            selectedGroupId: null,
+            selectedElementIds: [targetId],
+            selectedElementId: targetId,
+            selectionAnchorId: targetId,
+          });
+          return;
+        }
+
+        const anchorIdx = orderedVisibleIds.indexOf(anchorId);
+        const lo = Math.min(anchorIdx, targetIdx);
+        const hi = Math.max(anchorIdx, targetIdx);
+        const rangeIds = orderedVisibleIds.slice(lo, hi + 1);
+
+        let nextIds: string[];
+        if (opts?.additive) {
+          const baseSet = new Set(state.selectedElementIds);
+          nextIds = [...state.selectedElementIds];
+          for (const rid of rangeIds) {
+            if (!baseSet.has(rid)) {
+              baseSet.add(rid);
+              nextIds.push(rid);
+            }
+          }
+        } else {
+          nextIds = rangeIds;
+        }
+
+        set({
+          selectedGroupId: null,
+          selectedElementIds: nextIds,
+          selectedElementId: targetId,
+          selectionAnchorId: anchorId,
         });
       },
       setSelectedGroup: (groupId) => {
         if (!groupId) {
-          set({ selectedGroupId: null, selectedElementIds: [], selectedElementId: null });
+          set({
+            selectedGroupId: null,
+            selectedElementIds: [],
+            selectedElementId: null,
+            selectionAnchorId: null,
+          });
           return;
         }
-        const grp = get().studioState?.groups[groupId];
-        if (!grp) return;
+        const eff = resolveEffectiveGroups(get().blueprint, get().studioState);
+        if (!eff.groups[groupId]) return;
         set({
           selectedGroupId: groupId,
-          selectedElementIds: [...grp.memberIds],
+          selectedElementIds: collectAllGroupMemberIds(groupId, eff.groups),
           selectedElementId: null,
+          selectionAnchorId: null,
         });
       },
       clearSelection: () =>
-        set({ selectedElementId: null, selectedElementIds: [], selectedGroupId: null }),
+        set({
+          selectedElementId: null,
+          selectedElementIds: [],
+          selectionAnchorId: null,
+          selectedGroupId: null,
+        }),
       setHoveredElement: (id) => set({ hoveredElementId: id }),
       setTransformMode: (mode) => set({ transformMode: mode }),
       setSnapEnabled: (enabled) => set({ snapEnabled: enabled }),
@@ -2043,21 +2200,25 @@ export function createStudioStore(): StudioStore {
         });
 
         const state = get();
+        const effAfter = resolveEffectiveGroups(state.blueprint, state.studioState);
         const nextSelIds = state.selectedElementIds.filter((id) => id !== elementId);
         const nextGrpId =
-          state.selectedGroupId && state.studioState?.groups[state.selectedGroupId]
+          state.selectedGroupId && effAfter.groups[state.selectedGroupId]
             ? state.selectedGroupId
+            : null;
+        const nextPrimary = nextGrpId
+          ? null
+          : nextSelIds.length > 0
+            ? nextSelIds[nextSelIds.length - 1]
             : null;
         set({
           selectedGroupId: nextGrpId,
           selectedElementIds: nextGrpId
-            ? [...state.studioState!.groups[nextGrpId].memberIds]
+            ? collectAllGroupMemberIds(nextGrpId, effAfter.groups)
             : nextSelIds,
-          selectedElementId: nextGrpId
-            ? null
-            : nextSelIds.length > 0
-              ? nextSelIds[nextSelIds.length - 1]
-              : null,
+          selectedElementId: nextPrimary,
+          selectionAnchorId:
+            state.selectionAnchorId === elementId ? nextPrimary : state.selectionAnchorId,
         });
       },
 
@@ -2089,21 +2250,24 @@ export function createStudioStore(): StudioStore {
           ...rawEl
         } = source;
 
-        const parentGrp = userGroupId ? st.groups[userGroupId] : undefined;
-        const worldTRS = parentGrp
-          ? composeGroupElementTransform(
-              {
+        const ancestorChain = userGroupId
+          ? getGroupAncestorChain(userGroupId, merged.groups)
+          : [];
+        const worldTRS =
+          ancestorChain.length > 0
+            ? composeGroupChainElementTransform(
+                {
+                  position: effectivePosition,
+                  rotation: effectiveRotation,
+                  scale: effectiveScale,
+                },
+                ancestorChain,
+              )
+            : {
                 position: effectivePosition,
                 rotation: effectiveRotation,
                 scale: effectiveScale,
-              },
-              parentGrp,
-            )
-          : {
-              position: effectivePosition,
-              rotation: effectiveRotation,
-              scale: effectiveScale,
-            };
+              };
 
         const cloned = BlueprintElementSchema.parse({
           ...cloneState(rawEl),
@@ -2133,7 +2297,12 @@ export function createStudioStore(): StudioStore {
           };
         });
 
-        set({ selectedElementId: newId, selectedElementIds: [newId], selectedGroupId: null });
+        set({
+          selectedElementId: newId,
+          selectedElementIds: [newId],
+          selectionAnchorId: newId,
+          selectedGroupId: null,
+        });
         return newId;
       },
 
@@ -2160,6 +2329,7 @@ export function createStudioStore(): StudioStore {
         set({
           selectedElementId: parsed.id,
           selectedElementIds: [parsed.id],
+          selectionAnchorId: parsed.id,
           selectedGroupId: null,
         });
         return parsed.id;
@@ -2172,6 +2342,7 @@ export function createStudioStore(): StudioStore {
         if (get().selectedGroupId) return null;
 
         const merged = mergeBlueprintWithStudioState(bp, st);
+        const effective = resolveEffectiveGroups(bp, st);
         const liveById = new Map(
           merged.elements.filter((e) => !e.isDeleted).map((e) => [e.id, e]),
         );
@@ -2179,43 +2350,76 @@ export function createStudioStore(): StudioStore {
           liveById.has(id),
         );
         if (memberIds.length < 2) {
-          get().pushToast('info', 'Выберите минимум 2 элемента (Shift+Клик), чтобы создать группу');
+          get().pushToast(
+            'info',
+            'Выберите минимум 2 элемента (Ctrl+Клик или Shift+Клик), чтобы создать группу',
+          );
           return null;
         }
 
+        // Determine Lowest Common Ancestor group so selecting elements within one category
+        // or group creates a nested custom subgroup inside it, while cross-category selection
+        // creates a top-level custom group.
+        const memberChains = memberIds.map((id) =>
+          getElementGroupChainIds(id, effective.elementImmediateGroup, effective.groups),
+        );
+        const lcaParentId = findLowestCommonAncestorGroup(memberChains);
+
         const existingGroups = st.groups ?? {};
         let idx = 1;
-        while (existingGroups[`group-${idx}`]) idx++;
+        while (existingGroups[`group-${idx}`] || effective.groups[`group-${idx}`]) idx++;
         const groupId = `group-${idx}`;
 
-        const usedNames = new Set(Object.values(existingGroups).map((g) => g.name));
-        let nameIdx = Object.keys(existingGroups).length + 1;
-        let groupName = customName?.trim() || `Группа ${nameIdx}`;
+        const allUsedNames = new Set(Object.values(effective.groups).map((g) => g.name));
+        const customGroupCount = Object.values(existingGroups).filter(
+          (g) => g.source !== 'category' && !isCategoryGroupId(g.id),
+        ).length;
+        const namePrefix = lcaParentId ? 'Подгруппа' : 'Группа';
+        let nameIdx = customGroupCount + 1;
+        let groupName = customName?.trim() || `${namePrefix} ${nameIdx}`;
         if (!customName?.trim()) {
-          while (usedNames.has(groupName)) {
+          while (allUsedNames.has(groupName)) {
             nameIdx++;
-            groupName = `Группа ${nameIdx}`;
+            groupName = `${namePrefix} ${nameIdx}`;
           }
         }
 
-        const positions: Vec3[] = memberIds.map((id) => {
-          const el = liveById.get(id)!;
-          const prevGrp = el.userGroupId ? existingGroups[el.userGroupId] : undefined;
-          if (!prevGrp) return el.effectivePosition;
-          return composeGroupElementTransform(
-            {
-              position: el.effectivePosition,
-              rotation: el.effectiveRotation,
-              scale: el.effectiveScale,
-            },
-            prevGrp,
-          ).position;
-        });
-        const pivot = computeGroupCentroid(positions);
+        // Compute relative ancestor chain strictly below lcaParentId for each member so local
+        // coordinates stay exact inside lcaParentId with zero visual jump!
+        const relChainsByMember = new Map<string, ElementGroup[]>();
+        const positionsInParentSpace: Vec3[] = [];
+        for (let i = 0; i < memberIds.length; i++) {
+          const mid = memberIds[i];
+          const el = liveById.get(mid)!;
+          const fullChainIds = memberChains[i];
+          const lcaIdx = lcaParentId ? fullChainIds.indexOf(lcaParentId) : -1;
+          const relIds = lcaIdx >= 0 ? fullChainIds.slice(lcaIdx + 1) : fullChainIds;
+          const relGroups = relIds
+            .map((id) => effective.groups[id])
+            .filter((g): g is ElementGroup => Boolean(g));
+          relChainsByMember.set(mid, relGroups);
+
+          const posInLca =
+            relGroups.length > 0
+              ? composeGroupChainElementTransform(
+                  {
+                    position: el.effectivePosition,
+                    rotation: el.effectiveRotation,
+                    scale: el.effectiveScale,
+                  },
+                  relGroups,
+                ).position
+              : el.effectivePosition;
+          positionsInParentSpace.push(posInLca);
+        }
+
+        const pivot = computeGroupCentroid(positionsInParentSpace);
 
         const newGroup: ElementGroup = {
           id: groupId,
           name: groupName,
+          source: 'user',
+          ...(lcaParentId ? { parentGroupId: lcaParentId } : {}),
           memberIds,
           pivot,
         };
@@ -2223,25 +2427,28 @@ export function createStudioStore(): StudioStore {
         commitStudioState((current) => {
           const memberSet = new Set(memberIds);
           const nextOverrides = { ...current.elementOverrides };
-          // Bake transform/material of any member moving out of an older transformed group
+
           for (const mid of memberIds) {
+            const relGroups = relChainsByMember.get(mid) ?? [];
+            if (relGroups.length === 0) continue;
             const el = liveById.get(mid)!;
-            const oldGrp = el.userGroupId ? current.groups[el.userGroupId] : undefined;
-            if (!oldGrp) continue;
             const base = findBaseElement(mid);
             if (!base) continue;
-            const composed = composeGroupElementTransform(
+
+            const composed = composeGroupChainElementTransform(
               {
                 position: el.effectivePosition,
                 rotation: el.effectiveRotation,
                 scale: el.effectiveScale,
               },
-              oldGrp,
+              relGroups,
             );
             const sx = Math.abs(base.scale[0]) > 1e-6 ? base.scale[0] : 1;
             const sy = Math.abs(base.scale[1]) > 1e-6 ? base.scale[1] : 1;
             const sz = Math.abs(base.scale[2]) > 1e-6 ? base.scale[2] : 1;
             const prevOv = nextOverrides[mid] ?? {};
+            const inheritedMat = mergeGroupChainMaterials(relGroups, prevOv.customMaterial);
+            const inheritedHidden = relGroups.some((g) => Boolean(g.hidden));
             const cleaned = cleanOverrideObject({
               ...prevOv,
               positionDelta: [
@@ -2259,24 +2466,44 @@ export function createStudioStore(): StudioStore {
                 round4(Math.max(0.05, composed.scale[1] / sy)),
                 round4(Math.max(0.05, composed.scale[2] / sz)),
               ],
-              customMaterial: mergeCustomMaterialOverrides(
-                oldGrp.customMaterial,
-                prevOv.customMaterial,
-              ),
-              ...(oldGrp.hidden ? { hidden: true } : {}),
+              customMaterial: inheritedMat,
+              ...(inheritedHidden ? { hidden: true } : {}),
             });
             if (cleaned) nextOverrides[mid] = cleaned;
             else delete nextOverrides[mid];
           }
 
-          const prunedGroups = pruneIdsFromGroups(current.groups ?? {}, memberSet);
+          // Add newGroup BEFORE pruning so a parent user group whose direct members all moved into
+          // this new child subgroup stays alive as the parent!
+          const withNew: Record<string, ElementGroup> = {
+            ...(current.groups ?? {}),
+            [groupId]: newGroup,
+          };
+          const prunedGroups: Record<string, ElementGroup> = {};
+          const otherOnly: Record<string, ElementGroup> = {};
+          for (const [gid, g] of Object.entries(withNew)) {
+            if (gid === groupId) continue;
+            otherOnly[gid] = g;
+          }
+          // Temporarily pass newGroup inside candidates via a single combined prune excluding newGroup's members
+          const tempRemoved = pruneIdsFromGroups(otherOnly, memberSet);
+          // Re-ensure lcaParentId user group survives if it held all members that moved into newGroup
+          if (lcaParentId && otherOnly[lcaParentId] && !tempRemoved[lcaParentId]) {
+            const origParent = otherOnly[lcaParentId];
+            tempRemoved[lcaParentId] = {
+              ...origParent,
+              memberIds: origParent.memberIds.filter((id) => !memberSet.has(id)),
+            };
+          }
+          for (const [gid, g] of Object.entries(tempRemoved)) {
+            prunedGroups[gid] = g;
+          }
+          prunedGroups[groupId] = newGroup;
+
           return {
             ...current,
             elementOverrides: nextOverrides,
-            groups: {
-              ...prunedGroups,
-              [groupId]: newGroup,
-            },
+            groups: prunedGroups,
           };
         });
 
@@ -2284,25 +2511,37 @@ export function createStudioStore(): StudioStore {
           selectedGroupId: groupId,
           selectedElementIds: [...memberIds],
           selectedElementId: null,
+          selectionAnchorId: null,
         });
-        get().pushToast('success', `Создана группа «${groupName}» (${memberIds.length} эл.)`);
+        get().pushToast(
+          'success',
+          lcaParentId
+            ? `Создана подгруппа «${groupName}» (${memberIds.length} эл.)`
+            : `Создана группа «${groupName}» (${memberIds.length} эл.)`,
+        );
         return groupId;
       },
 
       renameGroup: (groupId, name) => {
         const trimmed = name.trim();
         if (!trimmed) return;
-        const grp = get().studioState?.groups[groupId];
-        if (!grp || grp.name === trimmed) return;
+        const bp = get().blueprint;
+        const st = get().studioState;
+        if (!bp || !st) return;
+        const effective = resolveEffectiveGroups(bp, st);
+        const effGrp = effective.groups[groupId];
+        if (!effGrp || effGrp.name === trimmed) return;
+        const defaultCatName = effective.defaultCategoryNames.get(groupId);
+
         commitStudioState((current) => {
-          const target = current.groups[groupId];
-          if (!target) return current;
+          const baseTarget = current.groups[groupId] ?? effGrp;
+          const cleaned = cleanElementGroup({ ...baseTarget, name: trimmed }, defaultCatName);
+          const nextGroups = { ...current.groups };
+          if (cleaned) nextGroups[groupId] = cleaned;
+          else delete nextGroups[groupId];
           return {
             ...current,
-            groups: {
-              ...current.groups,
-              [groupId]: { ...target, name: trimmed },
-            },
+            groups: nextGroups,
           };
         });
       },
@@ -2311,12 +2550,32 @@ export function createStudioStore(): StudioStore {
         const bp = get().blueprint;
         const st = get().studioState;
         if (!bp || !st) return;
-        const grp = st.groups[groupId];
+        const effective = resolveEffectiveGroups(bp, st);
+        const grp = effective.groups[groupId];
         if (!grp) return;
+
+        if (grp.source === 'category' || isCategoryGroupId(groupId)) {
+          get().pushToast(
+            'info',
+            `«${grp.name}» — базовая категория чертежа (разгруппировать можно только кастомные группы и подгруппы)`,
+          );
+          return;
+        }
 
         const merged = mergeBlueprintWithStudioState(bp, st);
         const byId = new Map(merged.elements.map((e) => [e.id, e]));
-        const survivingMembers = grp.memberIds.filter((id) => {
+        const descendantGroupIds = collectDescendantGroupIds(groupId, effective.groups);
+        const canReparentSubgroups =
+          descendantGroupIds.length > 0 &&
+          isGroupIdentityTransform(grp) &&
+          !grp.customMaterial &&
+          !grp.hidden;
+
+        const directSurviving = grp.memberIds.filter((id) => {
+          const el = byId.get(id);
+          return el && !el.isDeleted;
+        });
+        const allSurviving = collectAllGroupMemberIds(groupId, effective.groups).filter((id) => {
           const el = byId.get(id);
           return el && !el.isDeleted;
         });
@@ -2325,29 +2584,44 @@ export function createStudioStore(): StudioStore {
           const target = current.groups[groupId];
           if (!target) return current;
           const nextOverrides = { ...current.elementOverrides };
+          const nextGroups = { ...current.groups };
 
-          for (const mid of survivingMembers) {
+          const useBlueprintGroupIds = [...bp.elements, ...current.userAddedElements].some(
+            (e) => !current.elementOverrides[e.id]?.deleted && Boolean(e.groupId),
+          );
+
+          const bakeElementChain = (mid: string, chain: ElementGroup[]) => {
             const el = byId.get(mid);
             const base = findBaseElement(mid);
-            if (!el || !base) continue;
-
-            const composed = composeGroupElementTransform(
+            if (!el || !base) return;
+            let composed = composeGroupChainElementTransform(
               {
                 position: el.effectivePosition,
                 rotation: el.effectiveRotation,
                 scale: el.effectiveScale,
               },
-              target,
+              chain,
             );
+            // If dissolving a top-level custom group, elements fall back under their blueprint
+            // category group — compensate if that category already has a non-identity transform!
+            if (!target.parentGroupId) {
+              const effCat = current.elementOverrides[mid]?.category ?? base.category;
+              const fallbackCat = getCategoryDescriptorForElement(
+                base,
+                effCat,
+                useBlueprintGroupIds,
+              );
+              const fallbackGrp = effective.groups[fallbackCat.id];
+              if (fallbackGrp && !isGroupIdentityTransform(fallbackGrp)) {
+                composed = decomposeWorldTransformIntoGroupChain(composed, [fallbackGrp]);
+              }
+            }
             const sx = Math.abs(base.scale[0]) > 1e-6 ? base.scale[0] : 1;
             const sy = Math.abs(base.scale[1]) > 1e-6 ? base.scale[1] : 1;
             const sz = Math.abs(base.scale[2]) > 1e-6 ? base.scale[2] : 1;
             const prevOv = nextOverrides[mid] ?? {};
-
-            const mergedMat = mergeCustomMaterialOverrides(
-              target.customMaterial,
-              prevOv.customMaterial,
-            );
+            const mergedMat = mergeGroupChainMaterials(chain, prevOv.customMaterial);
+            const inheritedHidden = chain.some((g) => Boolean(g.hidden));
 
             const cleaned = cleanOverrideObject({
               ...prevOv,
@@ -2367,13 +2641,59 @@ export function createStudioStore(): StudioStore {
                 round4(Math.max(0.05, composed.scale[2] / sz)),
               ],
               customMaterial: mergedMat,
-              ...(target.hidden ? { hidden: true } : {}),
+              ...(inheritedHidden ? { hidden: true } : {}),
             });
             if (cleaned) nextOverrides[mid] = cleaned;
             else delete nextOverrides[mid];
+          };
+
+          for (const mid of directSurviving) {
+            bakeElementChain(mid, [target]);
           }
 
-          const nextGroups = { ...current.groups };
+          if (canReparentSubgroups) {
+            for (const kidId of descendantGroupIds) {
+              const kid = nextGroups[kidId];
+              if (kid && kid.parentGroupId === groupId) {
+                nextGroups[kidId] = target.parentGroupId
+                  ? { ...kid, parentGroupId: target.parentGroupId }
+                  : (() => {
+                      const copy = { ...kid };
+                      delete copy.parentGroupId;
+                      return copy;
+                    })();
+              }
+            }
+          } else {
+            // Bake target + descendant subgroup chain onto every descendant element & dissolve child subgroups
+            for (const mid of allSurviving) {
+              if (directSurviving.includes(mid)) continue;
+              const fullIds = getElementGroupChainIds(
+                mid,
+                effective.elementImmediateGroup,
+                effective.groups,
+              );
+              const startIdx = fullIds.indexOf(groupId);
+              const chain = (startIdx >= 0 ? fullIds.slice(startIdx) : [groupId])
+                .map((id) => effective.groups[id])
+                .filter((g): g is ElementGroup => Boolean(g));
+              bakeElementChain(mid, chain);
+            }
+            for (const kidId of descendantGroupIds) {
+              delete nextGroups[kidId];
+            }
+          }
+
+          // If target sat inside a parent user group, return dissolved members to parent user group
+          if (target.parentGroupId && nextGroups[target.parentGroupId]) {
+            const parent = nextGroups[target.parentGroupId];
+            if (parent.source !== 'category' && !isCategoryGroupId(parent.id)) {
+              const returnedIds = canReparentSubgroups ? directSurviving : allSurviving;
+              const mergedMembers = Array.from(new Set([...parent.memberIds, ...returnedIds]));
+              nextGroups[parent.id] = { ...parent, memberIds: mergedMembers };
+            }
+          }
+
           delete nextGroups[groupId];
           return {
             ...current,
@@ -2382,29 +2702,40 @@ export function createStudioStore(): StudioStore {
           };
         });
 
+        const nextLast = allSurviving.length > 0 ? allSurviving[allSurviving.length - 1] : null;
         set({
           selectedGroupId: null,
-          selectedElementIds: survivingMembers,
-          selectedElementId:
-            survivingMembers.length > 0
-              ? survivingMembers[survivingMembers.length - 1]
-              : null,
+          selectedElementIds: allSurviving,
+          selectedElementId: nextLast,
+          selectionAnchorId: nextLast,
         });
-        get().pushToast('info', `Группа «${grp.name}» разгруппирована`);
+        get().pushToast(
+          'info',
+          grp.parentGroupId
+            ? `Подгруппа «${grp.name}» разгруппирована`
+            : `Группа «${grp.name}» разгруппирована`,
+        );
       },
 
       applyGroupOverride: (groupId, patch, opts) => {
+        const bp = get().blueprint;
+        const st = get().studioState;
+        if (!bp || !st) return;
+        const effective = resolveEffectiveGroups(bp, st);
+        const effGrp = effective.groups[groupId];
+        if (!effGrp) return;
+        const defaultCatName = effective.defaultCategoryNames.get(groupId);
+
         commitStudioState(
           (current) => {
-            const target = current.groups[groupId];
-            if (!target) return current;
-            const updated = cleanElementGroup({ ...target, ...patch });
+            const target = current.groups[groupId] ?? effGrp;
+            const cleaned = cleanElementGroup({ ...target, ...patch }, defaultCatName);
+            const nextGroups = { ...current.groups };
+            if (cleaned) nextGroups[groupId] = cleaned;
+            else delete nextGroups[groupId];
             return {
               ...current,
-              groups: {
-                ...current.groups,
-                [groupId]: updated,
-              },
+              groups: nextGroups,
             };
           },
           { recordHistory: opts?.recordHistory ?? true },
@@ -2412,7 +2743,8 @@ export function createStudioStore(): StudioStore {
       },
 
       setGroupEffectiveTransform: (groupId, transform, opts) => {
-        const grp = get().studioState?.groups[groupId];
+        const effective = resolveEffectiveGroups(get().blueprint, get().studioState);
+        const grp = effective.groups[groupId];
         if (!grp) return;
         const patch: Partial<ElementGroup> = {};
         if (transform.position) {
@@ -2448,7 +2780,8 @@ export function createStudioStore(): StudioStore {
       },
 
       resetGroupTransformAxis: (groupId, field, axis) => {
-        const grp = get().studioState?.groups[groupId];
+        const effective = resolveEffectiveGroups(get().blueprint, get().studioState);
+        const grp = effective.groups[groupId];
         if (!grp) return;
         const defaultAxisVal = field === 'scaleMult' ? 1 : 0;
         const currentVec: Vec3 = grp[field]
@@ -2462,26 +2795,37 @@ export function createStudioStore(): StudioStore {
       },
 
       toggleGroupVisibility: (groupId) => {
-        const currentHidden = Boolean(get().studioState?.groups[groupId]?.hidden);
+        const effective = resolveEffectiveGroups(get().blueprint, get().studioState);
+        const currentHidden = Boolean(effective.groups[groupId]?.hidden);
         get().applyGroupOverride(groupId, { hidden: !currentHidden });
       },
 
       setGroupMaterialOverride: (groupId, override, opts) => {
+        const bp = get().blueprint;
+        const st = get().studioState;
+        if (!bp || !st) return;
+        const effective = resolveEffectiveGroups(bp, st);
+        const effGrp = effective.groups[groupId];
+        if (!effGrp) return;
+        const defaultCatName = effective.defaultCategoryNames.get(groupId);
+
         commitStudioState(
           (current) => {
-            const target = current.groups[groupId];
-            if (!target) return current;
-            const cleaned = cleanMaterialOverride(override);
-            const updated = cleanElementGroup({
-              ...target,
-              customMaterial: cleaned ?? undefined,
-            });
+            const target = current.groups[groupId] ?? effGrp;
+            const cleanedMat = cleanMaterialOverride(override);
+            const updated = cleanElementGroup(
+              {
+                ...target,
+                customMaterial: cleanedMat ?? undefined,
+              },
+              defaultCatName,
+            );
+            const nextGroups = { ...current.groups };
+            if (updated) nextGroups[groupId] = updated;
+            else delete nextGroups[groupId];
             return {
               ...current,
-              groups: {
-                ...current.groups,
-                [groupId]: updated,
-              },
+              groups: nextGroups,
             };
           },
           { recordHistory: opts?.recordHistory ?? true },
@@ -2489,7 +2833,8 @@ export function createStudioStore(): StudioStore {
       },
 
       resetGroupMaterialProperty: (groupId, prop) => {
-        const existing = get().studioState?.groups[groupId]?.customMaterial;
+        const effective = resolveEffectiveGroups(get().blueprint, get().studioState);
+        const existing = effective.groups[groupId]?.customMaterial;
         if (!existing || existing[prop] === undefined) return;
         get().setGroupMaterialOverride(groupId, { ...existing, [prop]: undefined });
       },
@@ -2498,11 +2843,14 @@ export function createStudioStore(): StudioStore {
         const bp = get().blueprint;
         const st = get().studioState;
         if (!bp || !st) return;
-        const grp = st.groups[groupId];
+        const effective = resolveEffectiveGroups(bp, st);
+        const grp = effective.groups[groupId];
         if (!grp) return;
 
         const bpIds = new Set(bp.elements.map((e) => e.id));
-        const memberSet = new Set(grp.memberIds);
+        const allMembers = collectAllGroupMemberIds(groupId, effective.groups);
+        const memberSet = new Set(allMembers);
+        const descGroups = collectDescendantGroupIds(groupId, effective.groups);
 
         commitStudioState((current) => {
           const nextOverrides = { ...current.elementOverrides };
@@ -2515,6 +2863,9 @@ export function createStudioStore(): StudioStore {
           }
           const nextGroups = pruneIdsFromGroups(current.groups ?? {}, memberSet);
           delete nextGroups[groupId];
+          for (const dgid of descGroups) {
+            delete nextGroups[dgid];
+          }
           return {
             ...current,
             elementOverrides: nextOverrides,
@@ -2523,14 +2874,20 @@ export function createStudioStore(): StudioStore {
           };
         });
 
-        set({ selectedGroupId: null, selectedElementIds: [], selectedElementId: null });
+        set({
+          selectedGroupId: null,
+          selectedElementIds: [],
+          selectedElementId: null,
+          selectionAnchorId: null,
+        });
       },
 
       duplicateGroup: (groupId) => {
         const bp = get().blueprint;
         const st = get().studioState;
         if (!bp || !st) return null;
-        const grp = st.groups[groupId];
+        const effective = resolveEffectiveGroups(bp, st);
+        const grp = effective.groups[groupId];
         if (!grp) return null;
 
         const merged = mergeBlueprintWithStudioState(bp, st);
@@ -2540,11 +2897,12 @@ export function createStudioStore(): StudioStore {
           ...st.userAddedElements.map((e) => e.id),
         ]);
 
+        const allMembers = collectAllGroupMemberIds(groupId, effective.groups);
         const newElements: BlueprintElement[] = [];
         const newOverrides: Record<string, ElementOverride> = {};
         const newMemberIds: string[] = [];
 
-        for (const mid of grp.memberIds) {
+        for (const mid of allMembers) {
           const source = byId.get(mid);
           if (!source || source.isDeleted) continue;
           const newId = generateUniqueElementId(`${source.id}-copy`, existingIds);
@@ -2562,33 +2920,65 @@ export function createStudioStore(): StudioStore {
             ...rawEl
           } = source;
 
+          // Compose any nested child subgroups strictly BELOW `grp` into the cloned member's local transform/material
+          const fullChainIds = getElementGroupChainIds(
+            mid,
+            effective.elementImmediateGroup,
+            effective.groups,
+          );
+          const grpIdx = fullChainIds.indexOf(groupId);
+          const subGroups = (grpIdx >= 0 ? fullChainIds.slice(grpIdx + 1) : [])
+            .map((id) => effective.groups[id])
+            .filter((g): g is ElementGroup => Boolean(g));
+          const localTRS =
+            subGroups.length > 0
+              ? composeGroupChainElementTransform(
+                  {
+                    position: effectivePosition,
+                    rotation: effectiveRotation,
+                    scale: effectiveScale,
+                  },
+                  subGroups,
+                )
+              : {
+                  position: effectivePosition,
+                  rotation: effectiveRotation,
+                  scale: effectiveScale,
+                };
+
           const cloned = BlueprintElementSchema.parse({
             ...cloneState(rawEl),
             id: newId,
             name: `${source.name} (копия)`,
-            position: [...effectivePosition],
-            rotation: [...effectiveRotation],
-            scale: [...effectiveScale],
+            position: [...localTRS.position],
+            rotation: [...localTRS.rotation],
+            scale: [...localTRS.scale],
             ...(effectiveDeform ? { deform: { ...effectiveDeform } } : {}),
           });
           newElements.push(cloned);
           newMemberIds.push(newId);
 
-          const ownMat = st.elementOverrides[mid]?.customMaterial;
-          if (ownMat) {
-            newOverrides[newId] = { customMaterial: cloneState(ownMat) };
+          const ownAndSubMat = mergeGroupChainMaterials(
+            subGroups,
+            st.elementOverrides[mid]?.customMaterial,
+          );
+          if (ownAndSubMat) {
+            newOverrides[newId] = { customMaterial: cloneState(ownAndSubMat) };
           }
         }
 
         if (newMemberIds.length === 0) return null;
 
         let idx = 1;
-        while (st.groups[`group-${idx}`]) idx++;
+        while (st.groups[`group-${idx}`] || effective.groups[`group-${idx}`]) idx++;
         const newGroupId = `group-${idx}`;
         const prevPosDelta = grp.positionDelta ?? [0, 0, 0];
-        const newGroup: ElementGroup = cleanElementGroup({
+        const newGroup = cleanElementGroup({
           ...cloneState(grp),
           id: newGroupId,
+          source: 'user',
+          categoryKey: undefined,
+          parentGroupId: grp.parentGroupId,
           name: `${grp.name} (копия)`,
           memberIds: newMemberIds,
           positionDelta: [
@@ -2596,7 +2986,7 @@ export function createStudioStore(): StudioStore {
             round4(prevPosDelta[1]),
             round4(prevPosDelta[2]),
           ],
-        });
+        })!;
 
         commitStudioState((current) => ({
           ...current,
@@ -2609,6 +2999,7 @@ export function createStudioStore(): StudioStore {
           selectedGroupId: newGroupId,
           selectedElementIds: newMemberIds,
           selectedElementId: null,
+          selectionAnchorId: null,
         });
         return newGroupId;
       },
@@ -2646,7 +3037,12 @@ export function createStudioStore(): StudioStore {
             userAddedElements: current.userAddedElements.filter((e) => !idSet.has(e.id)),
           };
         });
-        set({ selectedGroupId: null, selectedElementIds: [], selectedElementId: null });
+        set({
+          selectedGroupId: null,
+          selectedElementIds: [],
+          selectedElementId: null,
+          selectionAnchorId: null,
+        });
       },
 
       toggleSelectionVisibility: () => {
@@ -2720,21 +3116,24 @@ export function createStudioStore(): StudioStore {
             effectiveDeform,
             ...rawEl
           } = source;
-          const parentGrp = userGroupId ? st.groups[userGroupId] : undefined;
-          const worldTRS = parentGrp
-            ? composeGroupElementTransform(
-                {
+          const ancestorChain = userGroupId
+            ? getGroupAncestorChain(userGroupId, merged.groups)
+            : [];
+          const worldTRS =
+            ancestorChain.length > 0
+              ? composeGroupChainElementTransform(
+                  {
+                    position: effectivePosition,
+                    rotation: effectiveRotation,
+                    scale: effectiveScale,
+                  },
+                  ancestorChain,
+                )
+              : {
                   position: effectivePosition,
                   rotation: effectiveRotation,
                   scale: effectiveScale,
-                },
-                parentGrp,
-              )
-            : {
-                position: effectivePosition,
-                rotation: effectiveRotation,
-                scale: effectiveScale,
-              };
+                };
           const cloned = BlueprintElementSchema.parse({
             ...cloneState(rawEl),
             id: newId,
@@ -2764,6 +3163,7 @@ export function createStudioStore(): StudioStore {
           selectedGroupId: null,
           selectedElementIds: newIds,
           selectedElementId: newIds[newIds.length - 1],
+          selectionAnchorId: newIds[newIds.length - 1],
         });
       },
 
@@ -2951,6 +3351,7 @@ export function createStudioStore(): StudioStore {
               referenceUrl: resolveEffectiveReferenceUrl(bakedBp, freshState, inheritedRef),
               selectedElementId: null,
               selectedElementIds: [],
+              selectionAnchorId: null,
               selectedGroupId: null,
               hoveredElementId: null,
               historyPast: [],
@@ -3005,6 +3406,7 @@ export function createStudioStore(): StudioStore {
             referenceUrl: resolveEffectiveReferenceUrl(bakedBp, freshState, inheritedRef),
             selectedElementId: null,
             selectedElementIds: [],
+            selectionAnchorId: null,
             selectedGroupId: null,
             hoveredElementId: null,
             historyPast: [],
@@ -3053,7 +3455,12 @@ export function createStudioStore(): StudioStore {
           userAddedElements: [],
         }));
         get().sceneController?.setBuildingRotationY?.(0);
-        set({ selectedElementId: null, selectedElementIds: [], selectedGroupId: null });
+        set({
+          selectedElementId: null,
+          selectedElementIds: [],
+          selectionAnchorId: null,
+          selectedGroupId: null,
+        });
         get().pushToast('info', 'Ручные правки сброшены (можно отменить Ctrl+Z)');
       },
 
@@ -3086,20 +3493,23 @@ export function createStudioStore(): StudioStore {
             ...nextBp.elements.map((e) => e.id),
             ...nextSt.userAddedElements.map((e) => e.id),
           ]);
+          const effJson = resolveEffectiveGroups(nextBp, nextSt);
           const prevGrp = get().selectedGroupId;
-          const nextGrp = prevGrp && nextSt.groups?.[prevGrp] ? prevGrp : null;
+          const nextGrp = prevGrp && effJson.groups[prevGrp] ? prevGrp : null;
           const nextIds = nextGrp
-            ? [...nextSt.groups[nextGrp].memberIds]
+            ? collectAllGroupMemberIds(nextGrp, effJson.groups)
             : get().selectedElementIds.filter(
                 (id) => liveJsonIds.has(id) && !nextSt.elementOverrides[id]?.deleted,
               );
+          const nextPrimary = nextGrp ? null : (nextIds[nextIds.length - 1] ?? null);
           set({
             activeSlug: nextBp.slug,
             blueprint: nextBp,
             studioState: nextSt,
             selectedGroupId: nextGrp,
             selectedElementIds: nextIds,
-            selectedElementId: nextGrp ? null : (nextIds[nextIds.length - 1] ?? null),
+            selectedElementId: nextPrimary,
+            selectionAnchorId: nextPrimary,
             lastSavedAt: new Date().toISOString(),
           });
           void get().fetchBuildings();
@@ -3217,19 +3627,22 @@ export function createStudioStore(): StudioStore {
           ...(blueprint?.elements.map((e) => e.id) ?? []),
           ...restored.userAddedElements.map((e) => e.id),
         ]);
+        const effRestored = resolveEffectiveGroups(blueprint, restored);
         const prevGrp = get().selectedGroupId;
-        const nextGrpId = prevGrp && restored.groups?.[prevGrp] ? prevGrp : null;
+        const nextGrpId = prevGrp && effRestored.groups[prevGrp] ? prevGrp : null;
         const nextSelIds = nextGrpId
-          ? [...restored.groups[nextGrpId].memberIds]
+          ? collectAllGroupMemberIds(nextGrpId, effRestored.groups)
           : get().selectedElementIds.filter(
               (id) => liveIds.has(id) && !restored.elementOverrides[id]?.deleted,
             );
+        const nextPrimary = nextGrpId ? null : (nextSelIds[nextSelIds.length - 1] ?? null);
         set({
           studioState: restored,
           referenceUrl: nextRef,
           selectedGroupId: nextGrpId,
           selectedElementIds: nextSelIds,
-          selectedElementId: nextGrpId ? null : (nextSelIds[nextSelIds.length - 1] ?? null),
+          selectedElementId: nextPrimary,
+          selectionAnchorId: nextPrimary,
           historyPast: nextPast,
           historyFuture: nextFuture,
           canUndo: nextPast.length > 0,
@@ -3270,19 +3683,22 @@ export function createStudioStore(): StudioStore {
           ...(blueprint?.elements.map((e) => e.id) ?? []),
           ...restored.userAddedElements.map((e) => e.id),
         ]);
+        const effRestored = resolveEffectiveGroups(blueprint, restored);
         const prevGrp = get().selectedGroupId;
-        const nextGrpId = prevGrp && restored.groups?.[prevGrp] ? prevGrp : null;
+        const nextGrpId = prevGrp && effRestored.groups[prevGrp] ? prevGrp : null;
         const nextSelIds = nextGrpId
-          ? [...restored.groups[nextGrpId].memberIds]
+          ? collectAllGroupMemberIds(nextGrpId, effRestored.groups)
           : get().selectedElementIds.filter(
               (id) => liveIds.has(id) && !restored.elementOverrides[id]?.deleted,
             );
+        const nextPrimary = nextGrpId ? null : (nextSelIds[nextSelIds.length - 1] ?? null);
         set({
           studioState: restored,
           referenceUrl: nextRef,
           selectedGroupId: nextGrpId,
           selectedElementIds: nextSelIds,
-          selectedElementId: nextGrpId ? null : (nextSelIds[nextSelIds.length - 1] ?? null),
+          selectedElementId: nextPrimary,
+          selectionAnchorId: nextPrimary,
           historyPast: nextPast,
           historyFuture: restFuture,
           canUndo: nextPast.length > 0,

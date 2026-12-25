@@ -187,36 +187,49 @@ def draw_elevation_ruler(
     return im
 
 
-def draw_top_grid(crop_img: Image.Image, footprint_w: float) -> Image.Image:
+def draw_top_grid(
+    crop_img: Image.Image,
+    footprint_w: float,
+    footprint_d: float | None = None,
+) -> Image.Image:
     """Overlay exact [-W/2, +W/2] x [-D/2, +D/2] world grid onto TOP VIEW (+X right, +Z down/front)."""
     im = crop_img.copy().convert("RGB")
     draw = ImageDraw.Draw(im)
     w, h = im.size
-    diam = max(10, min(w, h) - 16)
-    px_per_unit = diam / footprint_w
+    # Always scale by TOP width / footprint_w (never min(w, h), which breaks non-square WxD plans!)
+    px_per_unit = max(1.0, max(10, w - 16) / footprint_w)
+    eff_d = footprint_d if footprint_d is not None else max(10, h - 16) / px_per_unit
     cx, cy = w / 2.0, h / 2.0
 
-    max_half = max(6, int(np.ceil((max(w, h) / 2.0) / (0.5 * px_per_unit))))
-    for half_step in range(-max_half, max_half + 1):
+    max_half_x = max(6, int(np.ceil((w / 2.0) / (0.5 * px_per_unit))))
+    for half_step in range(-max_half_x, max_half_x + 1):
         val = half_step * 0.5
         px = int(round(cx + val * px_per_unit))
-        py = int(round(cy + val * px_per_unit))
         is_int = (half_step % 2 == 0)
         if 0 <= px < w:
             col = (0, 130, 220) if val == 0 else ((170, 205, 235) if is_int else (225, 232, 240))
             draw.line([(px, 0), (px, h)], fill=col, width=2 if val == 0 else 1)
             if is_int:
                 draw.text((px + 2, 4), f"x={val:+.0f}", fill=(0, 95, 175))
+
+    max_half_z = max(4, int(np.ceil((h / 2.0) / (0.5 * px_per_unit))))
+    for half_step in range(-max_half_z, max_half_z + 1):
+        val = half_step * 0.5
+        py = int(round(cy + val * px_per_unit))
+        is_int = (half_step % 2 == 0)
         if 0 <= py < h:
             col = (210, 45, 45) if val == 0 else ((230, 175, 175) if is_int else (238, 225, 225))
             draw.line([(0, py), (w, py)], fill=col, width=2 if val == 0 else 1)
             if is_int:
                 draw.text((4, py + 2), f"z={val:+.0f}", fill=(185, 30, 30))
 
-    # Draw subtle footprint circle / box guide at footprint/2
-    r_half = (footprint_w * 0.5) * px_per_unit
-    draw.rectangle([cx - r_half, cy - r_half, cx + r_half, cy + r_half], outline=(40, 170, 80), width=1)
-    draw.ellipse([cx - r_half, cy - r_half, cx + r_half, cy + r_half], outline=(220, 130, 20), width=1)
+    # Draw subtle footprint rectangle (and circle guide only when near-square)
+    half_w = (footprint_w * 0.5) * px_per_unit
+    half_d = (eff_d * 0.5) * px_per_unit
+    draw.rectangle([cx - half_w, cy - half_d, cx + half_w, cy + half_d], outline=(40, 170, 80), width=1)
+    if abs(eff_d - footprint_w) / max(footprint_w, 1e-4) < 0.15:
+        r_half = 0.5 * (half_w + half_d)
+        draw.ellipse([cx - r_half, cy - r_half, cx + r_half, cy + r_half], outline=(220, 130, 20), width=1)
 
     return im
 
@@ -262,7 +275,8 @@ def main():
     ap.add_argument("out_dir")
     ap.add_argument("--grid", default="3x2")
     ap.add_argument("--labels", default="front,rear,left,right,top,details")
-    ap.add_argument("--footprint", type=float, default=4.85, help="World width/diameter of the building base")
+    ap.add_argument("--footprint", type=float, default=4.85, help="World width W of the building base")
+    ap.add_argument("--depth", type=float, default=None, help="Optional world depth D for non-square WxD buildings (defaults to auto from TOP view)")
     ap.add_argument("--datum", choices=["auto", "ground", "floating"], default="auto")
     ap.add_argument("--label-cut", type=float, default=None, help="Optional hard vertical cut fraction (default: smart caption strip)")
     args = ap.parse_args()
@@ -276,7 +290,8 @@ def main():
     W, H = im.size
     pw, ph = W // cols, H // rows
 
-    report = {"sheet": [W, H], "footprint": args.footprint, "views": {}}
+    # Pass 1: crop all cells so TOP aspect ratio can inform non-square LEFT/RIGHT depth scaling
+    cropped = {}
     for idx, name in enumerate(labels):
         col = idx % cols
         row = idx // cols
@@ -294,23 +309,51 @@ def main():
         crop_arr = sub[by0:by1, bx0:bx1]
         crop_mask = mask[by0:by1, bx0:bx1]
         crop = Image.fromarray(crop_arr)
-        out_path = os.path.join(args.out_dir, f"{name}.png")
-        crop.save(out_path)
+        crop.save(os.path.join(args.out_dir, f"{name}.png"))
+        cropped[name] = (crop, crop_arr, crop_mask)
 
+    # Resolve world depth D for LEFT/RIGHT views and TOP grid
+    effective_depth = args.footprint
+    depth_source = "footprint_square"
+    if args.depth is not None:
+        effective_depth = args.depth
+        depth_source = "explicit_depth"
+    elif "top" in cropped:
+        _, _, tmask = cropped["top"]
+        tys, txs = np.where(tmask)
+        if len(txs) > 0:
+            tw = float(txs.max() - txs.min() + 1)
+            th = float(tys.max() - tys.min() + 1)
+            dw_ratio = th / max(tw, 1.0)
+            if abs(dw_ratio - 1.0) > 0.12:
+                effective_depth = round(args.footprint * dw_ratio, 3)
+                depth_source = "inferred_from_top"
+
+    report = {
+        "sheet": [W, H],
+        "footprint": args.footprint,
+        "depth": effective_depth,
+        "depth_source": depth_source,
+        "views": {},
+    }
+    for name in labels:
+        crop, crop_arr, crop_mask = cropped[name]
         ch, cw = crop_arr.shape[:2]
         info = {"w": cw, "h": ch, "aspect_h_over_w": round(ch / max(cw, 1), 4)}
 
         if name in ("front", "rear", "left", "right"):
+            span_u = effective_depth if name in ("left", "right") else args.footprint
             datum = detect_elevation_datum(crop_mask, mode=args.datum)
             ref_w = datum["ref_width_px"]
             datum_y = datum["datum_y"]
             top_y = datum["top_y"]
             bottom_y = datum["bottom_y"]
-            px_per_u = max(1.0, ref_w / args.footprint)
+            px_per_u = max(1.0, ref_w / span_u)
             rock_depth_u = max(0.0, (bottom_y - datum_y) / px_per_u)
             above_rim_u = max(0.0, (datum_y - top_y + 1) / px_per_u)
             info.update({
                 "datum_type": datum["datum_type"],
+                "span_units": round(span_u, 3),
                 "island_w_px": int(round(ref_w)),
                 "rim_y_px": int(datum_y),
                 "px_per_unit": round(px_per_u, 2),
@@ -319,11 +362,11 @@ def main():
                 "total_height_units": round(rock_depth_u + above_rim_u, 3),
             })
             ruler = draw_elevation_ruler(
-                crop, ref_w, datum_y, datum["datum_type"], args.footprint, name.upper()
+                crop, ref_w, datum_y, datum["datum_type"], span_u, name.upper()
             )
             ruler.save(os.path.join(args.out_dir, f"{name}_grid.png"))
         elif name == "top":
-            grid_top = draw_top_grid(crop, args.footprint)
+            grid_top = draw_top_grid(crop, args.footprint, effective_depth)
             grid_top.save(os.path.join(args.out_dir, "top_grid.png"))
 
         report["views"][name] = info

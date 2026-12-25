@@ -14,6 +14,7 @@ import {
   type CaptureView,
   type CustomMaterialOverride,
   type DeformConfig,
+  type ElementGroup,
   type ExportOptions,
   type LightingConfig,
   type StudioState,
@@ -276,26 +277,61 @@ export type ViewportClickAction =
   | { kind: 'select_element'; elementId: string };
 
 /**
- * Resolves a viewport click into group-first selection, second-click / Alt+Click
- * individual member drill-down, Shift+Click multi-selection toggle, or clear.
+ * Resolves a viewport click into hierarchical group-first selection (outermost category ->
+ * custom subgroup -> individual element), Alt+Click immediate member drill-down,
+ * sibling element editing when already drilled down, Shift+Click multi-selection toggle, or clear.
  */
 export function resolveViewportClickAction(params: {
   hitId: string | null;
-  hitGroupId: string | null;
+  hitGroupId?: string | null;
+  hitGroupChain?: readonly string[];
   currentGroupId: string | null;
   currentSelectedIds: readonly string[];
+  currentMemberGroupId?: string | null;
   shiftKey: boolean;
   altKey: boolean;
 }): ViewportClickAction {
-  const { hitId, hitGroupId, currentGroupId, shiftKey, altKey } = params;
+  const {
+    hitId,
+    hitGroupId = null,
+    hitGroupChain,
+    currentGroupId,
+    currentSelectedIds,
+    currentMemberGroupId = null,
+    shiftKey,
+    altKey,
+  } = params;
   if (!hitId) {
     return shiftKey ? { kind: 'noop' } : { kind: 'clear' };
   }
   if (shiftKey) {
     return { kind: 'toggle_element', elementId: hitId };
   }
-  if (hitGroupId && !altKey && currentGroupId !== hitGroupId) {
-    return { kind: 'select_group', groupId: hitGroupId };
+  const chain =
+    hitGroupChain && hitGroupChain.length > 0
+      ? hitGroupChain
+      : hitGroupId
+        ? [hitGroupId]
+        : [];
+  if (chain.length === 0 || altKey) {
+    return { kind: 'select_element', elementId: hitId };
+  }
+  // If user already drilled down to an individual element inside the same immediate group,
+  // clicking a sibling stays at element level instead of bouncing back up to the group.
+  if (
+    !currentGroupId &&
+    currentSelectedIds.length === 1 &&
+    currentMemberGroupId &&
+    currentMemberGroupId === chain[chain.length - 1]
+  ) {
+    return { kind: 'select_element', elementId: hitId };
+  }
+  const curIdx = currentGroupId ? chain.indexOf(currentGroupId) : -1;
+  if (curIdx === -1) {
+    return { kind: 'select_group', groupId: chain[0] };
+  }
+  if (curIdx < chain.length - 1) {
+    return { kind: 'select_group', groupId: chain[curIdx + 1] };
   }
   return { kind: 'select_element', elementId: hitId };
 }
@@ -342,6 +378,7 @@ export class SceneManager {
   private lastDetailLevel: number = NaN;
   private lastSlotColorMask: string = '';
   private lastMergedElements: EffectiveElement[] = [];
+  private lastEffectiveGroups: Record<string, ElementGroup> = {};
   private lastElementMatOverrides: Record<string, CustomMaterialOverride | undefined> = {};
   private lastMergedSlotOverrides: Record<string, CustomMaterialOverride> = {};
   private lastMergedPalette: Record<string, string> = { ...DEFAULT_PALETTE };
@@ -798,6 +835,7 @@ export class SceneManager {
       this.lastDetailLevel = NaN;
       this.lastSlotColorMask = '';
       this.lastMergedElements = [];
+      this.lastEffectiveGroups = {};
       this.lastElementMatOverrides = {};
       this.lastAppliedBuildingDeform = null;
     }
@@ -821,6 +859,7 @@ export class SceneManager {
     if (elementsStructureChanged) {
       const merged = mergeBlueprintWithStudioState(blueprint, studioState);
       this.lastMergedElements = merged.elements;
+      this.lastEffectiveGroups = merged.groups;
       this.lastMergedPalette = merged.palette;
       this.lastMergedSlotOverrides = merged.materialOverrides;
 
@@ -950,8 +989,10 @@ export class SceneManager {
         ? new Map<string, string>()
         : null;
 
-      // Reconcile user group pivot containers before mounting/reparenting elements
-      const liveGroups = studioState.groups ?? {};
+      // Reconcile hierarchical group pivot containers (auto-categories + custom groups & subgroups)
+      const liveGroups = this.lastEffectiveGroups;
+
+      // Pass 1: ensure containers exist for every active effective group
       for (const [gid, grp] of Object.entries(liveGroups)) {
         let container = this.groupContainers.get(gid);
         if (!container) {
@@ -966,6 +1007,25 @@ export class SceneManager {
           this.groupContainers.set(gid, container);
           if (gid === this.selectedGroupId) selectedGroupSwapped = true;
         }
+      }
+
+      // Pass 2: attach nested parent hierarchy & apply local pivot / TRS transforms
+      for (const [gid, grp] of Object.entries(liveGroups)) {
+        const container = this.groupContainers.get(gid)!;
+        const desiredParent =
+          grp.parentGroupId && this.groupContainers.has(grp.parentGroupId)
+            ? this.groupContainers.get(grp.parentGroupId)!.offset
+            : this.buildingRoot;
+        if (container.root.parent !== desiredParent) {
+          desiredParent.add(container.root);
+          container.root.updateMatrixWorld(true);
+          this.cachedBuildingBounds = null;
+          geometryBoundsChanged = true;
+          handPaintAoDirty = true;
+          frameRectDirty = true;
+          if (gid === this.selectedGroupId) selectedGroupSwapped = true;
+        }
+
         container.pivot = [...grp.pivot] as Vec3;
         const [gx, gy, gz] = grp.pivot;
         const [dx, dy, dz] = grp.positionDelta ?? [0, 0, 0];
@@ -1008,7 +1068,7 @@ export class SceneManager {
           while (container.offset.children.length > 0) {
             this.buildingRoot.add(container.offset.children[0]);
           }
-          this.buildingRoot.remove(container.root);
+          container.root.parent?.remove(container.root);
           this.groupContainers.delete(gid);
           this.cachedBuildingBounds = null;
           geometryBoundsChanged = true;
@@ -1032,11 +1092,20 @@ export class SceneManager {
             const selectedContainerOffset = this.selectedGroupId
               ? this.groupContainers.get(this.selectedGroupId)?.offset
               : undefined;
-            const wasInSelectedGroup =
-              Boolean(selectedContainerOffset && active.group.parent === selectedContainerOffset);
+            let wasInSelectedGroup = false;
+            if (selectedContainerOffset) {
+              let p: THREE.Object3D | null = active.group.parent;
+              while (p) {
+                if (p === selectedContainerOffset) {
+                  wasInSelectedGroup = true;
+                  break;
+                }
+                p = p.parent;
+              }
+            }
 
-            // Detach deleted or ungrouped members from group containers so BoxHelper never encloses phantom bounds
-            if ((el.isDeleted || !el.userGroupId) && active.group.parent && active.group.parent !== this.buildingRoot) {
+            // Detach hidden/deleted/ungrouped members from group containers so BoxHelper encloses ONLY visible meshes
+            if (active.group.parent && active.group.parent !== this.buildingRoot) {
               this.buildingRoot.add(active.group);
               selectedGroupSwapped = selectedGroupSwapped || wasInSelectedGroup;
             }
@@ -1462,15 +1531,23 @@ export class SceneManager {
     return boxHelper;
   }
 
+  private hasVisibleMeshDescendant(node: THREE.Object3D): boolean {
+    if (!node.visible) return false;
+    if (node instanceof THREE.Mesh) return true;
+    for (let i = 0; i < node.children.length; i++) {
+      if (this.hasVisibleMeshDescendant(node.children[i])) return true;
+    }
+    return false;
+  }
+
   private refreshSelectionVisuals(): void {
     this.clearBoxHelper('selection');
 
-    // 1. Named user group selected -> unified bounding box + group pivot TransformControls!
+    // 1. Category group or custom group/subgroup selected -> unified bounding box + group pivot TransformControls!
     if (this.selectedGroupId) {
       const container = this.groupContainers.get(this.selectedGroupId);
       const hasVisibleMember =
-        container &&
-        container.offset.children.some((child) => child.visible);
+        container && this.hasVisibleMeshDescendant(container.offset);
       if (!container || !hasVisibleMember) {
         this.transformControls.detach();
         this.transformHelper.visible = false;

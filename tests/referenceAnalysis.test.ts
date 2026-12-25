@@ -222,4 +222,60 @@ narrow.save(os.path.join(ren_narrow, "front.png"))
     expect(narrowMetrics.views.front.aspect_err_pct).toBeGreaterThan(20);
     expect(narrowMetrics.views.front.quadrant_errors).toHaveProperty('bottom_left');
   });
+
+  it('scales non-square 8x4 turnaround views consistently via inferred TOP depth and explicit --depth', () => {
+    const rectSheet = path.join(tmpDir, 'rect_8x4_sheet.png');
+    const makeRectScript = `
+import sys
+from PIL import Image, ImageDraw
+out_path = sys.argv[1]
+sheet = Image.new("RGB", (960, 640), (255, 255, 255))
+def make_panel(w_px, h_px, color=(70, 140, 210)):
+    im = Image.new("RGB", (320, 320), (255, 255, 255))
+    d = ImageDraw.Draw(im)
+    cx, base_y = 160, 280
+    d.rectangle([cx - w_px // 2, base_y - h_px, cx + w_px // 2, base_y], fill=color)
+    return im
+# Scale: 30 px/u => W=8u -> 240px, D=4u -> 120px, H=6u -> 180px
+front = make_panel(240, 180)
+side = make_panel(120, 180)
+top = Image.new("RGB", (320, 320), (255, 255, 255))
+ImageDraw.Draw(top).rectangle([40, 100, 280, 220], fill=(45, 95, 200))
+# 3x2 order: front, rear, left, right, top, details
+panels = [front, front, side, side, top, top]
+for idx, p in enumerate(panels):
+    sheet.paste(p, ((idx % 3) * 320, (idx // 3) * 320))
+sheet.save(out_path)
+`;
+    runPython(['-c', makeRectScript, rectSheet]);
+
+    const rectViews = path.join(tmpDir, 'views_rect_8x4');
+    const cropOut = runPython([
+      'scripts/crop-reference-sheet.py',
+      rectSheet,
+      rectViews,
+      '--footprint',
+      '8.0',
+    ]);
+    const cropReport = JSON.parse(cropOut);
+    expect(cropReport.depth_source).toBe('inferred_from_top');
+    expect(cropReport.depth).toBeCloseTo(4.0, 0);
+    expect(cropReport.views.front.total_height_units).toBeCloseTo(6.0, 1);
+    expect(cropReport.views.left.total_height_units).toBeCloseTo(6.0, 1);
+    expect(cropReport.views.right.total_height_units).toBeCloseTo(6.0, 1);
+
+    runPython([
+      'scripts/analyze-reference.py',
+      rectViews,
+      '--footprint',
+      '8.0',
+    ]);
+    const analysis = JSON.parse(fs.readFileSync(path.join(rectViews, 'analysis.json'), 'utf-8'));
+    expect(analysis.depth_source).toBe('inferred_from_top');
+    expect(analysis.depth_units).toBeCloseTo(4.0, 0);
+    expect(analysis.views.front.height_u).toBeCloseTo(6.0, 1);
+    expect(analysis.views.left.height_u).toBeCloseTo(6.0, 1);
+    expect(analysis.views.right.height_u).toBeCloseTo(6.0, 1);
+    expect(analysis.envelope.height_y_u).toBeCloseTo(6.0, 1);
+  });
 });

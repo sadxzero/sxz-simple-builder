@@ -6,6 +6,12 @@ import {
   resolveViewportClickAction,
   type ViewfinderFrameRect,
 } from '../engine/SceneManager';
+import {
+  collectAllGroupMemberIds,
+  getElementGroupChainIds,
+  isCategoryGroupId,
+  resolveEffectiveGroups,
+} from '../engine/groupTransform';
 import { normalizeAngleDeg, useStudioStore } from '../store/studioStore';
 import { ToolDock } from './ToolDock';
 import { ReferencePreview } from './ReferencePreview';
@@ -91,9 +97,21 @@ const ViewportElementHint: React.FC = React.memo(() => {
   const selectedElementIds = useStudioStore((s) => s.selectedElementIds);
   const selectedGroupId = useStudioStore((s) => s.selectedGroupId);
   const hoveredElementId = useStudioStore((s) => s.hoveredElementId);
-  const selectedGroup = useStudioStore((s) =>
-    selectedGroupId ? s.studioState?.groups[selectedGroupId] : undefined,
-  );
+  const blueprint = useStudioStore((s) => (selectedGroupId ? s.blueprint : null));
+  const studioState = useStudioStore((s) => (selectedGroupId ? s.studioState : null));
+  const selectedGroupInfo = useMemo(() => {
+    if (!selectedGroupId || !blueprint || !studioState) return null;
+    const eff = resolveEffectiveGroups(blueprint, studioState);
+    const grp = eff.groups[selectedGroupId];
+    if (!grp) return null;
+    const isCat = grp.source === 'category' || isCategoryGroupId(grp.id);
+    const kindLabel = isCat ? 'категория' : grp.parentGroupId ? 'подгруппа' : 'группа';
+    return {
+      name: grp.name,
+      kindLabel,
+      count: collectAllGroupMemberIds(grp.id, eff.groups).length,
+    };
+  }, [selectedGroupId, blueprint, studioState]);
   const targetId = selectedGroupId
     ? null
     : selectedElementIds.length > 1
@@ -109,10 +127,10 @@ const ViewportElementHint: React.FC = React.memo(() => {
   );
 
   const activeHint = useMemo(() => {
-    if (selectedGroup) {
+    if (selectedGroupInfo) {
       return {
-        name: selectedGroup.name,
-        badge: `группа · ${selectedGroup.memberIds.length}`,
+        name: selectedGroupInfo.name,
+        badge: `${selectedGroupInfo.kindLabel} · ${selectedGroupInfo.count}`,
         active: true,
       };
     }
@@ -134,7 +152,7 @@ const ViewportElementHint: React.FC = React.memo(() => {
       active: Boolean(selectedElementId),
     };
   }, [
-    selectedGroup,
+    selectedGroupInfo,
     selectedElementIds.length,
     targetId,
     targetOverride,
@@ -224,20 +242,20 @@ export const ViewportCanvas: React.FC = React.memo(() => {
       manager = new SceneManager(container, {
         onSelectElement: (id, modifiers) => {
           const st = useStudioStore.getState();
-          let hitGroupId: string | null = null;
-          if (id && st.studioState?.groups) {
-            for (const grp of Object.values(st.studioState.groups)) {
-              if (grp.memberIds.includes(id)) {
-                hitGroupId = grp.id;
-                break;
-              }
-            }
-          }
+          const eff = resolveEffectiveGroups(st.blueprint, st.studioState);
+          const hitGroupChain = id
+            ? getElementGroupChainIds(id, eff.elementImmediateGroup, eff.groups)
+            : [];
+          const currentMemberGroupId =
+            !st.selectedGroupId && st.selectedElementId
+              ? (eff.elementImmediateGroup.get(st.selectedElementId) ?? null)
+              : null;
           const action = resolveViewportClickAction({
             hitId: id,
-            hitGroupId,
+            hitGroupChain,
             currentGroupId: st.selectedGroupId,
             currentSelectedIds: st.selectedElementIds,
+            currentMemberGroupId,
             shiftKey: Boolean(modifiers?.shiftKey),
             altKey: Boolean(modifiers?.altKey),
           });
