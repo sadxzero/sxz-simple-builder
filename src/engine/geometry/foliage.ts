@@ -586,8 +586,308 @@ function createCurvedTrunkGeometry(
 }
 
 /**
+ * Sweeps a watertight tapered tube along a 3D CatmullRomCurve3 using parallel transport
+ * frames so curving branches and flared roots never twist or pinch.
+ */
+function sweepTaperedSplineTube(
+  curve: THREE.CatmullRomCurve3,
+  rStart: number,
+  rEnd: number,
+  rings: number,
+  radialSegs: number,
+  options: {
+    rootFlare?: number;
+    fluteCount?: number;
+    clampMinY?: number;
+    capStart?: boolean;
+    capEnd?: boolean;
+  } = {},
+): THREE.BufferGeometry {
+  const positions: number[] = [];
+  const indices: number[] = [];
+
+  const tangents: THREE.Vector3[] = [];
+  const centers: THREE.Vector3[] = [];
+  for (let i = 0; i <= rings; i++) {
+    const t = i / rings;
+    centers.push(curve.getPoint(t));
+    const tan = curve.getTangent(t);
+    if (tan.lengthSq() > 1e-10) tan.normalize();
+    else tan.set(0, 1, 0);
+    tangents.push(tan);
+  }
+
+  // Parallel transport frames along the curve
+  const normalVec = new THREE.Vector3(1, 0, 0);
+  if (Math.abs(tangents[0].dot(normalVec)) > 0.9) normalVec.set(0, 0, 1);
+  const binormalVec = new THREE.Vector3().crossVectors(tangents[0], normalVec).normalize();
+  normalVec.crossVectors(binormalVec, tangents[0]).normalize();
+
+  const frameNormals: THREE.Vector3[] = [normalVec.clone()];
+  const frameBinormals: THREE.Vector3[] = [binormalVec.clone()];
+  const rotQ = new THREE.Quaternion();
+
+  for (let i = 1; i <= rings; i++) {
+    rotQ.setFromUnitVectors(tangents[i - 1], tangents[i]);
+    const nextN = frameNormals[i - 1].clone().applyQuaternion(rotQ);
+    // Re-orthogonalize against tangent
+    nextN.addScaledVector(tangents[i], -nextN.dot(tangents[i]));
+    if (nextN.lengthSq() > 1e-10) nextN.normalize();
+    else nextN.copy(frameNormals[i - 1]);
+    const nextB = new THREE.Vector3().crossVectors(tangents[i], nextN).normalize();
+    frameNormals.push(nextN);
+    frameBinormals.push(nextB);
+  }
+
+  const rootFlare = options.rootFlare ?? 0;
+  const fluteCount = options.fluteCount ?? 4;
+  const minY = options.clampMinY;
+
+  for (let i = 0; i <= rings; i++) {
+    const t = i / rings;
+    const c = centers[i];
+    const fn = frameNormals[i];
+    const fb = frameBinormals[i];
+    const flare = rootFlare > 0 && t < 0.28 ? Math.pow(1 - t / 0.28, 2) * rootFlare : 0;
+    const baseR = THREE.MathUtils.lerp(rStart, rEnd, Math.pow(t, 0.85)) * (1 + flare);
+
+    for (let j = 0; j <= radialSegs; j++) {
+      const ang = (j / radialSegs) * Math.PI * 2;
+      const flute =
+        rootFlare > 0 && t < 0.32
+          ? 1 + 0.16 * (1 - t / 0.32) * Math.cos(ang * fluteCount)
+          : 1;
+      const rad = Math.max(0.004, baseR * flute);
+      const ca = Math.cos(ang);
+      const sa = Math.sin(ang);
+      const vx = c.x + (ca * fn.x + sa * fb.x) * rad;
+      let vy = c.y + (ca * fn.y + sa * fb.y) * rad;
+      const vz = c.z + (ca * fn.z + sa * fb.z) * rad;
+      if (minY !== undefined && vy < minY) vy = minY;
+      positions.push(vx, vy, vz);
+    }
+  }
+
+  const stride = radialSegs + 1;
+  for (let i = 0; i < rings; i++) {
+    for (let j = 0; j < radialSegs; j++) {
+      const a = i * stride + j;
+      const b = a + 1;
+      const c = (i + 1) * stride + j;
+      const d = c + 1;
+      indices.push(a, b, d, a, d, c);
+    }
+  }
+
+  if (options.capStart) {
+    const c0 = centers[0];
+    const centerIdx = positions.length / 3;
+    positions.push(c0.x, minY !== undefined ? Math.max(minY, c0.y) : c0.y, c0.z);
+    for (let j = 0; j < radialSegs; j++) {
+      indices.push(centerIdx, j + 1, j);
+    }
+  }
+
+  if (options.capEnd) {
+    const c1 = centers[rings];
+    const centerIdx = positions.length / 3;
+    positions.push(c1.x, minY !== undefined ? Math.max(minY, c1.y) : c1.y, c1.z);
+    const ringBase = rings * stride;
+    for (let j = 0; j < radialSegs; j++) {
+      indices.push(centerIdx, ringBase + j, ringBase + j + 1);
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  applyWorldBoxUVs(geo, 2.0);
+  return geo;
+}
+
+interface BranchCrownAnchor {
+  tip: THREE.Vector3;
+  radiusScale: number;
+  isSecondary: boolean;
+}
+
+/**
+ * Builds a multi-branch curved wooden skeleton for `stylized_tree` (`shape: 'branching'`):
+ * - Gnarled curved main trunk with fluted collar
+ * - Flared surface buttress roots sweeping cleanly to y = 0
+ * - Golden-angle arching primary boughs visible beneath the foliage pads
+ * - Detail-gated secondary branch forks (`detailLevel >= 45`)
+ */
+function createBranchingSkeletonGeometry(
+  totalH: number,
+  trunkH: number,
+  baseRadius: number,
+  canopyR: number,
+  branchCount: number,
+  branchSpread: number,
+  rootCount: number,
+  detailLevel: number,
+  rng: () => number,
+): { geometry: THREE.BufferGeometry; anchors: BranchCrownAnchor[] } {
+  const h = Math.max(0.35, trunkH);
+  const r0 = Math.max(0.04, baseRadius);
+  const leanX = (rng() * 2 - 1) * r0 * 1.35;
+  const leanZ = (rng() * 2 - 1) * r0 * 1.35;
+
+  const trunkCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0, 0, 0),
+    new THREE.Vector3(leanX * 0.45, h * 0.34, leanZ * 0.45),
+    new THREE.Vector3(leanX * 0.95, h * 0.68, leanZ * 0.9),
+    new THREE.Vector3(leanX * 0.72, h, leanZ * 0.72),
+  ]);
+
+  const geos: THREE.BufferGeometry[] = [];
+  const anchors: BranchCrownAnchor[] = [];
+
+  const mainTrunk = sweepTaperedSplineTube(
+    trunkCurve,
+    r0 * 1.18,
+    r0 * 0.48,
+    detailLevel >= 50 ? 14 : 10,
+    detailLevel >= 50 ? 12 : 9,
+    { rootFlare: 0.65, fluteCount: Math.max(4, rootCount || 4), clampMinY: 0, capStart: true, capEnd: true },
+  );
+  geos.push(mainTrunk);
+
+  // 1. Flared surface buttress roots sweeping cleanly onto y = 0
+  const effectiveRoots = detailLevel >= 35 ? rootCount : Math.min(rootCount, 3);
+  const rootStartAng = rng() * Math.PI * 2;
+  for (let i = 0; i < effectiveRoots; i++) {
+    const ang = rootStartAng + (i / Math.max(1, effectiveRoots)) * Math.PI * 2 + (rng() - 0.5) * 0.42;
+    const reach = r0 * (2.5 + rng() * 1.35);
+    const rootH = h * (0.20 + rng() * 0.12);
+    const c = Math.cos(ang);
+    const s = Math.sin(ang);
+    const sideBend = (rng() - 0.5) * 0.35;
+    const rootCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(c * r0 * 0.35, rootH, s * r0 * 0.35),
+      new THREE.Vector3(c * reach * 0.48 - s * reach * sideBend * 0.3, rootH * 0.42, s * reach * 0.48 + c * reach * sideBend * 0.3),
+      new THREE.Vector3(c * reach * 0.85, r0 * 0.20, s * reach * 0.85),
+      new THREE.Vector3(c * reach, r0 * 0.04, s * reach),
+    ]);
+    geos.push(
+      sweepTaperedSplineTube(rootCurve, r0 * 0.50, r0 * 0.14, 7, 7, {
+        clampMinY: 0,
+        capStart: false,
+        capEnd: true,
+      }),
+    );
+  }
+
+  // 2. Central crown leader bough
+  const topOrigin = trunkCurve.getPoint(0.92);
+  const leaderTip = new THREE.Vector3(
+    topOrigin.x + (rng() - 0.5) * canopyR * 0.25,
+    Math.min(totalH * 0.84, h + canopyR * 0.62),
+    topOrigin.z + (rng() - 0.5) * canopyR * 0.25,
+  );
+  const leaderCurve = new THREE.CatmullRomCurve3([
+    topOrigin.clone(),
+    topOrigin.clone().lerp(leaderTip, 0.52).add(new THREE.Vector3((rng() - 0.5) * r0, 0.05 * totalH, (rng() - 0.5) * r0)),
+    leaderTip,
+  ]);
+  geos.push(
+    sweepTaperedSplineTube(leaderCurve, r0 * 0.44, r0 * 0.14, 7, 8, {
+      clampMinY: 0,
+      capEnd: true,
+    }),
+  );
+  anchors.push({ tip: leaderTip, radiusScale: 0.92, isSecondary: false });
+
+  // 3. Golden-angle arching primary boughs + detail-gated secondary forks
+  const goldenAngle = Math.PI * (3 - Math.sqrt(5));
+  const boughPhase = rng() * Math.PI * 2;
+  const includeSubForks = detailLevel >= 45;
+
+  for (let b = 0; b < branchCount; b++) {
+    const frac = branchCount > 1 ? b / (branchCount - 1) : 0.5;
+    const attachT = THREE.MathUtils.lerp(0.62, 0.96, frac);
+    const origin = trunkCurve.getPoint(attachT);
+    const ang = boughPhase + b * goldenAngle + (rng() - 0.5) * 0.25;
+    const reach = canopyR * (0.68 + branchSpread * 0.68) * (0.86 + rng() * 0.26);
+    const rise = totalH * (0.20 + (1 - frac * 0.35) * 0.16) * (0.88 + rng() * 0.24);
+    const dirX = Math.cos(ang);
+    const dirZ = Math.sin(ang);
+
+    const midPt = new THREE.Vector3(
+      origin.x + dirX * reach * 0.52,
+      origin.y + rise * 0.62,
+      origin.z + dirZ * reach * 0.52,
+    );
+    const tipPt = new THREE.Vector3(
+      origin.x + dirX * reach,
+      Math.min(totalH * 0.86, origin.y + rise),
+      origin.z + dirZ * reach,
+    );
+
+    const boughCurve = new THREE.CatmullRomCurve3([origin.clone(), midPt, tipPt]);
+    const bStartR = r0 * THREE.MathUtils.lerp(0.50, 0.34, frac);
+    const bEndR = Math.max(0.016, bStartR * 0.30);
+
+    geos.push(
+      sweepTaperedSplineTube(
+        boughCurve,
+        bStartR,
+        bEndR,
+        detailLevel >= 50 ? 9 : 6,
+        detailLevel >= 50 ? 8 : 6,
+        { clampMinY: 0, capEnd: true },
+      ),
+    );
+    anchors.push({ tip: tipPt, radiusScale: 0.78 + rng() * 0.22, isSecondary: false });
+
+    if (includeSubForks) {
+      for (const side of [-1, 1] as const) {
+        const forkOrigin = boughCurve.getPoint(0.48 + (side > 0 ? 0.14 : 0));
+        const forkAng = ang + side * (0.58 + rng() * 0.28);
+        const forkReach = reach * (0.42 + rng() * 0.14);
+        const forkRise = rise * (0.46 + rng() * 0.18);
+        const fMid = new THREE.Vector3(
+          forkOrigin.x + Math.cos(forkAng) * forkReach * 0.52,
+          forkOrigin.y + forkRise * 0.58,
+          forkOrigin.z + Math.sin(forkAng) * forkReach * 0.52,
+        );
+        const fTip = new THREE.Vector3(
+          forkOrigin.x + Math.cos(forkAng) * forkReach,
+          Math.min(totalH * 0.88, forkOrigin.y + forkRise),
+          forkOrigin.z + Math.sin(forkAng) * forkReach,
+        );
+        const forkCurve = new THREE.CatmullRomCurve3([forkOrigin, fMid, fTip]);
+        geos.push(
+          sweepTaperedSplineTube(forkCurve, bStartR * 0.48, Math.max(0.012, bEndR * 0.65), 5, 6, {
+            clampMinY: 0,
+            capEnd: true,
+          }),
+        );
+        anchors.push({ tip: fTip, radiusScale: 0.56 + rng() * 0.16, isSecondary: true });
+      }
+    }
+  }
+
+  const merged = mergeGeometriesSafe(geos);
+  merged.computeBoundingBox();
+  const bb = merged.boundingBox!;
+  // Neutral luminance vertical gradient so both default wood palette AND user wood color overrides look clean
+  applyVerticalVertexGradient(
+    merged,
+    new THREE.Color(0.72, 0.72, 0.72),
+    new THREE.Color(0.90, 0.90, 0.90),
+    new THREE.Color(0.99, 0.99, 0.99),
+    bb.min.y,
+    Math.max(bb.min.y + 0.1, bb.max.y),
+  );
+  return { geometry: merged, anchors };
+}
+
+/**
  * Generates a stylized casual game tree (`stylized_tree`) with:
- * - Curved tapered organic trunk with flared root buttresses & branches
+ * - Curved tapered organic trunk with flared root buttresses & branches (or full branching skeleton in `shape: 'branching'`)
  * - Smooth multi-lobed inner canopy core (`name = 'canopy'`) with radial outward normals
  * - Lush scattered 3D stylized leaf-cluster particle cards (`name = 'canopy_leaves'`, O(1) subMinDetail toggle!)
  * - Optional root-collar stylized grass tufts (`name = 'base_grass_tufts'`)
@@ -606,26 +906,54 @@ export function buildStylizedTree(
   const defaultCanopyR =
     shape === 'cypress'
       ? totalH * 0.22
-      : shape === 'layered'
-        ? totalH * 0.36
-        : totalH * 0.34;
+      : shape === 'branching'
+        ? totalH * 0.42
+        : shape === 'layered'
+          ? totalH * 0.36
+          : totalH * 0.34;
   const canopyR = Math.max(0.14, p.canopyRadius ?? defaultCanopyR);
-  const trunkR = Math.max(0.035, p.trunkRadius ?? canopyR * 0.24);
+  const trunkR = Math.max(
+    0.035,
+    p.trunkRadius ?? (shape === 'branching' ? canopyR * 0.22 : canopyR * 0.24),
+  );
   const trunkH =
     shape === 'cypress'
       ? totalH * 0.24
-      : shape === 'layered'
-        ? totalH * 0.44
-        : totalH * 0.48;
+      : shape === 'branching'
+        ? totalH * 0.56
+        : shape === 'layered'
+          ? totalH * 0.44
+          : totalH * 0.48;
 
-  // 1. Curved Tapered Trunk with Flared Roots
+  // 1. Curved Tapered Trunk with Flared Roots (or full branching bough skeleton)
   const woodMat = ctx.materials.getMaterial('wood', {
     colorOverride: p.trunkColor,
     customMaterial: ctx.materialOverrides?.wood,
     vertexColors: true,
   });
-  const trunkGeo = createCurvedTrunkGeometry(trunkH, trunkR, rng);
-  group.add(createStyledMesh(trunkGeo, woodMat, 'trunk'));
+
+  let branchAnchors: BranchCrownAnchor[] = [];
+  if (shape === 'branching') {
+    const branchCount = Math.max(2, Math.min(8, p.branchCount ?? 5));
+    const branchSpread = Math.max(0.25, Math.min(1.2, p.branchSpread ?? 0.72));
+    const rootCount = Math.max(0, Math.min(8, p.rootCount ?? 5));
+    const built = createBranchingSkeletonGeometry(
+      totalH,
+      trunkH,
+      trunkR,
+      canopyR,
+      branchCount,
+      branchSpread,
+      rootCount,
+      ctx.detailLevel,
+      rng,
+    );
+    branchAnchors = built.anchors;
+    group.add(createStyledMesh(built.geometry, woodMat, 'trunk'));
+  } else {
+    const trunkGeo = createCurvedTrunkGeometry(trunkH, trunkR, rng);
+    group.add(createStyledMesh(trunkGeo, woodMat, 'trunk'));
+  }
 
   // 2. Multi-Lobed Inner Cloud Canopy Core (slightly tucked when leafParticles enabled so leaves pop!)
   const useLeafParticles = p.leafParticles !== false;
@@ -662,7 +990,42 @@ export function buildStylizedTree(
 
   let canopyCenterY = trunkH + canopyR * 0.75;
 
-  if (shape === 'cypress') {
+  if (shape === 'branching' && branchAnchors.length > 0) {
+    let sumY = 0;
+    for (let i = 0; i < branchAnchors.length; i++) {
+      const anchor = branchAnchors[i];
+      const padR = canopyR * (anchor.isSecondary ? 0.34 : 0.48) * anchor.radiusScale;
+      const padH = padR * 0.62;
+      const liftY = padH * 0.42; // Keep woody boughs cleanly visible underneath the crown pads!
+      const cy = anchor.tip.y + liftY;
+      sumY += cy;
+
+      pushLobe(
+        anchor.tip.x,
+        cy,
+        anchor.tip.z,
+        padR * 1.16,
+        padH,
+        padR * 1.12,
+      );
+
+      // Add a smaller offset twin cloudlet on primary boughs for organic silhouette break-up
+      if (!anchor.isSecondary) {
+        const subAng = rng() * Math.PI * 2;
+        const subDist = padR * 0.52;
+        const subR = padR * (0.64 + rng() * 0.16);
+        pushLobe(
+          anchor.tip.x + Math.cos(subAng) * subDist,
+          cy + padH * (0.18 + rng() * 0.22),
+          anchor.tip.z + Math.sin(subAng) * subDist,
+          subR * 1.12,
+          subR * 0.68,
+          subR * 1.08,
+        );
+      }
+    }
+    canopyCenterY = sumY / branchAnchors.length;
+  } else if (shape === 'cypress') {
     const foliageBot = trunkH * 0.65;
     const foliageSpan = Math.max(0.35, totalH - foliageBot);
     const stacks = Math.max(4, lobeCount);
@@ -777,6 +1140,17 @@ export function buildStylizedTree(
     canopyMat = resolveElementMaterial(element, ctx, 'foliage', {
       isPrimary: true,
       colorOverride: '#ffffff',
+      vertexColors: true,
+    });
+  } else if (hasUserFoliageColor) {
+    // Pure neutral luminance gradient when user overrides foliage color so custom hues tint faithfully
+    botCol = new THREE.Color(0.52, 0.52, 0.52);
+    midCol = new THREE.Color(0.86, 0.86, 0.86);
+    topCol = new THREE.Color(1.0, 1.0, 1.0);
+    applyVerticalVertexGradient(canopyGeo, botCol, midCol, topCol, bbox.min.y, bbox.max.y);
+    canopyMat = resolveElementMaterial(element, ctx, 'foliage', {
+      isPrimary: true,
+      colorOverride: p.canopyColor ?? element.colorOverride,
       vertexColors: true,
     });
   } else {

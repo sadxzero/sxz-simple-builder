@@ -362,4 +362,102 @@ describe('Stylized Foliage, Props & Geometry Registry', () => {
     expect(() => disposeObject3D(fullGroup)).not.toThrow();
     expect(() => disposeObject3D(lowGroup)).not.toThrow();
   });
+
+  it('builds stylized_tree shape="branching" with curved buttress roots, multi-bough skeleton, detail scaling, and pure user color override fidelity (Review Focus #4)', () => {
+    const bp = BuildingBlueprintSchema.parse({
+      slug: 'branch-tree',
+      name: 'Branch Tree',
+      footprint: { width: 4, depth: 4 },
+      elements: [
+        {
+          id: 'tr-branch',
+          name: 'Ancient Oak',
+          type: 'stylized_tree',
+          category: 'foliage',
+          position: [0, 0, 0],
+          params: {
+            shape: 'branching',
+            height: 2.6,
+            branchCount: 5,
+            branchSpread: 0.85,
+            rootCount: 4,
+            canopyTipColor: '#ffd166',
+            canopyShadowColor: '#2d5a27',
+            leafParticles: true,
+            grassTufts: true,
+            seed: 17,
+          },
+        },
+        {
+          id: 'tr-round',
+          name: 'Standard Tree',
+          type: 'stylized_tree',
+          category: 'foliage',
+          position: [0, 0, 0],
+          params: {
+            shape: 'round',
+            height: 2.6,
+            seed: 17,
+          },
+        },
+      ],
+    });
+
+    const ctxHigh = makeCtx(100);
+    const branchHigh = buildStylizedTree(bp.elements[0], ctxHigh);
+    const roundRef = buildStylizedTree(bp.elements[1], ctxHigh);
+    assertNoNaNVertices(branchHigh);
+
+    const trunkHigh = branchHigh.getObjectByName('trunk') as THREE.Mesh;
+    const roundTrunk = roundRef.getObjectByName('trunk') as THREE.Mesh;
+    expect(trunkHigh).toBeDefined();
+    expect(branchHigh.getObjectByName('canopy')).toBeDefined();
+    expect(branchHigh.getObjectByName('canopy_leaves')).toBeDefined();
+    expect(branchHigh.getObjectByName('base_grass_tufts')).toBeDefined();
+
+    // Branching skeleton must span significantly wider horizontally than a standard round trunk
+    const trunkBox = new THREE.Box3().setFromObject(trunkHigh);
+    const roundTrunkBox = new THREE.Box3().setFromObject(roundTrunk);
+    const branchSpanXZ = Math.max(
+      trunkBox.max.x - trunkBox.min.x,
+      trunkBox.max.z - trunkBox.min.z,
+    );
+    const roundSpanXZ = Math.max(
+      roundTrunkBox.max.x - roundTrunkBox.min.x,
+      roundTrunkBox.max.z - roundTrunkBox.min.z,
+    );
+    expect(branchSpanXZ).toBeGreaterThan(roundSpanXZ * 1.8);
+    expect(trunkBox.min.y).toBeGreaterThanOrEqual(-0.02);
+
+    // Detail level scales secondary branch forks cleanly
+    const ctxLow = makeCtx(25);
+    const branchLow = buildStylizedTree(bp.elements[0], ctxLow);
+    assertNoNaNVertices(branchLow);
+    const trunkLow = branchLow.getObjectByName('trunk') as THREE.Mesh;
+    expect(trunkHigh.geometry.getAttribute('position').count).toBeGreaterThan(
+      trunkLow.geometry.getAttribute('position').count,
+    );
+
+    // User color override must neutralize baked vertex color hues to grayscale so custom hue tints accurately
+    const overriddenEl = {
+      ...bp.elements[0],
+      customMaterial: { color: '#ff33aa' },
+    };
+    const branchOvr = buildStylizedTree(overriddenEl, ctxHigh);
+    const ovrCanopy = branchOvr.getObjectByName('canopy') as THREE.Mesh;
+    const ovrCol = ovrCanopy.geometry.getAttribute('color');
+    let maxChromaDiff = 0;
+    for (let i = 0; i < ovrCol.count; i++) {
+      const r = ovrCol.getX(i);
+      const g = ovrCol.getY(i);
+      const b = ovrCol.getZ(i);
+      maxChromaDiff = Math.max(
+        maxChromaDiff,
+        Math.abs(r - g),
+        Math.abs(g - b),
+        Math.abs(r - b),
+      );
+    }
+    expect(maxChromaDiff).toBeLessThan(0.06);
+  });
 });

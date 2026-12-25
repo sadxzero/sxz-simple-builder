@@ -359,6 +359,13 @@ export function getElementDetailBucket(
       return d >= 35 ? 'high' : 'low';
     }
 
+    case 'stylized_tree':
+      return element.params.shape === 'branching'
+        ? d >= 45
+          ? 'tree:branch:hi'
+          : 'tree:branch:lo'
+        : 'static';
+
     case 'masonry_base':
     case 'stone_stairs':
     case 'dormer':
@@ -371,7 +378,6 @@ export function getElementDetailBucket(
     case 'floating_rock_island':
     case 'curved_arcade_ring':
     case 'ornate_crown':
-    case 'stylized_tree':
     case 'stylized_bush':
     case 'flower_bed':
     case 'prop':
