@@ -749,4 +749,66 @@ describe('StudioStore undo/redo and non-destructive editing', () => {
     store.getState().renameGroup('cat:grp:wing_l', 'wing_l');
     expect(store.getState().studioState!.groups['cat:grp:wing_l']).toBeUndefined();
   });
+
+  it('sets, inherits, undoes, and resets individual 3D procedural surface fields across Slot, Category Group, and Element scopes (Review Focus #5)', () => {
+    const bp = BuildingBlueprintSchema.parse({
+      slug: 'proc-ui-store',
+      name: 'Proc UI Store',
+      footprint: { width: 4, depth: 4 },
+      elements: [
+        { id: 'w1', name: 'Wall', type: 'facade_wall', materialSlot: 'stone', groupId: 'tower', position: [0, 0, 0] },
+      ],
+    });
+    const store = createStudioStore();
+    store.getState().loadBuildingLocal(bp, createDefaultStudioState(bp));
+    expect(countManualEdits(store.getState().blueprint, store.getState().studioState)).toBe(0);
+
+    // 1. Slot scope set & single-field reset
+    store.getState().setMaterialOverride('stone', {
+      proceduralSurface: 'stone_moss',
+      surfaceScale: 1.6,
+      surfaceStrength: 0.75,
+      edgeWear: 0.45,
+      topCover: 0.55,
+      topCoverColor: '#5e9c38',
+      heightGradient: 0.35,
+    });
+    expect(store.getState().studioState!.materialOverrides.stone?.proceduralSurface).toBe('stone_moss');
+    expect(store.getState().studioState!.materialOverrides.stone?.topCover).toBe(0.55);
+
+    store.getState().resetMaterialProperty('stone', 'topCover');
+    expect(store.getState().studioState!.materialOverrides.stone?.topCover).toBeUndefined();
+    expect(store.getState().studioState!.materialOverrides.stone?.proceduralSurface).toBe('stone_moss');
+
+    // Undo restores topCover cleanly
+    store.getState().undo();
+    expect(store.getState().studioState!.materialOverrides.stone?.topCover).toBe(0.55);
+
+    // 2. Category group scope set & single-field reset
+    store.getState().setGroupMaterialOverride('cat:grp:tower', {
+      topCover: 0.85,
+      topCoverColor: '#f2f7ff',
+    });
+    expect(store.getState().studioState!.groups['cat:grp:tower']?.customMaterial?.topCoverColor).toBe('#f2f7ff');
+    store.getState().resetGroupMaterialProperty('cat:grp:tower', 'topCoverColor');
+    expect(store.getState().studioState!.groups['cat:grp:tower']?.customMaterial?.topCoverColor).toBeUndefined();
+    expect(store.getState().studioState!.groups['cat:grp:tower']?.customMaterial?.topCover).toBe(0.85);
+    store.getState().resetGroupMaterialProperty('cat:grp:tower', 'topCover');
+    expect(store.getState().studioState!.groups['cat:grp:tower']).toBeUndefined();
+
+    // 3. Element scope set & single-field reset
+    store.getState().setElementMaterialOverride('w1', {
+      edgeWear: 0.8,
+      heightGradient: 0.5,
+    });
+    store.getState().resetElementMaterialProperty('w1', 'edgeWear');
+    expect(store.getState().studioState!.elementOverrides['w1']?.customMaterial?.edgeWear).toBeUndefined();
+    expect(store.getState().studioState!.elementOverrides['w1']?.customMaterial?.heightGradient).toBe(0.5);
+    store.getState().resetElementMaterialProperty('w1', 'heightGradient');
+    expect(store.getState().studioState!.elementOverrides['w1']).toBeUndefined();
+
+    // Resetting slot clears back to 0 manual edits
+    store.getState().setMaterialOverride('stone', null);
+    expect(countManualEdits(store.getState().blueprint, store.getState().studioState)).toBe(0);
+  });
 });

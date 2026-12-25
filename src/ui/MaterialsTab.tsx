@@ -1,14 +1,26 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { RotateCcw, Sparkles, Waves, Layers, Folder, Pencil, Check } from 'lucide-react';
+import {
+  RotateCcw,
+  Sparkles,
+  Waves,
+  Layers,
+  Folder,
+  Pencil,
+  Check,
+  ChevronRight,
+  ChevronDown,
+} from 'lucide-react';
 import {
   DEFAULT_PALETTE,
   HAND_PAINT_STYLES,
   MATERIAL_SLOT_NAMES,
+  PROCEDURAL_SURFACE_TYPES,
   WaterSurfaceParamsSchema,
   type CustomMaterialOverride,
   type EnergyVfxParams,
   type HandPaintStyle,
   type MaterialSlotName,
+  type ProceduralSurfaceType,
   type WaterSurfaceParams,
 } from '../types/blueprint';
 import {
@@ -46,6 +58,17 @@ const HAND_PAINT_STYLE_LABELS: Record<HandPaintStyle, string> = {
   hatch: 'Штрихи',
   halftone: 'Растр',
 };
+
+const PROCEDURAL_SURFACE_LABELS: Record<ProceduralSurfaceType, string> = {
+  none: 'Выкл',
+  wood_grain: 'Дерево',
+  stone_moss: 'Камень',
+  plaster_stucco: 'Штукатурка',
+  bark: 'Кора',
+  shingle_grain: 'Черепица',
+};
+
+const DEFAULT_TOP_COVER_HEX = '#5e9c38';
 
 const WATER_SHAPE_LABELS: Record<WaterSurfaceParams['shape'], string> = {
   pond: 'Пруд',
@@ -105,6 +128,7 @@ export const MaterialsTab: React.FC = React.memo(() => {
   const [activeSlot, setActiveSlot] = useState<MaterialSlotName>('wall');
   const [editingSlotLabel, setEditingSlotLabel] = useState(false);
   const [slotLabelDraft, setSlotLabelDraft] = useState('');
+  const [procSectionOpen, setProcSectionOpen] = useState(false);
 
   // Granular selectors — NEVER subscribe to full studioState or call mergeBlueprintWithStudioState!
   const blueprint = useStudioStore((s) => s.blueprint);
@@ -851,11 +875,47 @@ export const MaterialsTab: React.FC = React.memo(() => {
         ? (inheritedGroupOverride.handPaintStyle ?? globalHandPaintStyle)
         : (blueprintSlotDefault?.handPaintStyle ?? globalHandPaintStyle);
 
+  const defaultProcSurface: ProceduralSurfaceType =
+    effectiveScope === 'slot'
+      ? (blueprintSlotDefault?.proceduralSurface ?? 'none')
+      : (inheritedGroupOverride.proceduralSurface ?? 'none');
+  const defaultSurfaceScale =
+    effectiveScope === 'slot'
+      ? (blueprintSlotDefault?.surfaceScale ?? 1.0)
+      : (inheritedGroupOverride.surfaceScale ?? 1.0);
+  const defaultSurfaceStrength =
+    effectiveScope === 'slot'
+      ? (blueprintSlotDefault?.surfaceStrength ?? 0.65)
+      : (inheritedGroupOverride.surfaceStrength ?? 0.65);
+  const defaultEdgeWear =
+    effectiveScope === 'slot'
+      ? (blueprintSlotDefault?.edgeWear ?? 0)
+      : (inheritedGroupOverride.edgeWear ?? 0);
+  const defaultTopCover =
+    effectiveScope === 'slot'
+      ? (blueprintSlotDefault?.topCover ?? 0)
+      : (inheritedGroupOverride.topCover ?? 0);
+  const defaultTopCoverColor =
+    effectiveScope === 'slot'
+      ? (blueprintSlotDefault?.topCoverColor ?? DEFAULT_TOP_COVER_HEX)
+      : (inheritedGroupOverride.topCoverColor ?? DEFAULT_TOP_COVER_HEX);
+  const defaultHeightGradient =
+    effectiveScope === 'slot'
+      ? (blueprintSlotDefault?.heightGradient ?? 0)
+      : (inheritedGroupOverride.heightGradient ?? 0);
+
   const currentColor = currentOverride.color ?? defaultColor;
   const currentRoughness = currentOverride.roughness ?? defaultRoughness;
   const currentMetalness = currentOverride.metalness ?? defaultMetalness;
   const currentHandPaint = currentOverride.handPaintBlend ?? defaultHandPaint;
   const currentHandPaintStyle = currentOverride.handPaintStyle ?? defaultHandPaintStyle;
+  const currentProcSurface = currentOverride.proceduralSurface ?? defaultProcSurface;
+  const currentSurfaceScale = currentOverride.surfaceScale ?? defaultSurfaceScale;
+  const currentSurfaceStrength = currentOverride.surfaceStrength ?? defaultSurfaceStrength;
+  const currentEdgeWear = currentOverride.edgeWear ?? defaultEdgeWear;
+  const currentTopCover = currentOverride.topCover ?? defaultTopCover;
+  const currentTopCoverColor = currentOverride.topCoverColor ?? defaultTopCoverColor;
+  const currentHeightGradient = currentOverride.heightGradient ?? defaultHeightGradient;
 
   const activeOverrideForMod =
     effectiveScope === 'slot' ? (userSlotOverride ?? {}) : currentOverride;
@@ -874,6 +934,33 @@ export const MaterialsTab: React.FC = React.memo(() => {
   const handPaintStyleModified =
     activeOverrideForMod.handPaintStyle !== undefined &&
     currentHandPaintStyle !== defaultHandPaintStyle;
+  const procSurfaceModified =
+    activeOverrideForMod.proceduralSurface !== undefined &&
+    currentProcSurface !== defaultProcSurface;
+  const surfaceScaleModified =
+    activeOverrideForMod.surfaceScale !== undefined &&
+    isParamModified(currentSurfaceScale, defaultSurfaceScale, 0.01);
+  const surfaceStrengthModified =
+    activeOverrideForMod.surfaceStrength !== undefined &&
+    isParamModified(currentSurfaceStrength, defaultSurfaceStrength, 0.005);
+  const edgeWearModified =
+    activeOverrideForMod.edgeWear !== undefined &&
+    isParamModified(currentEdgeWear, defaultEdgeWear, 0.005);
+  const topCoverModified =
+    activeOverrideForMod.topCover !== undefined &&
+    isParamModified(currentTopCover, defaultTopCover, 0.005);
+  const topCoverColorModified =
+    activeOverrideForMod.topCoverColor !== undefined &&
+    isParamModified(currentTopCoverColor, defaultTopCoverColor);
+  const heightGradientModified =
+    activeOverrideForMod.heightGradient !== undefined &&
+    isParamModified(currentHeightGradient, defaultHeightGradient, 0.005);
+
+  const hasAnyProcActive =
+    currentProcSurface !== 'none' ||
+    currentEdgeWear > 0.005 ||
+    currentTopCover > 0.005 ||
+    currentHeightGradient > 0.005;
 
   const updateCurrent = (patch: Partial<CustomMaterialOverride>) => {
     const base = effectiveScope === 'slot' ? (userSlotOverride ?? {}) : currentOverride;
@@ -1278,6 +1365,325 @@ export const MaterialsTab: React.FC = React.memo(() => {
             })}
           </div>
         </div>
+      </section>
+
+      {/* Collapsible 3D Triplanar Procedural Surface & Stylized Modifiers */}
+      <section className="p-3">
+        <button
+          type="button"
+          onClick={() => setProcSectionOpen((v) => !v)}
+          className="w-full flex items-center justify-between gap-2 text-left cursor-pointer group"
+        >
+          <span className="flex items-center gap-1.5 text-[12px] font-medium text-[#d8dbe3] group-hover:text-[#f2f3f5] transition-colors">
+            {procSectionOpen ? (
+              <ChevronDown className="w-3.5 h-3.5 text-[#686c77]" strokeWidth={1.6} />
+            ) : (
+              <ChevronRight className="w-3.5 h-3.5 text-[#686c77]" strokeWidth={1.6} />
+            )}
+            <span>Процедурная фактура (3D)</span>
+          </span>
+          <span className="flex items-center gap-1.5 shrink-0">
+            {currentProcSurface !== 'none' && (
+              <span className="text-[10.5px] text-[#9ea2ad]">
+                {PROCEDURAL_SURFACE_LABELS[currentProcSurface]}
+              </span>
+            )}
+            {hasAnyProcActive && (
+              <span
+                className="w-1.5 h-1.5 rounded-full bg-[#5b8ef0]"
+                title="Активна 3D-фактура или модификатор"
+              />
+            )}
+          </span>
+        </button>
+
+        {procSectionOpen && (
+          <div className="mt-3 space-y-3">
+            {/* 6-chip procedural 3D pattern selector */}
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between text-[11px]">
+                <span className="text-[#9ea2ad]">Паттерн (без UV-швов)</span>
+                <ParamResetButton
+                  modified={procSurfaceModified}
+                  onReset={() => resetProperty('proceduralSurface')}
+                  label="Паттерн фактуры"
+                  defaultLabel={PROCEDURAL_SURFACE_LABELS[defaultProcSurface]}
+                  paramId="material.proceduralSurface"
+                />
+              </div>
+              <div className="grid grid-cols-3 gap-1 p-0.5 rounded-lg bg-[#111215] border border-white/[0.08]">
+                {PROCEDURAL_SURFACE_TYPES.map((surface) => {
+                  const active = currentProcSurface === surface;
+                  return (
+                    <button
+                      key={surface}
+                      type="button"
+                      onClick={() => updateCurrent({ proceduralSurface: surface })}
+                      className={`h-6 px-1 rounded-md text-[10.5px] font-medium truncate transition-colors cursor-pointer ${
+                        active
+                          ? 'bg-[#262932] text-[#f2f3f5]'
+                          : 'text-[#9ea2ad] hover:text-[#f2f3f5]'
+                      }`}
+                    >
+                      {PROCEDURAL_SURFACE_LABELS[surface]}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {currentProcSurface !== 'none' && (
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="text-[#9ea2ad] truncate">Сила фактуры</span>
+                    <div className="flex items-center gap-0.5 shrink-0">
+                      <EditableNumber
+                        value={currentSurfaceStrength}
+                        min={0}
+                        max={1}
+                        step={0.05}
+                        decimals={0}
+                        displayScale={100}
+                        suffix="%"
+                        onChange={(surfaceStrength) => updateCurrent({ surfaceStrength })}
+                        ariaLabel="Сила фактуры"
+                        widthClass="w-10"
+                      />
+                      <ParamResetButton
+                        modified={surfaceStrengthModified}
+                        onReset={() => resetProperty('surfaceStrength')}
+                        label="Сила фактуры"
+                        defaultLabel={`${Math.round(defaultSurfaceStrength * 100)}%`}
+                        paramId="material.surfaceStrength"
+                      />
+                    </div>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={1}
+                    step={0.05}
+                    value={currentSurfaceStrength}
+                    style={{ '--slider-pct': `${currentSurfaceStrength * 100}%` } as React.CSSProperties}
+                    onPointerDown={beginHistoryBatch}
+                    onPointerUp={endHistoryBatch}
+                    onBlur={endHistoryBatch}
+                    onChange={(e) =>
+                      updateCurrent({ surfaceStrength: parseFloat(e.target.value) })
+                    }
+                    className="studio-slider w-full"
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="text-[#9ea2ad] truncate">Масштаб</span>
+                    <div className="flex items-center gap-0.5 shrink-0">
+                      <EditableNumber
+                        value={currentSurfaceScale}
+                        min={0.25}
+                        max={6}
+                        step={0.05}
+                        decimals={2}
+                        onChange={(surfaceScale) => updateCurrent({ surfaceScale })}
+                        ariaLabel="Масштаб фактуры"
+                        widthClass="w-11"
+                      />
+                      <ParamResetButton
+                        modified={surfaceScaleModified}
+                        onReset={() => resetProperty('surfaceScale')}
+                        label="Масштаб фактуры"
+                        defaultLabel={defaultSurfaceScale.toFixed(2)}
+                        paramId="material.surfaceScale"
+                      />
+                    </div>
+                  </div>
+                  <input
+                    type="range"
+                    min={0.25}
+                    max={6}
+                    step={0.05}
+                    value={currentSurfaceScale}
+                    style={{
+                      '--slider-pct': `${((currentSurfaceScale - 0.25) / 5.75) * 100}%`,
+                    } as React.CSSProperties}
+                    onPointerDown={beginHistoryBatch}
+                    onPointerUp={endHistoryBatch}
+                    onBlur={endHistoryBatch}
+                    onChange={(e) =>
+                      updateCurrent({ surfaceScale: parseFloat(e.target.value) })
+                    }
+                    className="studio-slider w-full"
+                  />
+                </div>
+              </div>
+            )}
+
+            {/* Edge wear / curvature highlight */}
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between text-[11px]">
+                <span className="text-[#9ea2ad]">Подсветка граней</span>
+                <div className="flex items-center gap-0.5">
+                  <EditableNumber
+                    value={currentEdgeWear}
+                    min={0}
+                    max={1}
+                    step={0.05}
+                    decimals={0}
+                    displayScale={100}
+                    suffix="%"
+                    onChange={(edgeWear) => updateCurrent({ edgeWear })}
+                    ariaLabel="Подсветка граней"
+                  />
+                  <ParamResetButton
+                    modified={edgeWearModified}
+                    onReset={() => resetProperty('edgeWear')}
+                    label="Подсветка граней"
+                    defaultLabel={`${Math.round(defaultEdgeWear * 100)}%`}
+                    paramId="material.edgeWear"
+                  />
+                </div>
+              </div>
+              <input
+                type="range"
+                min={0}
+                max={1}
+                step={0.05}
+                value={currentEdgeWear}
+                style={{ '--slider-pct': `${currentEdgeWear * 100}%` } as React.CSSProperties}
+                onPointerDown={beginHistoryBatch}
+                onPointerUp={endHistoryBatch}
+                onBlur={endHistoryBatch}
+                onChange={(e) => updateCurrent({ edgeWear: parseFloat(e.target.value) })}
+                className="studio-slider w-full"
+              />
+            </div>
+
+            {/* Upward-normal top cover (moss / snow) */}
+            <div className="space-y-2">
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between text-[11px]">
+                  <span className="text-[#9ea2ad]">Покрытие верха (мох/снег)</span>
+                  <div className="flex items-center gap-0.5">
+                    <EditableNumber
+                      value={currentTopCover}
+                      min={0}
+                      max={1}
+                      step={0.05}
+                      decimals={0}
+                      displayScale={100}
+                      suffix="%"
+                      onChange={(topCover) => updateCurrent({ topCover })}
+                      ariaLabel="Покрытие верха"
+                    />
+                    <ParamResetButton
+                      modified={topCoverModified}
+                      onReset={() => resetProperty('topCover')}
+                      label="Покрытие верха"
+                      defaultLabel={`${Math.round(defaultTopCover * 100)}%`}
+                      paramId="material.topCover"
+                    />
+                  </div>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={1}
+                  step={0.05}
+                  value={currentTopCover}
+                  style={{ '--slider-pct': `${currentTopCover * 100}%` } as React.CSSProperties}
+                  onPointerDown={beginHistoryBatch}
+                  onPointerUp={endHistoryBatch}
+                  onBlur={endHistoryBatch}
+                  onChange={(e) => updateCurrent({ topCover: parseFloat(e.target.value) })}
+                  className="studio-slider w-full"
+                />
+              </div>
+
+              {currentTopCover > 0.005 && (
+                <div className="flex items-center justify-between gap-2 pl-1">
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-[11px] text-[#9ea2ad]">Цвет покрытия</span>
+                    <button
+                      type="button"
+                      onClick={() => updateCurrent({ topCoverColor: '#5e9c38' })}
+                      className="w-3.5 h-3.5 rounded-[4px] bg-[#5e9c38] ring-1 ring-inset ring-white/25 hover:scale-110 transition-transform cursor-pointer"
+                      title="Мох (#5e9c38)"
+                      aria-label="Пресет цвета: мох"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => updateCurrent({ topCoverColor: '#f2f7ff' })}
+                      className="w-3.5 h-3.5 rounded-[4px] bg-[#f2f7ff] ring-1 ring-inset ring-black/25 hover:scale-110 transition-transform cursor-pointer"
+                      title="Снег (#f2f7ff)"
+                      aria-label="Пресет цвета: снег"
+                    />
+                  </div>
+                  <div className="flex items-center gap-1">
+                    <ParamResetButton
+                      modified={topCoverColorModified}
+                      onReset={() => resetProperty('topCoverColor')}
+                      label="Цвет покрытия"
+                      defaultLabel={defaultTopCoverColor.toLowerCase()}
+                      paramId="material.topCoverColor"
+                    />
+                    <EditableHexColor
+                      value={currentTopCoverColor}
+                      fallback={DEFAULT_TOP_COVER_HEX}
+                      onChange={(topCoverColor) => updateCurrent({ topCoverColor })}
+                      ariaLabel="Цвет покрытия"
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Building-scale ground-to-crown height gradient */}
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between text-[11px]">
+                <span className="text-[#9ea2ad]">Градиент высоты</span>
+                <div className="flex items-center gap-0.5">
+                  <EditableNumber
+                    value={currentHeightGradient}
+                    min={0}
+                    max={1}
+                    step={0.05}
+                    decimals={0}
+                    displayScale={100}
+                    suffix="%"
+                    onChange={(heightGradient) => updateCurrent({ heightGradient })}
+                    ariaLabel="Градиент высоты"
+                  />
+                  <ParamResetButton
+                    modified={heightGradientModified}
+                    onReset={() => resetProperty('heightGradient')}
+                    label="Градиент высоты"
+                    defaultLabel={`${Math.round(defaultHeightGradient * 100)}%`}
+                    paramId="material.heightGradient"
+                  />
+                </div>
+              </div>
+              <input
+                type="range"
+                min={0}
+                max={1}
+                step={0.05}
+                value={currentHeightGradient}
+                style={{
+                  '--slider-pct': `${currentHeightGradient * 100}%`,
+                } as React.CSSProperties}
+                onPointerDown={beginHistoryBatch}
+                onPointerUp={endHistoryBatch}
+                onBlur={endHistoryBatch}
+                onChange={(e) =>
+                  updateCurrent({ heightGradient: parseFloat(e.target.value) })
+                }
+                className="studio-slider w-full"
+              />
+            </div>
+          </div>
+        )}
       </section>
 
       {/* Auto-PBR Texture Uploader & 5-Tile Map Strip */}
