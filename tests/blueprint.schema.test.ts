@@ -78,8 +78,8 @@ describe('Blueprint & StudioState schemas', () => {
     expect(DEFAULT_STUDIO_STATE.detailLevel).toBe(100);
   });
 
-  it('supports all 28 generator types and assigns category default minDetail values', () => {
-    expect(GENERATOR_TYPES).toHaveLength(28);
+  it('supports all 29 generator types and assigns category default minDetail values', () => {
+    expect(GENERATOR_TYPES).toHaveLength(29);
     expect(MATERIAL_SLOT_NAMES).toEqual([
       'wall',
       'roof',
@@ -123,6 +123,7 @@ describe('Blueprint & StudioState schemas', () => {
       { id: 'e23', name: 'Curved Horn', type: 'tapered_curve', category: 'trim', params: { points: [[0, 0, 0], [0.2, 0.6, 0], [0, 1.2, 0]], radiusStart: 0.2, radiusEnd: 0.01 } },
       { id: 'e24', name: 'Pond Water', type: 'water_surface', category: 'prop', params: { shape: 'pond', width: 1.8, depth: 1.4 } },
       { id: 'e25', name: 'Hewn Timber', type: 'organic_timber', category: 'structure', params: { variant: 'truss', width: 2.6, height: 1.3 } },
+      { id: 'e26', name: 'Layered Rock', type: 'layered_rock', category: 'prop', params: { variant: 'cluster', width: 2.0, depth: 1.6, height: 1.1 } },
     ];
 
     const parsed = samples.map((s) => BlueprintElementSchema.parse(s));

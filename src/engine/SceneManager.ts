@@ -647,14 +647,15 @@ export class SceneManager {
       el.type === 'tapered_curve' ||
       el.type === 'floating_rock_island' ||
       el.type === 'stylized_tree' ||
-      el.type === 'organic_timber';
+      el.type === 'organic_timber' ||
+      el.type === 'layered_rock';
     let bakedColorOvr = '';
     if (isBakedVertexColorType) {
       const slotKey =
         el.materialSlot ??
         (el.type === 'tapered_curve'
           ? 'trim'
-          : el.type === 'floating_rock_island'
+          : el.type === 'floating_rock_island' || el.type === 'layered_rock'
             ? 'stone'
             : el.type === 'organic_timber'
               ? 'wood'

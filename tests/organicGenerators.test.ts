@@ -4,11 +4,13 @@ import {
   BuildingBlueprintSchema,
   DEFAULT_PALETTE,
   GENERATOR_TYPES,
+  LayeredRockParamsSchema,
   OrganicTimberParamsSchema,
   type MaterialSlotName,
 } from '../src/types/blueprint';
 import {
   GENERATOR_REGISTRY,
+  buildLayeredRock,
   buildOrganicTimber,
   type GeometryBuildContext,
   type MaterialOptions,
@@ -208,5 +210,120 @@ describe('Organic Timber Generator #28 (Task 4)', () => {
       }
     });
     expect(checked).toBe(true);
+  });
+});
+
+
+describe('Layered Rock Generator #29 (Task 5)', () => {
+  it('registers layered_rock in GENERATOR_TYPES and validates LayeredRockParamsSchema', () => {
+    expect(GENERATOR_TYPES).toContain('layered_rock');
+    expect(GENERATOR_REGISTRY.layered_rock).toBeTypeOf('function');
+
+    const defaults = LayeredRockParamsSchema.parse({});
+    expect(defaults.variant).toBe('boulder');
+    expect(defaults.layers).toBeGreaterThanOrEqual(2);
+    expect(() => LayeredRockParamsSchema.parse({ width: 0 })).toThrow();
+    expect(() => LayeredRockParamsSchema.parse({ cragginess: 2 })).toThrow();
+  });
+
+  it('builds boulder, cluster, and cliff_ledge variants grounded cleanly with mossCap and detail-gated grassTufts (Review Focus #4)', () => {
+    const bp = BuildingBlueprintSchema.parse({
+      slug: 'rocks-test',
+      name: 'Rocks Test',
+      footprint: { width: 6, depth: 6 },
+      elements: [
+        {
+          id: 'rk-boulder',
+          name: 'Mossy Boulder',
+          type: 'layered_rock',
+          category: 'prop',
+          params: { variant: 'boulder', width: 1.4, depth: 1.1, height: 0.9, layers: 4, cragginess: 0.35, mossCap: true, grassTufts: true, seed: 3 },
+        },
+        {
+          id: 'rk-cluster',
+          name: 'Rock Cluster',
+          type: 'layered_rock',
+          category: 'prop',
+          params: { variant: 'cluster', width: 2.2, depth: 1.8, height: 1.3, layers: 4, rockCount: 5, mossCap: true, grassTufts: true, seed: 7 },
+        },
+        {
+          id: 'rk-cliff',
+          name: 'Waterfall Cliff Ledge',
+          type: 'layered_rock',
+          category: 'structure',
+          params: { variant: 'cliff_ledge', width: 2.6, depth: 1.6, height: 1.8, layers: 5, mossCap: true, grassTufts: true, seed: 11 },
+        },
+      ],
+    });
+
+    const ctxHigh = makeCtx(100);
+
+    for (const el of bp.elements) {
+      const rock = buildLayeredRock(el, ctxHigh);
+      const info = assertCleanFiniteMeshTree(rock);
+      expect(info.box.min.y).toBeGreaterThanOrEqual(-0.02);
+      expect(rock.getObjectByName('moss_cap')).toBeDefined();
+      const tufts = rock.getObjectByName('rock_grass_tufts');
+      expect(tufts).toBeDefined();
+      expect(tufts?.visible).toBe(true);
+    }
+
+    // Grass tufts toggle off at low detailLevel
+    const lowRock = buildLayeredRock(bp.elements[0], makeCtx(25));
+    assertCleanFiniteMeshTree(lowRock);
+    const lowTufts = lowRock.getObjectByName('rock_grass_tufts');
+    expect(lowTufts === undefined || lowTufts.visible === false).toBe(true);
+  });
+
+  it('produces deterministic distinct geometry per seed and neutralizes baked rock color on user color override (Review Focus #4)', () => {
+    const bp = BuildingBlueprintSchema.parse({
+      slug: 'rocks-seed',
+      name: 'Rocks Seed',
+      footprint: { width: 4, depth: 4 },
+      elements: [
+        {
+          id: 'rk-a',
+          name: 'Rock A',
+          type: 'layered_rock',
+          category: 'prop',
+          params: { variant: 'boulder', width: 1.5, depth: 1.2, height: 1.0, rockColor: '#8d7b68', creviceColor: '#3a3028', seed: 1 },
+        },
+        {
+          id: 'rk-b',
+          name: 'Rock B',
+          type: 'layered_rock',
+          category: 'prop',
+          params: { variant: 'boulder', width: 1.5, depth: 1.2, height: 1.0, rockColor: '#8d7b68', creviceColor: '#3a3028', seed: 42 },
+        },
+      ],
+    });
+
+    const ctx = makeCtx(100);
+    const rockA1 = buildLayeredRock(bp.elements[0], ctx);
+    const rockA2 = buildLayeredRock(bp.elements[0], ctx);
+    const rockB = buildLayeredRock(bp.elements[1], ctx);
+
+    const posA1 = (rockA1.getObjectByName('layered_rock_mass') as THREE.Mesh).geometry.getAttribute('position');
+    const posA2 = (rockA2.getObjectByName('layered_rock_mass') as THREE.Mesh).geometry.getAttribute('position');
+    const posB = (rockB.getObjectByName('layered_rock_mass') as THREE.Mesh).geometry.getAttribute('position');
+
+    expect(posA1.getX(5)).toBeCloseTo(posA2.getX(5), 6);
+    expect(Math.abs(posA1.getX(5) - posB.getX(5)) + Math.abs(posA1.getZ(5) - posB.getZ(5))).toBeGreaterThan(0.001);
+
+    // User color override neutralizes rockColor/creviceColor to grayscale luminance
+    const ovrRock = buildLayeredRock(
+      { ...bp.elements[0], customMaterial: { color: '#5588ff' } },
+      ctx,
+    );
+    const ovrMesh = ovrRock.getObjectByName('layered_rock_mass') as THREE.Mesh;
+    const ovrCol = ovrMesh.geometry.getAttribute('color');
+    let maxChromaDiff = 0;
+    for (let i = 0; i < ovrCol.count; i++) {
+      const r = ovrCol.getX(i);
+      const g = ovrCol.getY(i);
+      const b = ovrCol.getZ(i);
+      maxChromaDiff = Math.max(maxChromaDiff, Math.abs(r - g), Math.abs(g - b), Math.abs(r - b));
+    }
+    expect(maxChromaDiff).toBeLessThan(0.06);
   });
 });

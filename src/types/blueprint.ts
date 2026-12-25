@@ -95,6 +95,7 @@ export const GENERATOR_TYPES = [
   'tapered_curve',
   'water_surface',
   'organic_timber',
+  'layered_rock',
 ] as const;
 
 export const GeneratorTypeSchema = z.enum(GENERATOR_TYPES);
@@ -628,6 +629,25 @@ export const OrganicTimberParamsSchema = z.object({
 });
 export type OrganicTimberParams = z.infer<typeof OrganicTimberParamsSchema>;
 
+export const LAYERED_ROCK_VARIANTS = ['boulder', 'cluster', 'cliff_ledge'] as const;
+
+export const LayeredRockParamsSchema = z.object({
+  variant: z.enum(LAYERED_ROCK_VARIANTS).default('boulder'),
+  width: z.number().positive().default(1.6),
+  depth: z.number().positive().default(1.3),
+  height: z.number().positive().default(1.0),
+  layers: z.number().int().min(2).max(8).default(4),
+  rockCount: z.number().int().min(2).max(10).default(5),
+  cragginess: z.number().min(0).max(0.8).default(0.32),
+  mossCap: z.boolean().default(true),
+  mossColor: z.string().optional(),
+  grassTufts: z.boolean().default(true),
+  rockColor: z.string().optional(),
+  creviceColor: z.string().optional(),
+  seed: z.number().int().default(1),
+});
+export type LayeredRockParams = z.infer<typeof LayeredRockParamsSchema>;
+
 export interface ParamsByType {
   masonry_base: MasonryBaseParams;
   stone_stairs: StoneStairsParams;
@@ -657,6 +677,7 @@ export interface ParamsByType {
   tapered_curve: TaperedCurveParams;
   water_surface: WaterSurfaceParams;
   organic_timber: OrganicTimberParams;
+  layered_rock: LayeredRockParams;
 }
 
 export type ElementParams = {
@@ -855,6 +876,11 @@ const RawBlueprintElementSchema = z.discriminatedUnion('type', [
     ...BlueprintElementBaseFields,
     type: z.literal('organic_timber'),
     params: OrganicTimberParamsSchema.prefault({}),
+  }),
+  z.object({
+    ...BlueprintElementBaseFields,
+    type: z.literal('layered_rock'),
+    params: LayeredRockParamsSchema.prefault({}),
   }),
 ]);
 

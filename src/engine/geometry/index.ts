@@ -16,6 +16,7 @@ import { buildFloatingRockIsland } from './floatingRockIsland';
 import { buildTaperedCurve } from './taperedCurve';
 import { buildWaterSurface } from './waterSurface';
 import { buildOrganicTimber } from './organicTimber';
+import { buildLayeredRock } from './layeredRock';
 import { buildFlowerBed, buildStylizedBush, buildStylizedTree } from './foliage';
 import { buildGatehouse } from './gatehouse';
 import { buildMasonryBase, buildStoneStairs } from './masonryBase';
@@ -67,6 +68,7 @@ export { buildEnergyVfx } from './energyVfx';
 export { buildTaperedCurve } from './taperedCurve';
 export { buildWaterSurface } from './waterSurface';
 export { buildOrganicTimber } from './organicTimber';
+export { buildLayeredRock } from './layeredRock';
 export { buildOrnateCrown } from './ornateCrown';
 export { buildStylizedTree, buildStylizedBush, buildFlowerBed } from './foliage';
 export {
@@ -105,6 +107,7 @@ export const GENERATOR_REGISTRY: GeneratorRegistry = {
   tapered_curve: buildTaperedCurve,
   water_surface: buildWaterSurface,
   organic_timber: buildOrganicTimber,
+  layered_rock: buildLayeredRock,
 };
 
 /**
