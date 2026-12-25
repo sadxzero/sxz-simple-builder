@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import * as THREE from 'three';
 import {
   BuildingBlueprintSchema,
   CustomMaterialOverrideSchema,
   DEFAULT_LIGHTING,
+  DEFAULT_PALETTE,
   LightingConfigSchema,
   StudioStateSchema,
   StylizedTreeParamsSchema,
@@ -13,6 +15,10 @@ import {
   mergeBlueprintWithStudioState,
 } from '../src/engine/stateMerge';
 import { countManualEdits } from '../src/store/studioStore';
+import {
+  StylizedMaterialLibrary,
+  type StylizedUniforms,
+} from '../src/engine/StylizedMaterials';
 
 describe('Painterly Gouache & Impasto Schema Defaults & Bake (Task 1)', () => {
   it('defaults all new lighting and material painterly fields to exact no-ops (Review Focus #1)', () => {
@@ -95,5 +101,108 @@ describe('Painterly Gouache & Impasto Schema Defaults & Bake (Task 1)', () => {
     expect(merged.lighting.foliageTranslucency).toBe(0.7);
     expect(merged.elements[0].customMaterial?.brushNormalStrength).toBe(0.7);
     expect(merged.elements[0].customMaterial?.brushFacets).toBe(0.55);
+  });
+});
+
+
+describe('3D Voronoi Painted Normals, Hue-Shifted Gouache Light Ramp & Backlit SSS (Task 2)', () => {
+  it('initializes painterly & impasto uniforms to exact no-ops and tags foliage/grass slots cleanly (Review Focus #1)', () => {
+    const lib = new StylizedMaterialLibrary(DEFAULT_PALETTE);
+    const wallMat = lib.getMaterial('wall');
+    const foliageMat = lib.getMaterial('foliage');
+    const grassMat = lib.getMaterial('grass');
+
+    const wu = wallMat.userData.stylizedUniforms as StylizedUniforms;
+    const fu = foliageMat.userData.stylizedUniforms as StylizedUniforms;
+    const gu = grassMat.userData.stylizedUniforms as StylizedUniforms;
+
+    expect(wu.uBrushNormalStrength.value).toBe(0);
+    expect(wu.uBrushNormalScale.value).toBeCloseTo(2.0, 4);
+    expect(wu.uBrushFacets.value).toBe(0);
+    expect(wu.uTranslucency.value).toBe(0);
+    expect(wu.uGlobalPainterly.value).toBe(0);
+    expect(wu.uGlobalPainterlyBands.value).toBe(0);
+    expect(wu.uGlobalFoliageSSS.value).toBe(0);
+    expect(wu.uIsFoliageSlot.value).toBe(0);
+    expect(fu.uIsFoliageSlot.value).toBe(1);
+    expect(gu.uIsFoliageSlot.value).toBe(1);
+    lib.dispose();
+  });
+
+  it('syncs per-material painted normals & global gouache lighting uniforms in place', () => {
+    const lib = new StylizedMaterialLibrary(DEFAULT_PALETTE);
+    const slotMat = lib.getMaterial('wall');
+    const elMat = lib.getMaterial('wall', { elementKey: 'cone-1' });
+
+    lib.syncAllOverrides(
+      DEFAULT_PALETTE,
+      {
+        wall: {
+          brushNormalStrength: 0.75,
+          brushNormalScale: 3.2,
+          brushFacets: 0.55,
+          translucency: 0.2,
+        },
+      },
+      {
+        'cone-1': {
+          brushFacets: 0.85,
+        },
+      },
+    );
+
+    lib.setPainterlyLightingConfig({
+      painterlyLighting: 0.82,
+      painterlyBands: 0.58,
+      painterlyShadowColor: '#3d6fa8',
+      foliageTranslucency: 0.72,
+      sunAzimuth: -48,
+      sunElevation: 45,
+    });
+
+    const su = slotMat.userData.stylizedUniforms as StylizedUniforms;
+    const eu = elMat.userData.stylizedUniforms as StylizedUniforms;
+
+    expect(su.uBrushNormalStrength.value).toBeCloseTo(0.75, 4);
+    expect(su.uBrushNormalScale.value).toBeCloseTo(3.2, 4);
+    expect(su.uBrushFacets.value).toBeCloseTo(0.55, 4);
+    expect(su.uTranslucency.value).toBeCloseTo(0.2, 4);
+    expect(eu.uBrushNormalStrength.value).toBeCloseTo(0.75, 4);
+    expect(eu.uBrushFacets.value).toBeCloseTo(0.85, 4);
+
+    expect(su.uGlobalPainterly.value).toBeCloseTo(0.82, 4);
+    expect(su.uGlobalPainterlyBands.value).toBeCloseTo(0.58, 4);
+    expect(su.uGlobalPainterlyShadow.value.getHexString()).toBe('3d6fa8');
+    expect(su.uGlobalFoliageSSS.value).toBeCloseTo(0.72, 4);
+    expect(su.uSunDirection.value.length()).toBeCloseTo(1.0, 4);
+    expect(su.uSunDirection.value.y).toBeGreaterThan(0.5);
+    lib.dispose();
+  });
+
+  it('injects 3D Voronoi painted normals, gouache ramp, backlit SSS, and NaN-safe pow guards into v5 GLSL (Review Focus #3)', () => {
+    const lib = new StylizedMaterialLibrary(DEFAULT_PALETTE);
+    const mat = lib.getMaterial('wall');
+    const mockShader = {
+      uniforms: {} as Record<string, { value: unknown }>,
+      vertexShader: `#include <common>\n#include <beginnormal_vertex>\n#include <begin_vertex>`,
+      fragmentShader: `#include <common>\n#include <color_fragment>\n#include <roughnessmap_fragment>\n#include <normal_fragment_maps>\n#include <opaque_fragment>`,
+    };
+    mat.onBeforeCompile(
+      mockShader as unknown as THREE.WebGLProgramParametersWithUniforms,
+      {} as THREE.WebGLRenderer,
+    );
+
+    expect(mat.customProgramCacheKey()).toBe('stylized_hand_paint_pbr_v5');
+    expect(mockShader.uniforms.uBrushNormalStrength).toBeDefined();
+    expect(mockShader.uniforms.uBrushFacets).toBeDefined();
+    expect(mockShader.uniforms.uGlobalPainterly).toBeDefined();
+    expect(mockShader.uniforms.uGlobalPainterlyShadow).toBeDefined();
+    expect(mockShader.uniforms.uSunDirection).toBeDefined();
+    expect(mockShader.fragmentShader).toContain('hpVoronoi3D');
+    expect(mockShader.fragmentShader).toContain('uBrushFacets');
+    expect(mockShader.fragmentShader).toContain('uGlobalPainterlyShadow');
+    expect(mockShader.fragmentShader).toContain('uGlobalFoliageSSS');
+    expect(mockShader.fragmentShader).not.toMatch(/pow\(\s*clamp\([^;]*,\s*0\.0\s*,/);
+    lib.dispose();
   });
 });

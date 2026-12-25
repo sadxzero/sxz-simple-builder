@@ -224,7 +224,13 @@ function lightingConfigsEqual(a: LightingConfig | null, b: LightingConfig): bool
     a.exposure === b.exposure &&
     a.handPaintStrength === b.handPaintStrength &&
     a.handPaintStyle === b.handPaintStyle &&
-    a.envIntensity === b.envIntensity
+    a.envIntensity === b.envIntensity &&
+    a.painterlyLighting === b.painterlyLighting &&
+    a.painterlyBands === b.painterlyBands &&
+    a.painterlyShadowColor === b.painterlyShadowColor &&
+    a.kuwaharaStrength === b.kuwaharaStrength &&
+    a.kuwaharaRadius === b.kuwaharaRadius &&
+    a.foliageTranslucency === b.foliageTranslucency
   );
 }
 
@@ -937,6 +943,7 @@ export class SceneManager {
     if (lightingChanged) {
       this.materialLibrary.setHandPaintStrength(mergedLighting.handPaintStrength);
       this.materialLibrary.setHandPaintStyle(mergedLighting.handPaintStyle ?? 'combo');
+      this.materialLibrary.setPainterlyLightingConfig(mergedLighting);
     }
 
     // 3. Whole-building Y-axis rotation in place (0 geometry rebuilds, 0 bounds traversal!)

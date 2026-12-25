@@ -1,12 +1,15 @@
 import * as THREE from 'three';
 import {
+  DEFAULT_LIGHTING,
   DEFAULT_PALETTE,
   type CustomMaterialOverride,
   type CustomTextureConfig,
   type HandPaintStyle,
+  type LightingConfig,
   type MaterialSlotName,
   type ProceduralSurfaceType,
 } from '../types/blueprint';
+import { computeSunPosition } from './LightingRig';
 
 const HAND_PAINT_STYLE_INDEX: Record<HandPaintStyle, number> = {
   combo: 0,
@@ -654,6 +657,16 @@ export interface StylizedUniforms {
   uTopCoverColor: { value: THREE.Color };
   uHeightGradStrength: { value: number };
   uBuildingHeight: { value: number };
+  uBrushNormalStrength: { value: number };
+  uBrushNormalScale: { value: number };
+  uBrushFacets: { value: number };
+  uTranslucency: { value: number };
+  uGlobalPainterly: { value: number };
+  uGlobalPainterlyBands: { value: number };
+  uGlobalPainterlyShadow: { value: THREE.Color };
+  uGlobalFoliageSSS: { value: number };
+  uSunDirection: { value: THREE.Vector3 };
+  uIsFoliageSlot: { value: number };
 }
 
 interface CachedMaterialEntry {
@@ -669,12 +682,22 @@ interface CachedMaterialEntry {
   loadingUrl?: string;
 }
 
+interface SharedPainterlyGlobals {
+  painterly: { value: number };
+  painterlyBands: { value: number };
+  painterlyShadow: { value: THREE.Color };
+  foliageSSS: { value: number };
+  sunDirection: { value: THREE.Vector3 };
+}
+
 function attachHandPaintShader(
   material: THREE.MeshStandardMaterial,
   globalStrengthUniform: { value: number },
   globalStyleUniform: { value: number },
   buildingRotCSUniform: { value: THREE.Vector2 },
   buildingHeightUniform: { value: number },
+  painterlyGlobals: SharedPainterlyGlobals,
+  isFoliageSlot: boolean,
   gradientTop: number,
   gradientBottom: number,
   materialBlend: number,
@@ -697,9 +720,19 @@ function attachHandPaintShader(
     uTopCoverColor: { value: new THREE.Color(DEFAULT_TOP_COVER_COLOR) },
     uHeightGradStrength: { value: 0 },
     uBuildingHeight: buildingHeightUniform,
+    uBrushNormalStrength: { value: 0 },
+    uBrushNormalScale: { value: 2.0 },
+    uBrushFacets: { value: 0 },
+    uTranslucency: { value: 0 },
+    uGlobalPainterly: painterlyGlobals.painterly,
+    uGlobalPainterlyBands: painterlyGlobals.painterlyBands,
+    uGlobalPainterlyShadow: painterlyGlobals.painterlyShadow,
+    uGlobalFoliageSSS: painterlyGlobals.foliageSSS,
+    uSunDirection: painterlyGlobals.sunDirection,
+    uIsFoliageSlot: { value: isFoliageSlot ? 1.0 : 0.0 },
   };
 
-  material.customProgramCacheKey = () => 'stylized_hand_paint_pbr_v4';
+  material.customProgramCacheKey = () => 'stylized_hand_paint_pbr_v5';
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uGlobalHandPaint = uniforms.uGlobalHandPaint;
     shader.uniforms.uMaterialHandPaintBlend = uniforms.uMaterialHandPaintBlend;
@@ -716,6 +749,16 @@ function attachHandPaintShader(
     shader.uniforms.uTopCoverColor = uniforms.uTopCoverColor;
     shader.uniforms.uHeightGradStrength = uniforms.uHeightGradStrength;
     shader.uniforms.uBuildingHeight = uniforms.uBuildingHeight;
+    shader.uniforms.uBrushNormalStrength = uniforms.uBrushNormalStrength;
+    shader.uniforms.uBrushNormalScale = uniforms.uBrushNormalScale;
+    shader.uniforms.uBrushFacets = uniforms.uBrushFacets;
+    shader.uniforms.uTranslucency = uniforms.uTranslucency;
+    shader.uniforms.uGlobalPainterly = uniforms.uGlobalPainterly;
+    shader.uniforms.uGlobalPainterlyBands = uniforms.uGlobalPainterlyBands;
+    shader.uniforms.uGlobalPainterlyShadow = uniforms.uGlobalPainterlyShadow;
+    shader.uniforms.uGlobalFoliageSSS = uniforms.uGlobalFoliageSSS;
+    shader.uniforms.uSunDirection = uniforms.uSunDirection;
+    shader.uniforms.uIsFoliageSlot = uniforms.uIsFoliageSlot;
 
     shader.vertexShader = shader.vertexShader
       .replace(
@@ -769,10 +812,49 @@ uniform float uTopCover;
 uniform vec3 uTopCoverColor;
 uniform float uHeightGradStrength;
 uniform float uBuildingHeight;
+uniform float uBrushNormalStrength;
+uniform float uBrushNormalScale;
+uniform float uBrushFacets;
+uniform float uTranslucency;
+uniform float uGlobalPainterly;
+uniform float uGlobalPainterlyBands;
+uniform vec3 uGlobalPainterlyShadow;
+uniform float uGlobalFoliageSSS;
+uniform vec3 uSunDirection;
+uniform float uIsFoliageSlot;
 varying vec3 vWorldPos;
 varying vec3 vWorldNormal;
 varying vec3 vLocalPos;
 varying vec2 vHpAO;
+
+// 3D hash & 3D Voronoi F1 Euclidean (exact procedural equivalent of Blender Voronoi 3D F1 + painted normal brush tiles)
+vec3 hpHash33( vec3 p ) {
+  p = fract( p * vec3( 0.1031, 0.1030, 0.0973 ) );
+  p += dot( p, p.yxz + 33.33 );
+  return fract( ( p.xxy + p.yxx ) * p.zyx );
+}
+
+vec4 hpVoronoi3D( vec3 p ) {
+  vec3 i = floor( p );
+  vec3 f = fract( p );
+  float bestD2 = 8.0;
+  vec3 bestRand = vec3( 0.5 );
+  for ( int z = -1; z <= 1; z++ ) {
+    for ( int y = -1; y <= 1; y++ ) {
+      for ( int x = -1; x <= 1; x++ ) {
+        vec3 g = vec3( float( x ), float( y ), float( z ) );
+        vec3 rnd = hpHash33( i + g );
+        vec3 r = g + rnd - f;
+        float d2 = dot( r, r );
+        if ( d2 < bestD2 ) {
+          bestD2 = d2;
+          bestRand = rnd;
+        }
+      }
+    }
+  }
+  return vec4( sqrt( max( bestD2, 1e-6 ) ), bestRand );
+}
 
 // Compact Ashima / Stefan Gustavson 2D Simplex Noise (MIT) for organic hand-drawn UV warp & 3D procedural patterns
 vec3 hpMod289( vec3 x ) { return x - floor( x * ( 1.0 / 289.0 ) ) * 289.0; }
@@ -970,6 +1052,11 @@ float hpSurfHeight = 0.0;
 float hpSurfRoughDelta = 0.0;
 float hpEdgeMask = 0.0;
 float hpTopMask = 0.0;
+float hpBrushHeight = 0.0;
+float hpBrushDab = 0.5;
+vec3 hpBrushCellTilt = vec3( 0.0 );
+float hpEffBrushNormal = max( uBrushNormalStrength, uGlobalPainterly * 0.34 * ( 1.0 - uIsFoliageSlot * 0.78 ) );
+float hpEffBrushFacets = max( uBrushFacets, uGlobalPainterly * 0.28 * ( 1.0 - uIsFoliageSlot * 0.88 ) );
 
 // Building-local rotation-invariant coordinates shared by Hand-Paint AND 3D Procedural Surface modifiers
 vec3 hpPos = vec3(
@@ -984,6 +1071,23 @@ vec3 hpNrm = normalize( vec3(
   hpSafeWN.y,
   hpSafeWN.x * uBuildingRotCS.y + hpSafeWN.z * uBuildingRotCS.x
 ) );
+
+// A0. 3D Voronoi F1 + fBM Painted Normals & Flat-Brush Stroke Cells (Blender Cone + White Tower style)
+if ( hpEffBrushNormal > 0.001 || hpEffBrushFacets > 0.001 || uGlobalPainterly > 0.001 ) {
+  float bScale = max( uBrushNormalScale, 0.25 );
+  float fbmWarp = hpTriplanarFbm( hpPos, hpNrm, bScale * 0.72 );
+  vec3 brushCoord = ( hpPos + vec3( fbmWarp * 0.16, -fbmWarp * 0.12, fbmWarp * 0.14 ) ) * vec3( 1.0, 1.55, 1.0 ) * ( bScale * 1.45 );
+  vec4 vor = hpVoronoi3D( brushCoord );
+  float bristle = hpTriplanarFbm( hpPos * vec3( 1.0, 3.2, 1.0 ), hpNrm, bScale * 2.6 );
+  hpBrushHeight = ( 1.0 - clamp( vor.x, 0.0, 1.25 ) ) * 0.72 + bristle * 0.28;
+  hpBrushDab = clamp( vor.y * 0.65 + ( bristle * 0.5 + 0.5 ) * 0.35, 0.0, 1.0 );
+  hpBrushCellTilt = ( vor.yzw - 0.5 ) * 2.0;
+
+  // Subtle impasto pigment shift per brush dab (matching Blender Color Ramp)
+  float pigAmp = max( hpEffBrushNormal, hpEffBrushFacets ) * 0.14;
+  vec3 dabWarmCool = mix( vec3( 0.94, 0.96, 1.06 ), vec3( 1.06, 1.02, 0.94 ), vor.z );
+  diffuseColor.rgb *= mix( vec3( 1.0 ), dabWarmCool * ( 0.92 + hpBrushDab * 0.16 ), min( 1.0, pigAmp * 4.5 ) );
+}
 
 // A. Seamless 3D Triplanar Procedural Surface Pattern (0=none, 1=wood, 2=stone, 3=plaster, 4=bark, 5=shingle)
 if ( uProcSurfaceKind > 0.5 && uProcSurfaceStrength > 0.001 ) {
@@ -1091,11 +1195,65 @@ if ( hpTopMask > 0.001 ) {
         `#include <normal_fragment_maps>
 if ( uProcSurfaceKind > 0.5 && uProcSurfaceStrength > 0.001 ) {
   normal = hpPerturbNormal( -vViewPosition, normal, dFdx( hpSurfHeight ), dFdy( hpSurfHeight ), uProcSurfaceStrength * 0.14 );
+}
+if ( hpEffBrushNormal > 0.001 ) {
+  normal = hpPerturbNormal( -vViewPosition, normal, dFdx( hpBrushHeight ), dFdy( hpBrushHeight ), hpEffBrushNormal * 0.42 );
+}
+if ( hpEffBrushFacets > 0.001 ) {
+  vec3 worldTilt = vec3(
+    hpBrushCellTilt.x * uBuildingRotCS.x + hpBrushCellTilt.z * uBuildingRotCS.y,
+    hpBrushCellTilt.y,
+    -hpBrushCellTilt.x * uBuildingRotCS.y + hpBrushCellTilt.z * uBuildingRotCS.x
+  );
+  vec3 viewTilt = normalize( mat3( viewMatrix ) * worldTilt + vec3( 0.0, 0.0, 1e-5 ) );
+  normal = normalize( normal + viewTilt * ( hpEffBrushFacets * 0.44 ) );
 }`,
       )
       .replace(
         '#include <opaque_fragment>',
-        `if ( hpEff > 0.0005 ) {
+        `{
+  float hpEffSSS = clamp( max( uTranslucency, uGlobalFoliageSSS * uIsFoliageSlot ), 0.0, 1.0 );
+  if ( hpEffSSS > 0.001 ) {
+    vec3 hpViewW = normalize( cameraPosition - vWorldPos );
+    vec3 hpSunW = normalize( uSunDirection );
+    float backScatter = pow( clamp( dot( hpViewW, -hpSunW ), 1e-4, 1.0 ), 2.2 );
+    float wrapSun = smoothstep( -0.35, 0.72, dot( hpSafeWN, hpSunW ) );
+    float crownThin = clamp( vHpAO.x * 0.75 + 0.25, 0.0, 1.0 );
+    float sssMask = clamp( ( wrapSun * 0.65 + backScatter * 0.75 ) * crownThin, 0.0, 1.0 );
+    vec3 sssTint = diffuseColor.rgb * vec3( 1.55, 1.32, 0.46 ) + vec3( 0.08, 0.05, 0.0 );
+    outgoingLight += sssTint * sssMask * hpEffSSS * 0.52;
+  }
+
+  if ( uGlobalPainterly > 0.001 ) {
+    float baseLum = max( dot( diffuseColor.rgb, vec3( 0.299, 0.587, 0.114 ) ), 0.04 );
+    float directL = dot( reflectedLight.directDiffuse, vec3( 0.299, 0.587, 0.114 ) );
+    float litRaw = clamp( directL / ( baseLum * 1.15 ), 0.0, 1.35 );
+    float litWarped = clamp( litRaw + ( hpBrushDab - 0.5 ) * 0.22 * ( 0.45 + 0.55 * uGlobalPainterlyBands ), 0.0, 1.25 );
+
+    float bandScaled = clamp( litWarped, 0.0, 1.0 ) * 3.5;
+    float bandStepped = ( floor( bandScaled ) + smoothstep( 0.16, 0.84, fract( bandScaled ) ) ) / 3.5;
+    float litFinal = mix( litWarped, bandStepped, uGlobalPainterlyBands * 0.88 );
+
+    float shadowMask = 1.0 - smoothstep( 0.08, 0.58, litFinal );
+    float hiMask = smoothstep( 0.52, 1.02, litFinal );
+
+    vec3 shadowAlbedo = diffuseColor.rgb * mix( vec3( 0.48 ), uGlobalPainterlyShadow * 1.48, 0.78 );
+    vec3 midAlbedo = diffuseColor.rgb * ( 0.92 + 0.14 * hpBrushDab );
+    vec3 litAlbedo = diffuseColor.rgb * vec3( 1.16, 1.10, 0.97 ) + vec3( 0.03, 0.024, 0.01 );
+
+    vec3 gouacheColor = mix( midAlbedo, shadowAlbedo, shadowMask );
+    gouacheColor = mix( gouacheColor, litAlbedo, hiMask * 0.68 );
+
+    float specLum = dot( reflectedLight.directSpecular, vec3( 0.299, 0.587, 0.114 ) );
+    float impastoSpec = smoothstep( 0.06, 0.34, specLum ) * ( 0.65 + 0.35 * hpBrushDab );
+    gouacheColor += mix( vec3( 1.0, 0.97, 0.90 ), diffuseColor.rgb + vec3( 0.35 ), 0.35 ) * impastoSpec * 0.55;
+
+    float aoKeep = mix( 0.62, 1.04, clamp( vHpAO.x, 0.0, 1.0 ) );
+    vec3 painterlyOut = gouacheColor * aoKeep * mix( 0.58, 1.16, clamp( litFinal * 0.72 + 0.32, 0.0, 1.15 ) ) + totalEmissiveRadiance;
+    outgoingLight = mix( outgoingLight, painterlyOut, uGlobalPainterly * 0.85 );
+  }
+}
+if ( hpEff > 0.0005 ) {
   float directLum = dot( reflectedLight.directDiffuse, vec3( 0.299, 0.587, 0.114 ) );
   float shadowZone = smoothstep( 0.62, 0.08, directLum );
   float jointZone = smoothstep( 0.08, 0.68, hpPaintedCrevice );
@@ -1147,6 +1305,7 @@ function attachCrystalShader(
   globalStrengthUniform: { value: number },
   buildingRotCSUniform: { value: THREE.Vector2 },
   buildingHeightUniform: { value: number },
+  painterlyGlobals: SharedPainterlyGlobals,
   gradientTop: number,
   gradientBottom: number,
   materialBlend: number,
@@ -1169,6 +1328,16 @@ function attachCrystalShader(
     uTopCoverColor: { value: new THREE.Color(DEFAULT_TOP_COVER_COLOR) },
     uHeightGradStrength: { value: 0 },
     uBuildingHeight: buildingHeightUniform,
+    uBrushNormalStrength: { value: 0 },
+    uBrushNormalScale: { value: 2.0 },
+    uBrushFacets: { value: 0 },
+    uTranslucency: { value: 0 },
+    uGlobalPainterly: painterlyGlobals.painterly,
+    uGlobalPainterlyBands: painterlyGlobals.painterlyBands,
+    uGlobalPainterlyShadow: painterlyGlobals.painterlyShadow,
+    uGlobalFoliageSSS: painterlyGlobals.foliageSSS,
+    uSunDirection: painterlyGlobals.sunDirection,
+    uIsFoliageSlot: { value: 0 },
   };
 
   material.customProgramCacheKey = () => 'stylized_crystal_gem_v1';
@@ -1318,6 +1487,15 @@ export class StylizedMaterialLibrary {
   private readonly globalHandPaintStyleIndex = { value: 0 };
   private readonly buildingRotCS = { value: new THREE.Vector2(1, 0) };
   private readonly buildingHeight = { value: 5.0 };
+  private readonly painterlyGlobals: SharedPainterlyGlobals = {
+    painterly: { value: DEFAULT_LIGHTING.painterlyLighting },
+    painterlyBands: { value: DEFAULT_LIGHTING.painterlyBands },
+    painterlyShadow: { value: new THREE.Color(DEFAULT_LIGHTING.painterlyShadowColor) },
+    foliageSSS: { value: DEFAULT_LIGHTING.foliageTranslucency },
+    sunDirection: {
+      value: computeSunPosition(DEFAULT_LIGHTING.sunAzimuth, DEFAULT_LIGHTING.sunElevation, 1.0).normalize(),
+    },
+  };
 
   private readonly proceduralCache = new Map<
     ProceduralTextureKind,
@@ -1427,6 +1605,36 @@ export class StylizedMaterialLibrary {
   public setBuildingHeight(height: number): void {
     const safe = Number.isFinite(height) ? Math.max(0.5, height) : 5.0;
     this.buildingHeight.value = safe;
+  }
+
+  public setPainterlyLightingConfig(
+    config: Pick<
+      LightingConfig,
+      | 'painterlyLighting'
+      | 'painterlyBands'
+      | 'painterlyShadowColor'
+      | 'foliageTranslucency'
+      | 'sunAzimuth'
+      | 'sunElevation'
+    >,
+  ): void {
+    const p = Number.isFinite(config.painterlyLighting) ? config.painterlyLighting : 0;
+    const b = Number.isFinite(config.painterlyBands) ? config.painterlyBands : 0;
+    const sss = Number.isFinite(config.foliageTranslucency) ? config.foliageTranslucency : 0;
+    this.painterlyGlobals.painterly.value = Math.max(0, Math.min(1, p));
+    this.painterlyGlobals.painterlyBands.value = Math.max(0, Math.min(1, b));
+    this.painterlyGlobals.painterlyShadow.value.set(
+      config.painterlyShadowColor || DEFAULT_LIGHTING.painterlyShadowColor,
+    );
+    this.painterlyGlobals.foliageSSS.value = Math.max(0, Math.min(1, sss));
+    const sunVec = computeSunPosition(
+      Number.isFinite(config.sunAzimuth) ? config.sunAzimuth : DEFAULT_LIGHTING.sunAzimuth,
+      Number.isFinite(config.sunElevation) ? config.sunElevation : DEFAULT_LIGHTING.sunElevation,
+      1.0,
+    );
+    if (sunVec.lengthSq() > 1e-6) {
+      this.painterlyGlobals.sunDirection.value.copy(sunVec).normalize();
+    }
   }
 
   private getProceduralTextures(kind: ProceduralTextureKind): {
@@ -1658,6 +1866,28 @@ export class StylizedMaterialLibrary {
       uniforms.uTopCoverColor.value.set(resolvedTopColor || DEFAULT_TOP_COVER_COLOR);
       uniforms.uHeightGradStrength.value = Number.isFinite(rawHeightGrad)
         ? Math.max(0, Math.min(1, rawHeightGrad))
+        : 0;
+
+      const rawBrushStr =
+        localOverride?.brushNormalStrength ?? slotOverride?.brushNormalStrength ?? 0;
+      const rawBrushScale =
+        localOverride?.brushNormalScale ?? slotOverride?.brushNormalScale ?? 2.0;
+      const rawBrushFacets =
+        localOverride?.brushFacets ?? slotOverride?.brushFacets ?? 0;
+      const rawTrans =
+        localOverride?.translucency ?? slotOverride?.translucency ?? 0;
+
+      uniforms.uBrushNormalStrength.value = Number.isFinite(rawBrushStr)
+        ? Math.max(0, Math.min(1, rawBrushStr))
+        : 0;
+      uniforms.uBrushNormalScale.value = Number.isFinite(rawBrushScale)
+        ? Math.max(0.25, Math.min(8, rawBrushScale))
+        : 2.0;
+      uniforms.uBrushFacets.value = Number.isFinite(rawBrushFacets)
+        ? Math.max(0, Math.min(1, rawBrushFacets))
+        : 0;
+      uniforms.uTranslucency.value = Number.isFinite(rawTrans)
+        ? Math.max(0, Math.min(1, rawTrans))
         : 0;
     }
 
@@ -1898,6 +2128,7 @@ export class StylizedMaterialLibrary {
         this.globalHandPaintStrength,
         this.buildingRotCS,
         this.buildingHeight,
+        this.painterlyGlobals,
         spec.gradientTop,
         spec.gradientBottom,
         1.0,
@@ -1909,6 +2140,8 @@ export class StylizedMaterialLibrary {
         this.globalHandPaintStyleIndex,
         this.buildingRotCS,
         this.buildingHeight,
+        this.painterlyGlobals,
+        slot === 'foliage' || slot === 'grass',
         spec.gradientTop,
         spec.gradientBottom,
         1.0,

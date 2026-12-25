@@ -249,7 +249,7 @@ describe('3D Triplanar Procedural Surface Shader & Uniforms (Task 2)', () => {
 
     mat.onBeforeCompile(mockShader as unknown as THREE.WebGLProgramParametersWithUniforms, {} as THREE.WebGLRenderer);
 
-    expect(mat.customProgramCacheKey()).toBe('stylized_hand_paint_pbr_v4');
+    expect(mat.customProgramCacheKey()).toBe('stylized_hand_paint_pbr_v5');
     expect(mockShader.uniforms.uProcSurfaceKind).toBeDefined();
     expect(mockShader.uniforms.uEdgeWear).toBeDefined();
     expect(mockShader.uniforms.uTopCover).toBeDefined();
