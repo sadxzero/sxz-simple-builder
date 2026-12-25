@@ -198,7 +198,7 @@ const WATER_FRAGMENT_SHADER = /* glsl */ `
       caustics = clamp(line1 * 0.85 + line2 * 0.52, 0.0, 1.0);
       causticHalo = clamp((1.0 - smoothstep(0.04, 0.28, v1.y)) * 0.65 + (1.0 - smoothstep(0.05, 0.30, v2.y)) * 0.35, 0.0, 1.0);
 
-      depthFactor = clamp(vEdgeMask * 0.78 + patchStep * 0.28, 0.0, 1.0);
+      depthFactor = clamp(vEdgeMask * 0.56 + patchStep * 0.44, 0.0, 1.0);
 
       // Crisp concentric stylized shoreline & ripple rings (hand-drawn contour feel!)
       float shoreNoise = valueNoise(p * 3.2 + vec2(t * 0.42, -t * 0.32));
@@ -212,16 +212,17 @@ const WATER_FRAGMENT_SHADER = /* glsl */ `
       // Animated crisp double concentric ripple bands echoing inward from shore
       float ripplePhase = (1.0 - vEdgeMask) * 14.0 - t * 2.4 + (shoreNoise - 0.5) * 1.6;
       float rippleWave = abs(fract(ripplePhase * 0.18) - 0.5);
-      float ringBand = (1.0 - smoothstep(0.04, 0.09, rippleWave)) * smoothstep(0.38, 0.86, vEdgeMask) * (1.0 - smoothstep(foamThreshold - 0.02, foamThreshold + 0.04, vEdgeMask));
-      float concentricRipples = ringBand * 0.78;
+      float ringBand = (1.0 - smoothstep(0.04, 0.09, rippleWave)) * smoothstep(0.32, 0.86, vEdgeMask) * (1.0 - smoothstep(foamThreshold - 0.02, foamThreshold + 0.04, vEdgeMask));
+      float concentricRipples = ringBand * 0.84;
 
       foam = clamp(max(outerRing, concentricRipples), 0.0, 1.0);
     }
 
-    // Painterly 3-step deep -> mid -> shallow aqua palette (crisp cel-watercolor transitions!)
-    vec3 midAqua = mix(uDeepColor, uShallowColor, 0.52);
-    vec3 waterCol = mix(uDeepColor, midAqua, smoothstep(0.14, 0.48, depthFactor));
-    waterCol = mix(waterCol, uShallowColor, smoothstep(0.46, 0.82, depthFactor + patchStep * 0.18));
+    // Painterly 3-step deep -> mid -> shallow aqua palette (crisp cel-watercolor islands!)
+    vec3 deepPool = uDeepColor * 0.82;
+    vec3 midAqua = mix(uDeepColor, uShallowColor, 0.48);
+    vec3 waterCol = mix(deepPool, midAqua, smoothstep(0.24, 0.36, patchStep));
+    waterCol = mix(waterCol, uShallowColor, smoothstep(0.56, 0.82, depthFactor));
 
     // Luminous cyan caustic glow halo + crisp bright electric caustic veins
     vec3 haloColor = mix(uShallowColor, uFoamColor, 0.48);

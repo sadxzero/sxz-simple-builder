@@ -1075,21 +1075,22 @@ vec3 hpNrm = normalize( vec3(
   hpSafeWN.x * uBuildingRotCS.y + hpSafeWN.z * uBuildingRotCS.x
 ) );
 
-// A0. 3D Voronoi F1 + fBM Painted Normals & Flat-Brush Stroke Cells (Blender Cone + White Tower style)
+// A0. 3D Voronoi F1 + fBM Painted Normals & Flat-Brush Stroke Cells (impasto cone & painted-normal tower style)
 if ( hpEffBrushNormal > 0.001 || hpEffBrushFacets > 0.001 || uGlobalPainterly > 0.001 ) {
   float bScale = max( uBrushNormalScale, 0.25 );
-  float fbmWarp = hpTriplanarFbm( hpPos, hpNrm, bScale * 0.72 );
-  vec3 brushCoord = ( hpPos + vec3( fbmWarp * 0.16, -fbmWarp * 0.12, fbmWarp * 0.14 ) ) * vec3( 1.0, 1.55, 1.0 ) * ( bScale * 1.45 );
+  float fbmWarp = hpTriplanarFbm( hpPos, hpNrm, bScale * 0.42 );
+  vec3 brushCoord = ( hpPos + vec3( fbmWarp * 0.22, -fbmWarp * 0.16, fbmWarp * 0.20 ) ) * vec3( 1.0, 1.38, 1.0 ) * ( bScale * 0.62 );
   vec4 vor = hpVoronoi3D( brushCoord );
-  float bristle = hpTriplanarFbm( hpPos * vec3( 1.0, 3.2, 1.0 ), hpNrm, bScale * 2.6 );
-  hpBrushHeight = ( 1.0 - clamp( vor.x, 0.0, 1.25 ) ) * 0.72 + bristle * 0.28;
-  hpBrushDab = clamp( vor.y * 0.65 + ( bristle * 0.5 + 0.5 ) * 0.35, 0.0, 1.0 );
+  float bristle = hpTriplanarFbm( hpPos * vec3( 1.0, 1.85, 1.0 ), hpNrm, bScale * 1.05 );
+  float ridgeEdge = smoothstep( 0.0, 0.28, vor.x );
+  hpBrushHeight = ( 1.0 - clamp( vor.x, 0.0, 1.2 ) ) * 0.58 + ridgeEdge * 0.24 + bristle * 0.18;
+  hpBrushDab = clamp( vor.y * 0.72 + ( bristle * 0.5 + 0.5 ) * 0.28, 0.0, 1.0 );
   hpBrushCellTilt = ( vor.yzw - 0.5 ) * 2.0;
 
-  // Subtle impasto pigment shift per brush dab (matching Blender Color Ramp)
-  float pigAmp = max( hpEffBrushNormal, hpEffBrushFacets ) * 0.14;
-  vec3 dabWarmCool = mix( vec3( 0.94, 0.96, 1.06 ), vec3( 1.06, 1.02, 0.94 ), vor.z );
-  diffuseColor.rgb *= mix( vec3( 1.0 ), dabWarmCool * ( 0.92 + hpBrushDab * 0.16 ), min( 1.0, pigAmp * 4.5 ) );
+  // Painterly warm/cool gouache pigment variation per broad brush dab
+  float pigAmp = max( hpEffBrushNormal, hpEffBrushFacets ) * 0.12;
+  vec3 dabWarmCool = mix( vec3( 0.94, 0.96, 1.06 ), vec3( 1.07, 1.03, 0.93 ), vor.z );
+  diffuseColor.rgb *= mix( vec3( 1.0 ), dabWarmCool * ( 0.93 + hpBrushDab * 0.15 ), min( 1.0, pigAmp * 4.2 ) );
 }
 
 // A. Seamless 3D Triplanar Procedural Surface Pattern (0=none, 1=wood, 2=stone, 3=plaster, 4=bark, 5=shingle)
@@ -1200,7 +1201,7 @@ if ( uProcSurfaceKind > 0.5 && uProcSurfaceStrength > 0.001 ) {
   normal = hpPerturbNormal( -vViewPosition, normal, dFdx( hpSurfHeight ), dFdy( hpSurfHeight ), uProcSurfaceStrength * 0.14 );
 }
 if ( hpEffBrushNormal > 0.001 ) {
-  normal = hpPerturbNormal( -vViewPosition, normal, dFdx( hpBrushHeight ), dFdy( hpBrushHeight ), hpEffBrushNormal * 0.42 );
+  normal = hpPerturbNormal( -vViewPosition, normal, dFdx( hpBrushHeight ), dFdy( hpBrushHeight ), hpEffBrushNormal * 0.24 );
 }
 if ( hpEffBrushFacets > 0.001 ) {
   vec3 worldTilt = vec3(
@@ -1209,7 +1210,7 @@ if ( hpEffBrushFacets > 0.001 ) {
     -hpBrushCellTilt.x * uBuildingRotCS.y + hpBrushCellTilt.z * uBuildingRotCS.x
   );
   vec3 viewTilt = normalize( mat3( viewMatrix ) * worldTilt + vec3( 0.0, 0.0, 1e-5 ) );
-  normal = normalize( normal + viewTilt * ( hpEffBrushFacets * 0.44 ) );
+  normal = normalize( normal + viewTilt * ( hpEffBrushFacets * 0.56 ) );
 }`,
       )
       .replace(
@@ -1219,41 +1220,49 @@ if ( hpEffBrushFacets > 0.001 ) {
   if ( hpEffSSS > 0.001 ) {
     vec3 hpViewW = normalize( cameraPosition - vWorldPos );
     vec3 hpSunW = normalize( uSunDirection );
-    float backScatter = pow( clamp( dot( hpViewW, -hpSunW ), 1e-4, 1.0 ), 2.2 );
-    float wrapSun = smoothstep( -0.35, 0.72, dot( hpSafeWN, hpSunW ) );
-    float crownThin = clamp( vHpAO.x * 0.75 + 0.25, 0.0, 1.0 );
-    float sssMask = clamp( ( wrapSun * 0.65 + backScatter * 0.75 ) * crownThin, 0.0, 1.0 );
-    vec3 sssTint = diffuseColor.rgb * vec3( 1.55, 1.32, 0.46 ) + vec3( 0.08, 0.05, 0.0 );
-    outgoingLight += sssTint * sssMask * hpEffSSS * 0.52;
+    float backScatter = pow( clamp( dot( hpViewW, -hpSunW ), 1e-4, 1.0 ), 2.0 );
+    float wrapSun = smoothstep( -0.30, 0.72, dot( hpSafeWN, hpSunW ) );
+    float crownThin = clamp( vHpAO.x * 0.72 + 0.28, 0.0, 1.0 );
+    float sssMask = clamp( ( wrapSun * 0.72 + backScatter * 0.85 ) * crownThin, 0.0, 1.0 );
+    vec3 sssTint = diffuseColor.rgb * vec3( 1.65, 1.42, 0.40 ) + vec3( 0.09, 0.065, 0.0 );
+    outgoingLight += sssTint * sssMask * hpEffSSS * 0.58;
   }
 
   if ( uGlobalPainterly > 0.001 ) {
+    // Account for Three.js Lambertian 1/PI diffuse scaling so sunlit faces reach litRaw >= 1.0!
     float baseLum = max( dot( diffuseColor.rgb, vec3( 0.299, 0.587, 0.114 ) ), 0.04 );
     float directL = dot( reflectedLight.directDiffuse, vec3( 0.299, 0.587, 0.114 ) );
-    float litRaw = clamp( directL / ( baseLum * 1.15 ), 0.0, 1.35 );
-    float litWarped = clamp( litRaw + ( hpBrushDab - 0.5 ) * 0.22 * ( 0.45 + 0.55 * uGlobalPainterlyBands ), 0.0, 1.25 );
+    float litRaw = clamp( directL / ( baseLum * 0.46 ), 0.0, 1.45 );
+    float litWarped = clamp( litRaw + ( hpBrushDab - 0.5 ) * 0.24 * ( 0.42 + 0.58 * uGlobalPainterlyBands ), 0.0, 1.35 );
 
-    float bandScaled = clamp( litWarped, 0.0, 1.0 ) * 3.5;
-    float bandStepped = ( floor( bandScaled ) + smoothstep( 0.16, 0.84, fract( bandScaled ) ) ) / 3.5;
-    float litFinal = mix( litWarped, bandStepped, uGlobalPainterlyBands * 0.88 );
+    // Softly stepped 3-band gouache light ramp (shadow -> midtone -> sunlit highlight)
+    float bandScaled = clamp( litWarped, 0.0, 1.0 ) * 3.0;
+    float bandStepped = ( floor( bandScaled ) + smoothstep( 0.22, 0.78, fract( bandScaled ) ) ) / 3.0;
+    float litFinal = mix( litWarped, bandStepped, uGlobalPainterlyBands * 0.86 );
 
-    float shadowMask = 1.0 - smoothstep( 0.08, 0.58, litFinal );
-    float hiMask = smoothstep( 0.52, 1.02, litFinal );
+    float shadowMask = 1.0 - smoothstep( 0.04, 0.50, litFinal );
+    float hiMask = smoothstep( 0.46, 0.92, litFinal );
 
-    vec3 shadowAlbedo = diffuseColor.rgb * mix( vec3( 0.48 ), uGlobalPainterlyShadow * 1.48, 0.78 );
-    vec3 midAlbedo = diffuseColor.rgb * ( 0.92 + 0.14 * hpBrushDab );
-    vec3 litAlbedo = diffuseColor.rgb * vec3( 1.16, 1.10, 0.97 ) + vec3( 0.03, 0.024, 0.01 );
+    // Vivid cool cerulean/indigo shadow hue shift (so white plaster casts crisp sky-blue shadows!)
+    vec3 shadowTinted = diffuseColor.rgb * mix( vec3( 0.44 ), uGlobalPainterlyShadow * 1.48, 0.82 );
+    vec3 shadowSkyBounce = uGlobalPainterlyShadow * ( 0.16 + 0.26 * baseLum );
+    vec3 shadowAlbedo = mix( shadowTinted, shadowTinted * 0.68 + shadowSkyBounce, 0.45 );
+
+    // Rich midtone & bright warm sunlit cream highlight
+    vec3 midAlbedo = diffuseColor.rgb * ( 0.94 + 0.14 * hpBrushDab );
+    vec3 litAlbedo = diffuseColor.rgb * vec3( 1.20, 1.13, 0.96 ) + vec3( 0.032, 0.022, 0.006 );
 
     vec3 gouacheColor = mix( midAlbedo, shadowAlbedo, shadowMask );
-    gouacheColor = mix( gouacheColor, litAlbedo, hiMask * 0.68 );
+    gouacheColor = mix( gouacheColor, litAlbedo, hiMask * 0.82 );
 
+    // Impasto brush-modulated warm specular highlight
     float specLum = dot( reflectedLight.directSpecular, vec3( 0.299, 0.587, 0.114 ) );
-    float impastoSpec = smoothstep( 0.06, 0.34, specLum ) * ( 0.65 + 0.35 * hpBrushDab );
-    gouacheColor += mix( vec3( 1.0, 0.97, 0.90 ), diffuseColor.rgb + vec3( 0.35 ), 0.35 ) * impastoSpec * 0.55;
+    float impastoSpec = smoothstep( 0.05, 0.30, specLum ) * ( 0.62 + 0.38 * hpBrushDab );
+    gouacheColor += mix( vec3( 1.0, 0.96, 0.88 ), diffuseColor.rgb + vec3( 0.32 ), 0.30 ) * impastoSpec * 0.52;
 
-    float aoKeep = mix( 0.62, 1.04, clamp( vHpAO.x, 0.0, 1.0 ) );
-    vec3 painterlyOut = gouacheColor * aoKeep * mix( 0.58, 1.16, clamp( litFinal * 0.72 + 0.32, 0.0, 1.15 ) ) + totalEmissiveRadiance;
-    outgoingLight = mix( outgoingLight, painterlyOut, uGlobalPainterly * 0.85 );
+    float aoKeep = mix( 0.72, 1.04, clamp( vHpAO.x, 0.0, 1.0 ) );
+    vec3 painterlyOut = gouacheColor * aoKeep + reflectedLight.indirectDiffuse * 0.14 + totalEmissiveRadiance;
+    outgoingLight = mix( outgoingLight, painterlyOut, uGlobalPainterly * 0.88 );
   }
 }
 if ( hpEff > 0.0005 ) {

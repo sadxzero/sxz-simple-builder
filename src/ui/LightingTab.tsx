@@ -88,8 +88,8 @@ const LIGHTING_PRESETS: LightingPreset[] = [
     patch: {
       sunColor: '#ffe7b8',
       sunIntensity: 2.45,
-      sunAzimuth: -52,
-      sunElevation: 42,
+      sunAzimuth: -38,
+      sunElevation: 44,
       shadowSoftness: 4.0,
       shadowOpacity: 0.28,
       shadowTint: '#5573a6',
