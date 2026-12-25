@@ -23,6 +23,7 @@ import {
   type MaterialProvider,
 } from '../src/engine/geometry';
 import { getSharedLeafDabAlphaMap } from '../src/engine/geometry/foliage';
+import { computeBakedVertexColorOverrideSig } from '../src/engine/SceneManager';
 
 function createLocalMaterials(palette: Record<string, string>): MaterialProvider {
   return {
@@ -532,5 +533,52 @@ describe('Stylized Foliage, Props & Geometry Registry', () => {
     const treeLow = buildStylizedTree(bp.elements[0], makeCtx(30));
     const vinesLow = treeLow.getObjectByName('tree_hanging_vines');
     expect(vinesLow === undefined || vinesLow.visible === false).toBe(true);
+  });
+
+  it('grounds stylized_bush leaf-dab cards above y = 0, uses neutral grayscale on user color override, and invalidates vertex-color cache (Review Fixes #5 & #6)', () => {
+    const bp = BuildingBlueprintSchema.parse({
+      slug: 'bush-review-test',
+      name: 'Bush Review Test',
+      footprint: { width: 3, depth: 3 },
+      elements: [
+        {
+          id: 'bush-ovr',
+          name: 'White Bush',
+          type: 'stylized_bush',
+          category: 'foliage',
+          position: [0, 0, 0],
+          params: { radius: 0.35, heightScale: 0.9, lobes: 5, leafParticles: true, seed: 4 },
+        },
+      ],
+    });
+    const ovrCtx = makeCtx(100);
+    ovrCtx.materialOverrides = { grass: { color: '#ffffff' } };
+    const whiteBush = buildStylizedBush(bp.elements[0], ovrCtx);
+    assertNoNaNVertices(whiteBush);
+
+    for (const partName of ['canopy', 'canopy_leaves']) {
+      const m = whiteBush.getObjectByName(partName) as THREE.Mesh;
+      expect(m).toBeDefined();
+      const partBox = new THREE.Box3().setFromObject(m);
+      expect(partBox.min.y).toBeGreaterThanOrEqual(-1e-4);
+      const cAttr = m.geometry.getAttribute('color') as THREE.BufferAttribute;
+      for (let i = 0; i < Math.min(cAttr.count, 300); i++) {
+        expect(Math.abs(cAttr.getX(i) - cAttr.getY(i))).toBeLessThan(1e-4);
+        expect(Math.abs(cAttr.getY(i) - cAttr.getZ(i))).toBeLessThan(1e-4);
+      }
+    }
+
+    expect(
+      computeBakedVertexColorOverrideSig(
+        { type: 'stylized_bush', materialSlot: undefined, customMaterial: undefined },
+        {},
+      ),
+    ).toBe('0');
+    expect(
+      computeBakedVertexColorOverrideSig(
+        { type: 'stylized_bush', materialSlot: undefined, customMaterial: undefined },
+        { grass: { color: '#ffffff' } },
+      ),
+    ).toBe('1');
   });
 });

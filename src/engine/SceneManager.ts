@@ -58,6 +58,7 @@ export function computeBakedVertexColorOverrideSig(
     el.type === 'tapered_curve' ||
     el.type === 'floating_rock_island' ||
     el.type === 'stylized_tree' ||
+    el.type === 'stylized_bush' ||
     el.type === 'organic_timber' ||
     el.type === 'layered_rock';
   if (!isBakedVertexColorType) return '';
@@ -69,7 +70,9 @@ export function computeBakedVertexColorOverrideSig(
         ? 'stone'
         : el.type === 'organic_timber'
           ? 'wood'
-          : 'foliage');
+          : el.type === 'stylized_bush'
+            ? 'grass'
+            : 'foliage');
   const primaryOvr = el.customMaterial?.color || slotOverrides[slotKey]?.color ? '1' : '0';
   if (el.type === 'layered_rock') {
     const grassOvr = slotOverrides.grass?.color ? '1' : '0';
@@ -557,6 +560,12 @@ export class SceneManager {
     this.painterlyPass = new PainterlyPostPass(
       Math.max(1, Math.round(width * pr)),
       Math.max(1, Math.round(height * pr)),
+      () =>
+        (
+          this.n8aoPass as unknown as {
+            beautyRenderTarget?: { depthTexture?: THREE.Texture | null };
+          }
+        ).beautyRenderTarget?.depthTexture ?? null,
     );
     this.composer.addPass(this.painterlyPass);
 
@@ -1880,14 +1889,10 @@ export class SceneManager {
       }
       this.lastRenderedVfxFrame = this.vfxFrame;
     }
-    const aoEnabled =
-      this.lastAppliedLighting?.aoEnabled ??
-      this.currentStudioState?.lighting.aoEnabled ??
-      true;
-    const normalTint =
-      this.lastAppliedLighting?.aoTint ??
-      this.currentStudioState?.lighting.aoTint ??
-      DEFAULT_LIGHTING.aoTint;
+    const activeLighting =
+      this.lastAppliedLighting ?? this.currentStudioState?.lighting ?? DEFAULT_LIGHTING;
+    const aoEnabled = activeLighting.aoEnabled ?? true;
+    const normalTint = activeLighting.aoTint ?? DEFAULT_LIGHTING.aoTint;
     const exportAoMode = resolveAoDisplayMode(aoEnabled, this.aoDebugMode, true);
     const liveAoMode = resolveAoDisplayMode(aoEnabled, this.aoDebugMode, false);
     if (exportAoMode !== this.lastAoDisplayMode) {
@@ -1898,6 +1903,12 @@ export class SceneManager {
       this.n8aoPass.configuration.color = new THREE.Color(normalTint);
       this.lastAoTint = normalTint;
     }
+    this.painterlyPass.setParams(
+      activeLighting.kuwaharaStrength ?? 0,
+      activeLighting.kuwaharaRadius ?? 3,
+      this.aoDebugMode,
+      true,
+    );
 
     let dataUrl: string;
     try {
@@ -1921,6 +1932,12 @@ export class SceneManager {
         this.n8aoPass.configuration.color = new THREE.Color(restoreTint);
         this.lastAoTint = restoreTint;
       }
+      this.painterlyPass.setParams(
+        activeLighting.kuwaharaStrength ?? 0,
+        activeLighting.kuwaharaRadius ?? 3,
+        this.aoDebugMode,
+        false,
+      );
     }
     this.requestRender(1);
     return dataUrl;

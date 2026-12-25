@@ -149,6 +149,7 @@ function appendLeafDabCard(
   centroid: THREE.Vector3,
   baseColor: THREE.Color,
   tipColor: THREE.Color,
+  minVertexY: number = 0.005,
 ): void {
   const hw = width * 0.5;
   const hh = height * 0.5;
@@ -162,7 +163,11 @@ function appendLeafDabCard(
     { pos: new THREE.Vector3(-hw, hh, cup), u: 0, v: 1, tipW: 0.85 },
   ];
 
-  const worldPts = localCorners.map((c) => c.pos.clone().applyQuaternion(quat).add(origin));
+  const worldPts = localCorners.map((c) => {
+    const pt = c.pos.clone().applyQuaternion(quat).add(origin);
+    if (pt.y < minVertexY) pt.y = minVertexY;
+    return pt;
+  });
   const tris: [number, number, number][] = [
     [0, 1, 2],
     [0, 2, 3],
@@ -1518,9 +1523,19 @@ export function buildStylizedBush(
   finalBox.getCenter(centroid);
   centroid.y = THREE.MathUtils.lerp(finalBox.min.y, finalBox.max.y, 0.32);
 
-  const botCol = new THREE.Color(0.48, 0.44, 0.58);
-  const midCol = new THREE.Color(0.88, 0.91, 0.86);
-  const topCol = new THREE.Color(1.0, 1.0, 0.88);
+  const effectiveBushSlot = element.materialSlot ?? 'grass';
+  const hasUserFoliageColor = Boolean(
+    element.customMaterial?.color || ctx.materialOverrides?.[effectiveBushSlot]?.color,
+  );
+  const botCol = hasUserFoliageColor
+    ? new THREE.Color(0.52, 0.52, 0.52)
+    : new THREE.Color(0.48, 0.44, 0.58);
+  const midCol = hasUserFoliageColor
+    ? new THREE.Color(0.86, 0.86, 0.86)
+    : new THREE.Color(0.88, 0.91, 0.86);
+  const topCol = hasUserFoliageColor
+    ? new THREE.Color(1.0, 1.0, 1.0)
+    : new THREE.Color(1.0, 1.0, 0.88);
 
   applyRadialOutwardNormals(canopyGeo, centroid, 0.68, 0.16);
   applyVerticalVertexGradient(canopyGeo, botCol, midCol, topCol, finalBox.min.y, finalBox.max.y);
@@ -1557,6 +1572,7 @@ export function buildStylizedBush(
         midColor: midCol,
         topColor: topCol,
         baseScale: Math.max(0.11, r * 0.54),
+        neutralOnly: hasUserFoliageColor,
       },
     );
     if (leafGeo.getAttribute('position').count > 0) {

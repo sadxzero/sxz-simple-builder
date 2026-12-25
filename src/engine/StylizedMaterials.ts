@@ -1058,8 +1058,13 @@ float hpTopMask = 0.0;
 float hpBrushHeight = 0.0;
 float hpBrushDab = 0.5;
 vec3 hpBrushCellTilt = vec3( 0.0 );
-float hpEffBrushNormal = max( uBrushNormalStrength, uGlobalPainterly * 0.34 * ( 1.0 - uIsFoliageSlot * 0.78 ) );
-float hpEffBrushFacets = max( uBrushFacets, uGlobalPainterly * 0.28 * ( 1.0 - uIsFoliageSlot * 0.88 ) );
+// Gate automatic painterly brush relief by roughness so smooth glass stays crisp,
+// and blend user slider smoothly over the remaining headroom (no 0..28% dead zone)
+float hpMatteGate = smoothstep( 0.20, 0.50, roughness );
+float hpAutoBrushNormal = uGlobalPainterly * 0.34 * ( 1.0 - uIsFoliageSlot * 0.78 ) * hpMatteGate;
+float hpAutoBrushFacets = uGlobalPainterly * 0.28 * ( 1.0 - uIsFoliageSlot * 0.88 ) * hpMatteGate;
+float hpEffBrushNormal = clamp( hpAutoBrushNormal + uBrushNormalStrength * ( 1.0 - hpAutoBrushNormal ), 0.0, 1.0 );
+float hpEffBrushFacets = clamp( hpAutoBrushFacets + uBrushFacets * ( 1.0 - hpAutoBrushFacets ), 0.0, 1.0 );
 
 // Building-local rotation-invariant coordinates shared by Hand-Paint AND 3D Procedural Surface modifiers
 vec3 hpPos = vec3(
@@ -1197,42 +1202,39 @@ if ( hpTopMask > 0.001 ) {
       .replace(
         '#include <normal_fragment_maps>',
         `#include <normal_fragment_maps>
+// Foliage leaf-dab & vine cards carry pre-transferred spherical canopy-outward vertex normals;
+// undo Three.js's DOUBLE_SIDED back-face flip so back-facing crossed cards stay sunlit with the canopy cloud!
+#ifdef DOUBLE_SIDED
+if ( uIsFoliageSlot > 0.5 ) {
+  normal *= faceDirection;
+}
+#endif
 if ( uProcSurfaceKind > 0.5 && uProcSurfaceStrength > 0.001 ) {
   normal = hpPerturbNormal( -vViewPosition, normal, dFdx( hpSurfHeight ), dFdy( hpSurfHeight ), uProcSurfaceStrength * 0.14 );
 }
-if ( hpEffBrushNormal > 0.001 ) {
-  normal = hpPerturbNormal( -vViewPosition, normal, dFdx( hpBrushHeight ), dFdy( hpBrushHeight ), hpEffBrushNormal * 0.24 );
+float hpNormRoughGate = mix( 1.0, smoothstep( 0.20, 0.50, roughnessFactor ), step( max( uBrushNormalStrength, uBrushFacets ), 0.001 ) );
+if ( hpEffBrushNormal * hpNormRoughGate > 0.001 ) {
+  normal = hpPerturbNormal( -vViewPosition, normal, dFdx( hpBrushHeight ), dFdy( hpBrushHeight ), hpEffBrushNormal * hpNormRoughGate * 0.24 );
 }
-if ( hpEffBrushFacets > 0.001 ) {
+if ( hpEffBrushFacets * hpNormRoughGate > 0.001 ) {
   vec3 worldTilt = vec3(
     hpBrushCellTilt.x * uBuildingRotCS.x + hpBrushCellTilt.z * uBuildingRotCS.y,
     hpBrushCellTilt.y,
     -hpBrushCellTilt.x * uBuildingRotCS.y + hpBrushCellTilt.z * uBuildingRotCS.x
   );
   vec3 viewTilt = normalize( mat3( viewMatrix ) * worldTilt + vec3( 0.0, 0.0, 1e-5 ) );
-  normal = normalize( normal + viewTilt * ( hpEffBrushFacets * 0.56 ) );
+  normal = normalize( normal + viewTilt * ( hpEffBrushFacets * hpNormRoughGate * 0.56 ) );
 }`,
       )
       .replace(
         '#include <opaque_fragment>',
         `{
-  float hpEffSSS = clamp( max( uTranslucency, uGlobalFoliageSSS * uIsFoliageSlot ), 0.0, 1.0 );
-  if ( hpEffSSS > 0.001 ) {
-    vec3 hpViewW = normalize( cameraPosition - vWorldPos );
-    vec3 hpSunW = normalize( uSunDirection );
-    float backScatter = pow( clamp( dot( hpViewW, -hpSunW ), 1e-4, 1.0 ), 2.0 );
-    float wrapSun = smoothstep( -0.30, 0.72, dot( hpSafeWN, hpSunW ) );
-    float crownThin = clamp( vHpAO.x * 0.72 + 0.28, 0.0, 1.0 );
-    float sssMask = clamp( ( wrapSun * 0.72 + backScatter * 0.85 ) * crownThin, 0.0, 1.0 );
-    vec3 sssTint = diffuseColor.rgb * vec3( 1.65, 1.42, 0.40 ) + vec3( 0.09, 0.065, 0.0 );
-    outgoingLight += sssTint * sssMask * hpEffSSS * 0.58;
-  }
-
   if ( uGlobalPainterly > 0.001 ) {
-    // Account for Three.js Lambertian 1/PI diffuse scaling so sunlit faces reach litRaw >= 1.0!
+    // Account for Three.js Lambertian 1/PI * (1 - metalness) diffuse scaling so sunlit matte & metallic faces map cleanly!
     float baseLum = max( dot( diffuseColor.rgb, vec3( 0.299, 0.587, 0.114 ) ), 0.04 );
+    float nonMetal = max( 1.0 - metalnessFactor, 0.12 );
     float directL = dot( reflectedLight.directDiffuse, vec3( 0.299, 0.587, 0.114 ) );
-    float litRaw = clamp( directL / ( baseLum * 0.46 ), 0.0, 1.45 );
+    float litRaw = clamp( directL / max( baseLum * nonMetal * 0.46, 0.015 ), 0.0, 1.45 );
     float litWarped = clamp( litRaw + ( hpBrushDab - 0.5 ) * 0.24 * ( 0.42 + 0.58 * uGlobalPainterlyBands ), 0.0, 1.35 );
 
     // Softly stepped 3-band gouache light ramp (shadow -> midtone -> sunlit highlight)
@@ -1261,8 +1263,26 @@ if ( hpEffBrushFacets > 0.001 ) {
     gouacheColor += mix( vec3( 1.0, 0.96, 0.88 ), diffuseColor.rgb + vec3( 0.32 ), 0.30 ) * impastoSpec * 0.52;
 
     float aoKeep = mix( 0.72, 1.04, clamp( vHpAO.x, 0.0, 1.0 ) );
-    vec3 painterlyOut = gouacheColor * aoKeep + reflectedLight.indirectDiffuse * 0.14 + totalEmissiveRadiance;
-    outgoingLight = mix( outgoingLight, painterlyOut, uGlobalPainterly * 0.88 );
+    vec3 painterlyOut =
+      gouacheColor * aoKeep +
+      reflectedLight.indirectDiffuse * 0.14 +
+      reflectedLight.indirectSpecular * ( 0.25 + 0.75 * metalnessFactor ) +
+      totalEmissiveRadiance;
+    float gouacheMix = uGlobalPainterly * 0.88 * ( 1.0 - metalnessFactor * 0.65 );
+    outgoingLight = mix( outgoingLight, painterlyOut, gouacheMix );
+  }
+
+  // Apply backlit foliage / cloth translucency (SSS) AFTER gouache mix so preset preserves warm sunlit leaf glow!
+  float hpEffSSS = clamp( max( uTranslucency, uGlobalFoliageSSS * uIsFoliageSlot ), 0.0, 1.0 );
+  if ( hpEffSSS > 0.001 ) {
+    vec3 hpViewW = normalize( cameraPosition - vWorldPos );
+    vec3 hpSunW = normalize( uSunDirection );
+    float backScatter = pow( clamp( dot( hpViewW, -hpSunW ), 1e-4, 1.0 ), 2.0 );
+    float wrapSun = smoothstep( -0.30, 0.72, dot( hpSafeWN, hpSunW ) );
+    float crownThin = clamp( vHpAO.x * 0.72 + 0.28, 0.0, 1.0 );
+    float sssMask = clamp( ( wrapSun * 0.72 + backScatter * 0.85 ) * crownThin, 0.0, 1.0 );
+    vec3 sssTint = diffuseColor.rgb * vec3( 1.65, 1.42, 0.40 ) + vec3( 0.09, 0.065, 0.0 );
+    outgoingLight += sssTint * sssMask * hpEffSSS * 0.48;
   }
 }
 if ( hpEff > 0.0005 ) {

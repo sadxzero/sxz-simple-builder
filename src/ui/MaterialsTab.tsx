@@ -169,6 +169,9 @@ export const MaterialsTab: React.FC = React.memo(() => {
     selectedElementId || selectedGroupId ? s.studioState?.userAddedElements : undefined,
   );
 
+  const globalPainterlyLighting = useStudioStore(
+    (s) => s.studioState?.lighting.painterlyLighting ?? 0,
+  );
   const setMaterialLabel = useStudioStore((s) => s.setMaterialLabel);
   const setMaterialOverride = useStudioStore((s) => s.setMaterialOverride);
   const resetMaterialProperty = useStudioStore((s) => s.resetMaterialProperty);
@@ -1921,7 +1924,9 @@ export const MaterialsTab: React.FC = React.memo(() => {
                 </div>
               </div>
 
-              {(currentBrushNormalStrength > 0.005 || currentBrushFacets > 0.005) && (
+              {(currentBrushNormalStrength > 0.005 ||
+                currentBrushFacets > 0.005 ||
+                globalPainterlyLighting > 0.005) && (
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between text-[11px]">
                     <span className="text-[#9ea2ad]">Размер мазка</span>

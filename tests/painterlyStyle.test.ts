@@ -248,4 +248,67 @@ describe('Edge-Preserving Anisotropic Kuwahara Post-Pass (Task 3)', () => {
     expect(pass.fragmentShader).not.toMatch(/pow\(\s*clamp\([^;]*,\s*0\.0\s*,/);
     pass.dispose();
   });
+
+  it('masks Kuwahara by scene depth texture, rotates after tangent-axis scaling, clamps variance, and re-enables during export under aoDebugMode (Review Fixes #1, #3, #7)', () => {
+    const fakeDepth = new THREE.DataTexture(new Uint8Array(4), 1, 1);
+    const pass = new PainterlyPostPass(512, 512, () => fakeDepth);
+    expect(pass.uniforms.tDepth).toBeDefined();
+    expect(pass.uniforms.uHasDepth).toBeDefined();
+
+    // Critical #1: depth-based background + 3x3 silhouette boundary bypass & tap substitution
+    expect(pass.fragmentShader).toContain('tDepth');
+    expect(pass.fragmentShader).toContain('uHasDepth');
+    expect(pass.fragmentShader).toContain('0.9999');
+
+    // Important #3: scale BEFORE rotating (compress along gradient normal sx, stretch along contour tangent sy),
+    // gradient-magnitude anisotropy coherence, and variance upper clamp before 4th power
+    expect(pass.fragmentShader).toContain('fx * invStretch');
+    expect(pass.fragmentShader).toContain('fy * stretch');
+    expect(pass.fragmentShader).toContain('smoothstep');
+    expect(pass.fragmentShader).toContain('min(');
+
+    // Important #7: beauty PNG export re-enables Kuwahara even while viewport aoDebugMode is true
+    expect(resolvePainterlyPassEnabled(0.45, true, false)).toBe(false);
+    expect(resolvePainterlyPassEnabled(0.45, true, true)).toBe(true);
+    expect(resolvePainterlyPassEnabled(0, true, true)).toBe(false);
+
+    pass.dispose();
+    fakeDepth.dispose();
+  });
+
+  it('unflips DOUBLE_SIDED foliage normals, preserves backlit SSS after gouache mix, preserves metallic specular, and keeps glossy glass smooth (Review Fixes #2, #4, #8)', () => {
+    const lib = new StylizedMaterialLibrary(DEFAULT_PALETTE);
+    const mat = lib.getMaterial('wall');
+    const mockShader = {
+      uniforms: {} as Record<string, { value: unknown }>,
+      vertexShader: `#include <common>\n#include <beginnormal_vertex>\n#include <begin_vertex>`,
+      fragmentShader: `#include <common>\n#include <color_fragment>\n#include <roughnessmap_fragment>\n#include <normal_fragment_maps>\n#include <opaque_fragment>`,
+    };
+    mat.onBeforeCompile(
+      mockShader as unknown as THREE.WebGLProgramParametersWithUniforms,
+      {} as THREE.WebGLRenderer,
+    );
+    const frag = mockShader.fragmentShader;
+
+    // Critical #2: unflip DOUBLE_SIDED spherical outward normals on foliage slots
+    expect(frag).toContain('#ifdef DOUBLE_SIDED');
+    expect(frag).toMatch(/uIsFoliageSlot\s*>\s*0\.5[\s\S]*normal\s*\*=\s*faceDirection/);
+
+    // Important #4a: backlit SSS applied AFTER gouache mix so preset doesn't crush 72% of leaf glow
+    const gouacheMixIdx = frag.indexOf('outgoingLight = mix( outgoingLight, painterlyOut');
+    const sssIdx = frag.indexOf('hpEffSSS');
+    expect(gouacheMixIdx).toBeGreaterThan(-1);
+    expect(sssIdx).toBeGreaterThan(gouacheMixIdx);
+
+    // Important #4b: metalness-aware gouache lighting & preserved indirectSpecular
+    expect(frag).toContain('1.0 - metalnessFactor');
+    expect(frag).toContain('reflectedLight.indirectSpecular');
+
+    // Important #8: roughness-gated auto brush floor & smooth non-dead-zone blend
+    expect(frag).toMatch(/smoothstep\([^)]*roughnessFactor/);
+    expect(frag).toContain('1.0 - hpAutoBrushNormal');
+    expect(frag).toContain('1.0 - hpAutoBrushFacets');
+
+    lib.dispose();
+  });
 });
