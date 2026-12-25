@@ -5,6 +5,7 @@ import {
   type CustomTextureConfig,
   type HandPaintStyle,
   type MaterialSlotName,
+  type ProceduralSurfaceType,
 } from '../types/blueprint';
 
 const HAND_PAINT_STYLE_INDEX: Record<HandPaintStyle, number> = {
@@ -13,6 +14,17 @@ const HAND_PAINT_STYLE_INDEX: Record<HandPaintStyle, number> = {
   hatch: 2,
   halftone: 3,
 };
+
+export const PROCEDURAL_SURFACE_INDEX: Record<ProceduralSurfaceType, number> = {
+  none: 0,
+  wood_grain: 1,
+  stone_moss: 2,
+  plaster_stucco: 3,
+  bark: 4,
+  shingle_grain: 5,
+};
+
+const DEFAULT_TOP_COVER_COLOR = '#5e9c38';
 
 let cachedHandPaintAtlas: THREE.DataTexture | null = null;
 
@@ -634,6 +646,14 @@ export interface StylizedUniforms {
   uBuildingRotCS: { value: THREE.Vector2 };
   uGradientTop: { value: number };
   uGradientBottom: { value: number };
+  uProcSurfaceKind: { value: number };
+  uProcSurfaceScale: { value: number };
+  uProcSurfaceStrength: { value: number };
+  uEdgeWear: { value: number };
+  uTopCover: { value: number };
+  uTopCoverColor: { value: THREE.Color };
+  uHeightGradStrength: { value: number };
+  uBuildingHeight: { value: number };
 }
 
 interface CachedMaterialEntry {
@@ -654,6 +674,7 @@ function attachHandPaintShader(
   globalStrengthUniform: { value: number },
   globalStyleUniform: { value: number },
   buildingRotCSUniform: { value: THREE.Vector2 },
+  buildingHeightUniform: { value: number },
   gradientTop: number,
   gradientBottom: number,
   materialBlend: number,
@@ -668,9 +689,17 @@ function attachHandPaintShader(
     uBuildingRotCS: buildingRotCSUniform,
     uGradientTop: { value: gradientTop },
     uGradientBottom: { value: gradientBottom },
+    uProcSurfaceKind: { value: 0 },
+    uProcSurfaceScale: { value: 1.0 },
+    uProcSurfaceStrength: { value: 0 },
+    uEdgeWear: { value: 0 },
+    uTopCover: { value: 0 },
+    uTopCoverColor: { value: new THREE.Color(DEFAULT_TOP_COVER_COLOR) },
+    uHeightGradStrength: { value: 0 },
+    uBuildingHeight: buildingHeightUniform,
   };
 
-  material.customProgramCacheKey = () => 'stylized_hand_paint_pbr_v3';
+  material.customProgramCacheKey = () => 'stylized_hand_paint_pbr_v4';
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uGlobalHandPaint = uniforms.uGlobalHandPaint;
     shader.uniforms.uMaterialHandPaintBlend = uniforms.uMaterialHandPaintBlend;
@@ -679,6 +708,14 @@ function attachHandPaintShader(
     shader.uniforms.uBuildingRotCS = uniforms.uBuildingRotCS;
     shader.uniforms.uGradientTop = uniforms.uGradientTop;
     shader.uniforms.uGradientBottom = uniforms.uGradientBottom;
+    shader.uniforms.uProcSurfaceKind = uniforms.uProcSurfaceKind;
+    shader.uniforms.uProcSurfaceScale = uniforms.uProcSurfaceScale;
+    shader.uniforms.uProcSurfaceStrength = uniforms.uProcSurfaceStrength;
+    shader.uniforms.uEdgeWear = uniforms.uEdgeWear;
+    shader.uniforms.uTopCover = uniforms.uTopCover;
+    shader.uniforms.uTopCoverColor = uniforms.uTopCoverColor;
+    shader.uniforms.uHeightGradStrength = uniforms.uHeightGradStrength;
+    shader.uniforms.uBuildingHeight = uniforms.uBuildingHeight;
 
     shader.vertexShader = shader.vertexShader
       .replace(
@@ -724,12 +761,20 @@ uniform sampler2D uHandPaintAtlas;
 uniform vec2 uBuildingRotCS;
 uniform float uGradientTop;
 uniform float uGradientBottom;
+uniform float uProcSurfaceKind;
+uniform float uProcSurfaceScale;
+uniform float uProcSurfaceStrength;
+uniform float uEdgeWear;
+uniform float uTopCover;
+uniform vec3 uTopCoverColor;
+uniform float uHeightGradStrength;
+uniform float uBuildingHeight;
 varying vec3 vWorldPos;
 varying vec3 vWorldNormal;
 varying vec3 vLocalPos;
 varying vec2 vHpAO;
 
-// Compact Ashima / Stefan Gustavson 2D Simplex Noise (MIT) for organic hand-drawn UV warp
+// Compact Ashima / Stefan Gustavson 2D Simplex Noise (MIT) for organic hand-drawn UV warp & 3D procedural patterns
 vec3 hpMod289( vec3 x ) { return x - floor( x * ( 1.0 / 289.0 ) ) * 289.0; }
 vec2 hpMod289_2( vec2 x ) { return x - floor( x * ( 1.0 / 289.0 ) ) * 289.0; }
 vec3 hpPermute( vec3 x ) { return hpMod289( ( ( x * 34.0 ) + 1.0 ) * x ); }
@@ -757,11 +802,138 @@ float hpSimplex( vec2 v ) {
   return 130.0 * dot( m, g );
 }
 
-vec4 hpTriplanarAtlas( vec3 pos, vec3 nrm, float scale ) {
+float hpFbm2( vec2 p ) {
+  float v = 0.0;
+  float a = 0.55;
+  mat2 rot = mat2( 0.80, -0.60, 0.60, 0.80 );
+  for ( int i = 0; i < 3; i++ ) {
+    v += a * hpSimplex( p );
+    p = rot * p * 2.03 + vec2( 17.3, -9.1 );
+    a *= 0.48;
+  }
+  return v;
+}
+
+vec3 hpTriplanarWeights( vec3 nrm ) {
   vec3 aw = abs( nrm );
   vec3 w = aw * aw;
   w = w * w;
-  w /= max( w.x + w.y + w.z, 1e-4 );
+  return w / max( w.x + w.y + w.z, 1e-4 );
+}
+
+float hpTriplanarFbm( vec3 pos, vec3 nrm, float scale ) {
+  vec3 w = hpTriplanarWeights( nrm );
+  float sx = hpFbm2( pos.zy * scale );
+  float sy = hpFbm2( pos.xz * scale + vec2( 4.1, 7.3 ) );
+  float sz = hpFbm2( pos.xy * scale + vec2( -3.7, 5.9 ) );
+  return sx * w.x + sy * w.y + sz * w.z;
+}
+
+// Evaluates seamless 3D/triplanar stylized surface pattern in building-local space.
+// Returns vec3( albedoMultiplier, roughnessDelta, bumpHeight )
+vec3 hpEvalSurface( float kind, vec3 pos, vec3 nrm, float scale ) {
+  vec3 w = hpTriplanarWeights( nrm );
+  float sc = max( scale, 0.25 );
+
+  if ( kind < 1.5 ) {
+    // 1: wood_grain — domain-warped timber fibers, organic knots & subtle plank courses
+    vec2 uvX = vec2( pos.z * 0.62, pos.y * 3.8 ) * sc;
+    vec2 uvY = vec2( pos.x * 0.62, pos.z * 3.8 ) * sc;
+    vec2 uvZ = vec2( pos.x * 0.62, pos.y * 3.8 ) * sc;
+
+    float wX = hpFbm2( uvX * vec2( 1.2, 0.45 ) );
+    float wY = hpFbm2( uvY * vec2( 1.2, 0.45 ) + vec2( 3.1, 1.7 ) );
+    float wZ = hpFbm2( uvZ * vec2( 1.2, 0.45 ) + vec2( 6.4, -2.3 ) );
+
+    float fX = 0.5 + 0.5 * sin( ( uvX.y + wX * 2.1 ) * 3.4 );
+    float fY = 0.5 + 0.5 * sin( ( uvY.y + wY * 2.1 ) * 3.4 );
+    float fZ = 0.5 + 0.5 * sin( ( uvZ.y + wZ * 2.1 ) * 3.4 );
+    float grain = fX * w.x + fY * w.y + fZ * w.z;
+
+    float fine = hpTriplanarFbm( pos * vec3( 0.85, 3.4, 0.85 ), nrm, sc * 2.2 ) * 0.5 + 0.5;
+    float sX = 1.0 - smoothstep( 0.0, 0.08, abs( fract( pos.y * sc * 1.15 ) - 0.5 ) );
+    float sY = 1.0 - smoothstep( 0.0, 0.08, abs( fract( pos.z * sc * 1.15 ) - 0.5 ) );
+    float sZ = 1.0 - smoothstep( 0.0, 0.08, abs( fract( pos.y * sc * 1.15 ) - 0.5 ) );
+    float seam = ( sX * w.x + sY * w.y + sZ * w.z ) * 0.65;
+
+    float albedo = 0.90 + grain * 0.20 + ( fine - 0.5 ) * 0.14 - seam * 0.22;
+    float roughD = ( 0.5 - grain ) * 0.10 + seam * 0.18;
+    float height = grain * 0.52 + fine * 0.24 - seam * 0.48;
+    return vec3( albedo, roughD, height );
+  } else if ( kind < 2.5 ) {
+    // 2: stone_moss — stratified mineral grain, fractured rock veins & chiseled specks
+    float nLo = hpTriplanarFbm( pos, nrm, sc * 1.45 );
+    float nHi = hpTriplanarFbm( pos + vec3( 5.3, -2.7, 3.1 ), nrm, sc * 4.4 );
+    float strata = 0.5 + 0.5 * sin( pos.y * sc * 5.4 + nLo * 2.6 );
+    float ridge = abs( hpTriplanarFbm( pos + vec3( -1.9, 4.2, 2.7 ), nrm, sc * 2.15 ) );
+    float crack = pow( clamp( 1.0 - ridge * 2.35, 0.0, 1.0 ), 3.0 );
+
+    float albedo = 0.92 + strata * 0.14 + nHi * 0.11 - crack * 0.28;
+    float roughD = crack * 0.16 - strata * 0.05 + nHi * 0.06;
+    float height = strata * 0.42 + nLo * 0.34 - crack * 0.58;
+    return vec3( albedo, roughD, height );
+  } else if ( kind < 3.5 ) {
+    // 3: plaster_stucco — warm hand-troweled lime blotches & delicate plaster micro-pitting
+    float blotch = hpTriplanarFbm( pos, nrm, sc * 1.15 );
+    vec3 warpPos = pos + vec3( blotch * 0.22, -blotch * 0.18, blotch * 0.16 );
+    float trowel = hpTriplanarFbm( warpPos, nrm, sc * 2.65 );
+    float grit = hpTriplanarFbm( pos + vec3( 2.4, 8.1, -4.2 ), nrm, sc * 8.2 );
+
+    float albedo = 0.98 + blotch * 0.12 + trowel * 0.08 + grit * 0.04;
+    float roughD = grit * 0.11 - blotch * 0.05;
+    float height = trowel * 0.40 + grit * 0.22;
+    return vec3( albedo, roughD, height );
+  } else if ( kind < 4.5 ) {
+    // 4: bark — deep vertical gnarled bark ridges & dark fissures wrapping smoothly around trunks
+    vec2 bx = vec2( pos.z * 3.8, pos.y * 0.68 ) * sc;
+    vec2 by = vec2( pos.x * 2.6, pos.z * 2.6 ) * sc;
+    vec2 bz = vec2( pos.x * 3.8, pos.y * 0.68 ) * sc;
+
+    float wx = hpSimplex( bx * 0.55 ) * 0.85;
+    float wz = hpSimplex( bz * 0.55 + vec2( 4.2, -1.9 ) ) * 0.85;
+    float rx = 1.0 - abs( hpSimplex( bx + vec2( wx, 0.0 ) ) );
+    float ry = 1.0 - abs( hpSimplex( by + vec2( 2.7, -3.4 ) ) );
+    float rz = 1.0 - abs( hpSimplex( bz + vec2( wz, 0.0 ) ) );
+    float ridge = pow( clamp( rx * w.x + ry * w.y + rz * w.z, 0.0, 1.0 ), 1.45 );
+    float fissure = pow( clamp( 1.0 - ridge, 0.0, 1.0 ), 2.2 );
+    float rootShade = mix( 0.86, 1.0, smoothstep( 0.0, 0.55, pos.y ) );
+
+    float albedo = ( 0.84 + ridge * 0.30 - fissure * 0.28 ) * rootShade;
+    float roughD = fissure * 0.18 - ridge * 0.05;
+    float height = ridge * 0.68 - fissure * 0.52;
+    return vec3( albedo, roughD, height );
+  } else {
+    // 5: shingle_grain — weathered roof shingle streaks & subtle row-step tonal variation
+    float streak = hpTriplanarFbm( pos * vec3( 2.6, 0.65, 2.6 ), nrm, sc * 2.2 );
+    float rowNoise = hpTriplanarFbm( pos, nrm, sc * 0.95 ) * 0.18;
+    float rowFrac = fract( pos.y * sc * 2.5 + rowNoise );
+    float courseLip = smoothstep( 0.0, 0.14, rowFrac );
+    float courseTone = 0.90 + rowFrac * 0.16;
+
+    float albedo = ( courseTone + streak * 0.12 ) * ( 0.84 + 0.16 * courseLip );
+    float roughD = ( 0.5 - rowFrac ) * 0.08 + streak * 0.08;
+    float height = rowFrac * 0.52 + streak * 0.22 - ( 1.0 - courseLip ) * 0.35;
+    return vec3( albedo, roughD, height );
+  }
+}
+
+// Self-contained pixel-size-independent screen-space bump mapping (no USE_BUMPMAP dependency)
+vec3 hpPerturbNormal( vec3 surfPos, vec3 surfNorm, float dHdx, float dHdy, float strength ) {
+  vec3 vSigmaX = dFdx( surfPos );
+  vec3 vSigmaY = dFdy( surfPos );
+  vec3 vN = normalize( surfNorm );
+  vec3 R1 = cross( vSigmaY, vN );
+  vec3 R2 = cross( vN, vSigmaX );
+  float fDet = dot( vSigmaX, R1 );
+  if ( abs( fDet ) < 1e-7 ) return vN;
+  vec3 worldGrad = ( sign( fDet ) / max( abs( fDet ), 1e-7 ) ) * ( dHdx * R1 + dHdy * R2 );
+  float gLen = length( worldGrad );
+  if ( gLen > 2.5 ) worldGrad *= ( 2.5 / gLen );
+  return normalize( vN - strength * worldGrad );
+}
+
+vec4 hpTriplanarAtlas( vec3 pos, vec3 nrm, float scale ) {
+  vec3 w = hpTriplanarWeights( nrm );
 
   vec2 wX = vec2( hpSimplex( pos.zy * 1.4 ), hpSimplex( pos.zy * 1.4 + vec2( 5.2, 1.3 ) ) ) * 0.045;
   vec2 wY = vec2( hpSimplex( pos.xz * 1.4 ), hpSimplex( pos.xz * 1.4 + vec2( 3.7, 7.1 ) ) ) * 0.045;
@@ -793,18 +965,35 @@ float hpEff = hpRawEff <= 0.0005 ? 0.0 : clamp( pow( hpRawEff, 0.72 ) * 1.16, 0.
 float hpBrushRoughDelta = 0.0;
 float hpPaintedCrevice = 0.0;
 vec4 hpPatternSample = vec4( 0.5, 0.5, 1.0, 1.0 );
-if ( hpEff > 0.0005 ) {
-  vec3 hpPos = vec3(
-    vWorldPos.x * uBuildingRotCS.x - vWorldPos.z * uBuildingRotCS.y,
-    vWorldPos.y,
-    vWorldPos.x * uBuildingRotCS.y + vWorldPos.z * uBuildingRotCS.x
-  );
-  vec3 hpNrm = normalize( vec3(
-    vWorldNormal.x * uBuildingRotCS.x - vWorldNormal.z * uBuildingRotCS.y,
-    vWorldNormal.y,
-    vWorldNormal.x * uBuildingRotCS.y + vWorldNormal.z * uBuildingRotCS.x
-  ) );
+float hpSurfHeight = 0.0;
+float hpSurfRoughDelta = 0.0;
+float hpEdgeMask = 0.0;
+float hpTopMask = 0.0;
 
+// Building-local rotation-invariant coordinates shared by Hand-Paint AND 3D Procedural Surface modifiers
+vec3 hpPos = vec3(
+  vWorldPos.x * uBuildingRotCS.x - vWorldPos.z * uBuildingRotCS.y,
+  vWorldPos.y,
+  vWorldPos.x * uBuildingRotCS.y + vWorldPos.z * uBuildingRotCS.x
+);
+float hpNLen = length( vWorldNormal );
+vec3 hpSafeWN = hpNLen > 1e-5 ? ( vWorldNormal / hpNLen ) : vec3( 0.0, 1.0, 0.0 );
+vec3 hpNrm = normalize( vec3(
+  hpSafeWN.x * uBuildingRotCS.x - hpSafeWN.z * uBuildingRotCS.y,
+  hpSafeWN.y,
+  hpSafeWN.x * uBuildingRotCS.y + hpSafeWN.z * uBuildingRotCS.x
+) );
+
+// A. Seamless 3D Triplanar Procedural Surface Pattern (0=none, 1=wood, 2=stone, 3=plaster, 4=bark, 5=shingle)
+if ( uProcSurfaceKind > 0.5 && uProcSurfaceStrength > 0.001 ) {
+  vec3 hpSurf = hpEvalSurface( uProcSurfaceKind, hpPos, hpNrm, uProcSurfaceScale );
+  diffuseColor.rgb *= mix( 1.0, hpSurf.x, uProcSurfaceStrength );
+  hpSurfRoughDelta = hpSurf.y * uProcSurfaceStrength;
+  hpSurfHeight = hpSurf.z;
+}
+
+// B. Hand-Paint Brush/Crevice/Ridge Stylization
+if ( hpEff > 0.0005 ) {
   vec2 hpBrush = hpTriplanarBrush( hpPos, hpNrm );
   hpPatternSample = hpTriplanarAtlas( hpPos, hpNrm, 0.92 );
   float strokeVal = hpBrush.x;
@@ -845,13 +1034,62 @@ if ( hpEff > 0.0005 ) {
   vec3 coolTint = mix( vec3( 1.0 ), vec3( 0.93, 0.91, 0.98 ), ( 1.0 - warmMask ) * uGradientBottom * hpEff * 1.1 );
 
   diffuseColor.rgb *= ( vec3( aoDarken ) * crevicePigment ) * dabTint * ridgeLift * warmTint * coolTint;
+}
+
+// C. Stylized Curvature Edge Wear / Rim Highlight (NaN-safe clamped fwidth denominator)
+if ( uEdgeWear > 0.001 ) {
+  float hpCurv = clamp( length( fwidth( vWorldNormal ) ) / max( length( fwidth( vWorldPos ) ), 1e-4 ), 0.0, 6.0 );
+  float hpGeoEdge = smoothstep( 1.15, 4.2, hpCurv );
+  float hpRidgeEdge = clamp( vHpAO.y, 0.0, 1.0 );
+  hpEdgeMask = clamp( max( hpGeoEdge * 0.78, hpRidgeEdge * 0.85 ), 0.0, 1.0 ) * uEdgeWear;
+  vec3 hpEdgeTint = mix( diffuseColor.rgb * 1.24 + vec3( 0.05, 0.045, 0.03 ), vec3( 1.0, 0.98, 0.92 ), 0.14 );
+  diffuseColor.rgb = mix( diffuseColor.rgb, hpEdgeTint, hpEdgeMask * 0.72 );
+}
+
+// D. Upward-Normal Top Cover (Organic Moss / Snow / Dust Accumulation)
+if ( uTopCover > 0.001 ) {
+  float hpCoverNoise = hpTriplanarFbm( hpPos, hpNrm, 1.85 ) * 0.5 + 0.5;
+  float hpUpScore = hpNrm.y + ( hpCoverNoise - 0.5 ) * 0.36 + ( 1.0 - vHpAO.x ) * 0.16;
+  float hpCovThresh = mix( 0.82, 0.24, uTopCover );
+  hpTopMask = smoothstep( hpCovThresh - 0.14, hpCovThresh + 0.18, hpUpScore ) * smoothstep( 0.0, 0.18, uTopCover );
+  vec3 hpCovVar = uTopCoverColor * ( 0.90 + hpCoverNoise * 0.22 );
+  diffuseColor.rgb = mix( diffuseColor.rgb, hpCovVar, clamp( hpTopMask * 0.92, 0.0, 0.94 ) );
+}
+
+// E. Building-Scale Ground-to-Crown Height Gradient
+if ( uHeightGradStrength > 0.001 ) {
+  float hpHFrac = clamp( hpPos.y / max( uBuildingHeight, 0.5 ), 0.0, 1.0 );
+  vec3 hpGroundTint = vec3( 0.74, 0.73, 0.82 );
+  vec3 hpCrownTint = vec3( 1.12, 1.09, 1.02 );
+  vec3 hpHeightTint = hpHFrac < 0.42
+    ? mix( hpGroundTint, vec3( 1.0 ), smoothstep( 0.0, 0.42, hpHFrac ) )
+    : mix( vec3( 1.0 ), hpCrownTint, smoothstep( 0.42, 1.0, hpHFrac ) );
+  diffuseColor.rgb *= mix( vec3( 1.0 ), hpHeightTint, uHeightGradStrength );
 }`,
       )
       .replace(
         '#include <roughnessmap_fragment>',
         `#include <roughnessmap_fragment>
+if ( uProcSurfaceKind > 0.5 && uProcSurfaceStrength > 0.001 ) {
+  roughnessFactor = clamp( roughnessFactor + hpSurfRoughDelta, 0.06, 1.0 );
+}
 if ( hpEff > 0.0005 ) {
   roughnessFactor = clamp( roughnessFactor + hpBrushRoughDelta * 0.13 * hpEff + hpPaintedCrevice * 0.09 * hpEff, 0.06, 1.0 );
+}
+if ( hpEdgeMask > 0.001 ) {
+  roughnessFactor = clamp( roughnessFactor - hpEdgeMask * 0.14, 0.06, 1.0 );
+}
+if ( hpTopMask > 0.001 ) {
+  float hpCovLum = dot( uTopCoverColor, vec3( 0.299, 0.587, 0.114 ) );
+  float hpTargetCoverRough = mix( 0.90, 0.62, smoothstep( 0.45, 0.88, hpCovLum ) );
+  roughnessFactor = mix( roughnessFactor, hpTargetCoverRough, hpTopMask * 0.78 );
+}`,
+      )
+      .replace(
+        '#include <normal_fragment_maps>',
+        `#include <normal_fragment_maps>
+if ( uProcSurfaceKind > 0.5 && uProcSurfaceStrength > 0.001 ) {
+  normal = hpPerturbNormal( -vViewPosition, normal, dFdx( hpSurfHeight ), dFdy( hpSurfHeight ), uProcSurfaceStrength * 0.14 );
 }`,
       )
       .replace(
@@ -907,6 +1145,7 @@ function attachCrystalShader(
   material: THREE.MeshStandardMaterial,
   globalStrengthUniform: { value: number },
   buildingRotCSUniform: { value: THREE.Vector2 },
+  buildingHeightUniform: { value: number },
   gradientTop: number,
   gradientBottom: number,
   materialBlend: number,
@@ -921,6 +1160,14 @@ function attachCrystalShader(
     uBuildingRotCS: buildingRotCSUniform,
     uGradientTop: { value: gradientTop },
     uGradientBottom: { value: gradientBottom },
+    uProcSurfaceKind: { value: 0 },
+    uProcSurfaceScale: { value: 1.0 },
+    uProcSurfaceStrength: { value: 0 },
+    uEdgeWear: { value: 0 },
+    uTopCover: { value: 0 },
+    uTopCoverColor: { value: new THREE.Color(DEFAULT_TOP_COVER_COLOR) },
+    uHeightGradStrength: { value: 0 },
+    uBuildingHeight: buildingHeightUniform,
   };
 
   material.customProgramCacheKey = () => 'stylized_crystal_gem_v1';
@@ -1069,6 +1316,7 @@ export class StylizedMaterialLibrary {
   private globalHandPaintStyle: HandPaintStyle = 'combo';
   private readonly globalHandPaintStyleIndex = { value: 0 };
   private readonly buildingRotCS = { value: new THREE.Vector2(1, 0) };
+  private readonly buildingHeight = { value: 5.0 };
 
   private readonly proceduralCache = new Map<
     ProceduralTextureKind,
@@ -1173,6 +1421,11 @@ export class StylizedMaterialLibrary {
   public setBuildingRotationY(degrees: number): void {
     const rad = Number.isFinite(degrees) ? THREE.MathUtils.degToRad(degrees) : 0;
     this.buildingRotCS.value.set(Math.cos(rad), Math.sin(rad));
+  }
+
+  public setBuildingHeight(height: number): void {
+    const safe = Number.isFinite(height) ? Math.max(0.5, height) : 5.0;
+    this.buildingHeight.value = safe;
   }
 
   private getProceduralTextures(kind: ProceduralTextureKind): {
@@ -1373,6 +1626,38 @@ export class StylizedMaterialLibrary {
     if (uniforms) {
       uniforms.uMaterialHandPaintBlend.value = handPaintBlend;
       uniforms.uHandPaintStyle.value = HAND_PAINT_STYLE_INDEX[resolvedStyle] ?? 0;
+
+      const resolvedSurface =
+        localOverride?.proceduralSurface ?? slotOverride?.proceduralSurface ?? 'none';
+      const surfaceKind = PROCEDURAL_SURFACE_INDEX[resolvedSurface] ?? 0;
+      const rawScale = localOverride?.surfaceScale ?? slotOverride?.surfaceScale ?? 1.0;
+      const rawStrength =
+        surfaceKind === 0
+          ? 0
+          : (localOverride?.surfaceStrength ?? slotOverride?.surfaceStrength ?? 0.65);
+      const rawEdgeWear = localOverride?.edgeWear ?? slotOverride?.edgeWear ?? 0;
+      const rawTopCover = localOverride?.topCover ?? slotOverride?.topCover ?? 0;
+      const resolvedTopColor =
+        localOverride?.topCoverColor ?? slotOverride?.topCoverColor ?? DEFAULT_TOP_COVER_COLOR;
+      const rawHeightGrad = localOverride?.heightGradient ?? slotOverride?.heightGradient ?? 0;
+
+      uniforms.uProcSurfaceKind.value = surfaceKind;
+      uniforms.uProcSurfaceScale.value = Number.isFinite(rawScale)
+        ? Math.max(0.25, Math.min(6, rawScale))
+        : 1.0;
+      uniforms.uProcSurfaceStrength.value = Number.isFinite(rawStrength)
+        ? Math.max(0, Math.min(1, rawStrength))
+        : 0;
+      uniforms.uEdgeWear.value = Number.isFinite(rawEdgeWear)
+        ? Math.max(0, Math.min(1, rawEdgeWear))
+        : 0;
+      uniforms.uTopCover.value = Number.isFinite(rawTopCover)
+        ? Math.max(0, Math.min(1, rawTopCover))
+        : 0;
+      uniforms.uTopCoverColor.value.set(resolvedTopColor || DEFAULT_TOP_COVER_COLOR);
+      uniforms.uHeightGradStrength.value = Number.isFinite(rawHeightGrad)
+        ? Math.max(0, Math.min(1, rawHeightGrad))
+        : 0;
     }
 
     mat.metalness = eff?.metalness ?? entry.spec.metalness;
@@ -1611,6 +1896,7 @@ export class StylizedMaterialLibrary {
         mat,
         this.globalHandPaintStrength,
         this.buildingRotCS,
+        this.buildingHeight,
         spec.gradientTop,
         spec.gradientBottom,
         1.0,
@@ -1621,6 +1907,7 @@ export class StylizedMaterialLibrary {
         this.globalHandPaintStrength,
         this.globalHandPaintStyleIndex,
         this.buildingRotCS,
+        this.buildingHeight,
         spec.gradientTop,
         spec.gradientBottom,
         1.0,

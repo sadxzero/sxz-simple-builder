@@ -1374,6 +1374,8 @@ export class SceneManager {
 
     if (geometryBoundsChanged) {
       this.cachedRotationInvariantBounds = null;
+      const b = this.getShadowBounds();
+      this.materialLibrary.setBuildingHeight(Math.max(1.0, b.max.y - b.min.y));
     }
 
     // 6. Update Lighting & N8AO ONLY when lighting actually changed or geometry structure changed!
