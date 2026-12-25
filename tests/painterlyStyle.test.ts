@@ -19,6 +19,10 @@ import {
   StylizedMaterialLibrary,
   type StylizedUniforms,
 } from '../src/engine/StylizedMaterials';
+import {
+  PainterlyPostPass,
+  resolvePainterlyPassEnabled,
+} from '../src/engine/PainterlyPostPass';
 
 describe('Painterly Gouache & Impasto Schema Defaults & Bake (Task 1)', () => {
   it('defaults all new lighting and material painterly fields to exact no-ops (Review Focus #1)', () => {
@@ -204,5 +208,44 @@ describe('3D Voronoi Painted Normals, Hue-Shifted Gouache Light Ramp & Backlit S
     expect(mockShader.fragmentShader).toContain('uGlobalFoliageSSS');
     expect(mockShader.fragmentShader).not.toMatch(/pow\(\s*clamp\([^;]*,\s*0\.0\s*,/);
     lib.dispose();
+  });
+});
+
+
+describe('Edge-Preserving Anisotropic Kuwahara Post-Pass (Task 3)', () => {
+  it('bypasses completely at strength 0 or during aoDebugMode (Review Focus #1 & #2)', () => {
+    expect(resolvePainterlyPassEnabled(0, false)).toBe(false);
+    expect(resolvePainterlyPassEnabled(0.0005, false)).toBe(false);
+    expect(resolvePainterlyPassEnabled(0.65, true)).toBe(false);
+    expect(resolvePainterlyPassEnabled(0.65, false)).toBe(true);
+
+    const pass = new PainterlyPostPass(800, 600);
+    expect(pass.enabled).toBe(false);
+    expect(pass.uniforms.uStrength.value).toBe(0);
+    expect(pass.uniforms.uRadius.value).toBe(3);
+    expect(pass.uniforms.uResolution.value.x).toBe(800);
+    expect(pass.uniforms.uResolution.value.y).toBe(600);
+
+    pass.setParams(0.55, 4, false);
+    expect(pass.enabled).toBe(true);
+    expect(pass.uniforms.uStrength.value).toBeCloseTo(0.55, 4);
+    expect(pass.uniforms.uRadius.value).toBe(4);
+
+    pass.setParams(0.55, 4, true);
+    expect(pass.enabled).toBe(false);
+
+    pass.setParams(0, 9, false);
+    expect(pass.enabled).toBe(false);
+    expect(pass.uniforms.uRadius.value).toBe(6);
+
+    pass.setSize(1024, 1024);
+    expect(pass.uniforms.uResolution.value.x).toBe(1024);
+    expect(pass.uniforms.uResolution.value.y).toBe(1024);
+
+    expect(pass.fragmentShader).toContain('tDiffuse');
+    expect(pass.fragmentShader).toContain('uResolution');
+    expect(pass.fragmentShader).toContain('center.a');
+    expect(pass.fragmentShader).not.toMatch(/pow\(\s*clamp\([^;]*,\s*0\.0\s*,/);
+    pass.dispose();
   });
 });

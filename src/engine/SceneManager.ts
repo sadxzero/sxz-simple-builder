@@ -27,6 +27,7 @@ import {
   isElementVisibleAtDetail,
 } from './DetailResolver';
 import { LightingRig, vectorToSunAngles } from './LightingRig';
+import { PainterlyPostPass } from './PainterlyPostPass';
 import { StylizedMaterialLibrary } from './StylizedMaterials';
 import {
   mergeBlueprintWithStudioState,
@@ -381,6 +382,7 @@ export class SceneManager {
   private readonly materialLibrary: StylizedMaterialLibrary;
   private readonly composer: EffectComposer;
   private readonly n8aoPass: N8AOPass;
+  private readonly painterlyPass: PainterlyPostPass;
   private readonly outputPass: OutputPass;
   private readonly transformControls: TransformControls;
   private readonly transformHelper: THREE.Object3D;
@@ -550,6 +552,13 @@ export class SceneManager {
     this.n8aoPass.setDisplayMode(this.lastAoDisplayMode);
     this.n8aoPass.setQualityMode('Medium');
     this.composer.addPass(this.n8aoPass);
+
+    const pr = Math.min(window.devicePixelRatio || 1, 2);
+    this.painterlyPass = new PainterlyPostPass(
+      Math.max(1, Math.round(width * pr)),
+      Math.max(1, Math.round(height * pr)),
+    );
+    this.composer.addPass(this.painterlyPass);
 
     this.outputPass = new OutputPass();
     this.composer.addPass(this.outputPass);
@@ -1438,6 +1447,11 @@ export class SceneManager {
       this.n8aoPass.setDisplayMode(nextAoMode);
       this.lastAoDisplayMode = nextAoMode;
     }
+    this.painterlyPass.setParams(
+      lighting.kuwaharaStrength ?? 0,
+      lighting.kuwaharaRadius ?? 3,
+      this.aoDebugMode,
+    );
     this.lightingRig.applyConfig(lighting, bounds);
   }
 
@@ -1462,6 +1476,12 @@ export class SceneManager {
       this.n8aoPass.setDisplayMode(nextAoMode);
       this.lastAoDisplayMode = nextAoMode;
     }
+    const activeLighting = this.lastAppliedLighting ?? this.currentStudioState?.lighting;
+    this.painterlyPass.setParams(
+      activeLighting?.kuwaharaStrength ?? 0,
+      activeLighting?.kuwaharaRadius ?? 3,
+      this.aoDebugMode,
+    );
     this.requestRender(1);
   }
 
@@ -2304,6 +2324,7 @@ export class SceneManager {
     this.materialLibrary.dispose();
     this.cameraRig.dispose();
     this.n8aoPass.dispose();
+    this.painterlyPass.dispose();
     this.outputPass.dispose();
     this.composer.dispose();
     this.renderer.dispose();
