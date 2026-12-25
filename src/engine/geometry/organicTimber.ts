@@ -252,16 +252,22 @@ export function buildOrganicTimber(
     const beamW = beamH * 0.92;
     const tieY = beamH * 0.52;
     const peakY = Math.max(tieY + beamH * 1.5, rise - beamH * 0.5);
+    const availableRise = Math.max(0.05, peakY - tieY);
+    const effectiveArch = Math.max(
+      -availableRise * 0.25,
+      Math.min(archHeight, availableRise * 0.45),
+    );
+    const positiveArch = Math.max(0, effectiveArch);
 
     // 1. Cambered tie-beam spanning the full width
     const [tr, tg, tb] = sampleTimberTone(rng, hasUserColor);
-    const tieMidY = tieY + Math.max(0, archHeight);
+    const tieMidY = tieY + positiveArch;
     mainGeos.push(
       createHewnTimberSegment(
         [
           new THREE.Vector3(-halfSpan, tieY, 0),
-          new THREE.Vector3(-halfSpan * 0.35, tieY + Math.max(0, archHeight) * 0.72, 0),
-          new THREE.Vector3(halfSpan * 0.35, tieY + Math.max(0, archHeight) * 0.72, 0),
+          new THREE.Vector3(-halfSpan * 0.35, tieY + positiveArch * 0.72, 0),
+          new THREE.Vector3(halfSpan * 0.35, tieY + positiveArch * 0.72, 0),
           new THREE.Vector3(halfSpan, tieY, 0),
         ],
         beamW,
@@ -277,7 +283,7 @@ export function buildOrganicTimber(
       const eaveX = side * (halfSpan + overhang);
       const eaveY = Math.max(beamH * 0.45, tieY - overhang * (rise / halfSpan) * 0.25);
       const midX = side * halfSpan * 0.48;
-      const midY = THREE.MathUtils.lerp(tieY, peakY, 0.52) + archHeight * 0.35;
+      const midY = THREE.MathUtils.lerp(tieY, peakY, 0.52) + effectiveArch * 0.35;
       mainGeos.push(
         createHewnTimberSegment(
           [
@@ -317,16 +323,16 @@ export function buildOrganicTimber(
     );
 
     // 4. Twin diagonal knee braces connecting king-post to mid-rafters
-    const braceStartY = tieMidY + beamH * 0.45;
+    const braceStartY = Math.min(peakY - beamH * 0.75, tieMidY + beamH * 0.45);
     for (const side of [-1, 1] as const) {
       const [br, bg, bb] = sampleTimberTone(rng, hasUserColor);
       const targetX = side * halfSpan * 0.46;
-      const targetY = THREE.MathUtils.lerp(tieY, peakY, 0.52) + archHeight * 0.28;
+      const targetY = THREE.MathUtils.lerp(tieY, peakY, 0.52) + effectiveArch * 0.28;
       mainGeos.push(
         createHewnTimberSegment(
           [
             new THREE.Vector3(0, braceStartY, 0),
-            new THREE.Vector3(targetX * 0.52, (braceStartY + targetY) * 0.5 - archHeight * 0.15, 0),
+            new THREE.Vector3(targetX * 0.52, (braceStartY + targetY) * 0.5 - effectiveArch * 0.15, 0),
             new THREE.Vector3(targetX, targetY, 0),
           ],
           beamW * 0.72,

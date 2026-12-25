@@ -165,12 +165,12 @@ function createStratifiedRockChunk(
     }
   };
 
-  // Bottom grounded cap
+  // Bottom grounded cap (outward -Y normal, CCW from below)
   for (let s = 0; s < segs; s++) {
     const sn = (s + 1) % segs;
-    pushTri(botCenter, ringCoords[0][sn], ringCoords[0][s], 0.1);
+    pushTri(botCenter, ringCoords[0][s], ringCoords[0][sn], 0.1);
   }
-  // Stratified chiseled side rings
+  // Stratified chiseled side rings (outward radial normals, CCW from outside)
   for (let r = 0; r < rings; r++) {
     const bias = (ringCrevice[r] + ringCrevice[r + 1]) * 0.5;
     for (let s = 0; s < segs; s++) {
@@ -179,14 +179,14 @@ function createStratifiedRockChunk(
       const b = ringCoords[r][sn];
       const c = ringCoords[r + 1][sn];
       const d = ringCoords[r + 1][s];
-      pushTri(a, b, c, bias);
-      pushTri(a, c, d, bias);
+      pushTri(a, c, b, bias);
+      pushTri(a, d, c, bias);
     }
   }
-  // Crown cap
+  // Crown cap (outward +Y normal, CCW from above)
   for (let s = 0; s < segs; s++) {
     const sn = (s + 1) % segs;
-    pushTri(topCenter, ringCoords[rings][s], ringCoords[rings][sn], 0.92);
+    pushTri(topCenter, ringCoords[rings][sn], ringCoords[rings][s], 0.92);
   }
 
   const rockGeo = new THREE.BufferGeometry();
@@ -264,10 +264,10 @@ function createMossCapFromRing(
 
   for (let s = 0; s < segs; s++) {
     const sn = (s + 1) % segs;
-    indices.push(underIdx, skirtIdxs[sn], skirtIdxs[s]);
-    indices.push(skirtIdxs[s], skirtIdxs[sn], shIdxs[sn]);
-    indices.push(skirtIdxs[s], shIdxs[sn], shIdxs[s]);
-    indices.push(crownIdx, shIdxs[s], shIdxs[sn]);
+    indices.push(underIdx, skirtIdxs[s], skirtIdxs[sn]);
+    indices.push(skirtIdxs[s], shIdxs[sn], skirtIdxs[sn]);
+    indices.push(skirtIdxs[s], shIdxs[s], shIdxs[sn]);
+    indices.push(crownIdx, shIdxs[sn], shIdxs[s]);
   }
 
   const geo = new THREE.BufferGeometry();

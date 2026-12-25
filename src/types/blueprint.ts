@@ -703,6 +703,56 @@ export const PROCEDURAL_SURFACE_TYPES = [
 export const ProceduralSurfaceTypeSchema = z.enum(PROCEDURAL_SURFACE_TYPES);
 export type ProceduralSurfaceType = z.infer<typeof ProceduralSurfaceTypeSchema>;
 
+export const CustomTextureConfigSchema = z.object({
+  url: z.string().min(1),
+  repeat: Vec2Schema.default(() => [1, 1] as Vec2),
+  offset: Vec2Schema.default(() => [0, 0] as Vec2),
+  rotation: z.number().finite().default(0),
+  normalStrength: z.number().min(0).max(6).default(1.6),
+  normalInvertY: z.boolean().default(false),
+  roughnessLevel: z.number().min(0).max(1).default(0.84),
+  roughnessContrast: z.number().min(0).max(3).default(1.0),
+  aoStrength: z.number().min(0).max(3).default(1.1),
+  bumpScale: z.number().min(0).max(0.2).default(0.025),
+  tint: z.string().default('#ffffff'),
+  handPaintBlend: z.number().min(0).max(1).default(0.45),
+});
+export type CustomTextureConfig = z.infer<typeof CustomTextureConfigSchema>;
+export type CustomTextureConfigInput = z.input<typeof CustomTextureConfigSchema>;
+
+export const DEFAULT_CUSTOM_TEXTURE_CONFIG: Omit<CustomTextureConfig, 'url'> = {
+  repeat: [1, 1],
+  offset: [0, 0],
+  rotation: 0,
+  normalStrength: 1.6,
+  normalInvertY: false,
+  roughnessLevel: 0.84,
+  roughnessContrast: 1.0,
+  aoStrength: 1.1,
+  bumpScale: 0.025,
+  tint: '#ffffff',
+  handPaintBlend: 0.45,
+};
+
+export const CustomMaterialOverrideSchema = z.object({
+  color: z.string().optional(),
+  roughness: z.number().min(0).max(1).optional(),
+  metalness: z.number().min(0).max(1).optional(),
+  emissive: z.string().optional(),
+  emissiveIntensity: z.number().min(0).max(5).optional(),
+  handPaintBlend: z.number().min(0).max(1).optional(),
+  handPaintStyle: HandPaintStyleSchema.optional(),
+  proceduralSurface: ProceduralSurfaceTypeSchema.optional(),
+  surfaceScale: z.number().min(0.25).max(6).optional(),
+  surfaceStrength: z.number().min(0).max(1).optional(),
+  edgeWear: z.number().min(0).max(1).optional(),
+  topCover: z.number().min(0).max(1).optional(),
+  topCoverColor: z.string().optional(),
+  heightGradient: z.number().min(0).max(1).optional(),
+  texture: CustomTextureConfigSchema.optional(),
+});
+export type CustomMaterialOverride = z.infer<typeof CustomMaterialOverrideSchema>;
+
 export const DeformConfigSchema = z.object({
   taper: z.number().min(-0.6).max(0.8).default(0),
   flare: z.number().min(-0.5).max(0.6).default(0),
@@ -733,6 +783,7 @@ const BlueprintElementBaseFields = {
   scale: Vec3Schema.default(() => [1, 1, 1] as Vec3),
   materialSlot: MaterialSlotNameSchema.optional(),
   colorOverride: z.string().optional(),
+  customMaterial: CustomMaterialOverrideSchema.optional(),
   deform: DeformConfigSchema.partial().optional(),
 };
 
@@ -904,58 +955,8 @@ export const BlueprintElementSchema = RawBlueprintElementSchema.transform(
 );
 
 // ============================================================================
-// Materials, Custom Auto-PBR Textures & Studio Lighting
+// Material Slot Configs & Studio Lighting
 // ============================================================================
-
-export const CustomTextureConfigSchema = z.object({
-  url: z.string().min(1),
-  repeat: Vec2Schema.default(() => [1, 1] as Vec2),
-  offset: Vec2Schema.default(() => [0, 0] as Vec2),
-  rotation: z.number().finite().default(0),
-  normalStrength: z.number().min(0).max(6).default(1.6),
-  normalInvertY: z.boolean().default(false),
-  roughnessLevel: z.number().min(0).max(1).default(0.84),
-  roughnessContrast: z.number().min(0).max(3).default(1.0),
-  aoStrength: z.number().min(0).max(3).default(1.1),
-  bumpScale: z.number().min(0).max(0.2).default(0.025),
-  tint: z.string().default('#ffffff'),
-  handPaintBlend: z.number().min(0).max(1).default(0.45),
-});
-export type CustomTextureConfig = z.infer<typeof CustomTextureConfigSchema>;
-export type CustomTextureConfigInput = z.input<typeof CustomTextureConfigSchema>;
-
-export const DEFAULT_CUSTOM_TEXTURE_CONFIG: Omit<CustomTextureConfig, 'url'> = {
-  repeat: [1, 1],
-  offset: [0, 0],
-  rotation: 0,
-  normalStrength: 1.6,
-  normalInvertY: false,
-  roughnessLevel: 0.84,
-  roughnessContrast: 1.0,
-  aoStrength: 1.1,
-  bumpScale: 0.025,
-  tint: '#ffffff',
-  handPaintBlend: 0.45,
-};
-
-export const CustomMaterialOverrideSchema = z.object({
-  color: z.string().optional(),
-  roughness: z.number().min(0).max(1).optional(),
-  metalness: z.number().min(0).max(1).optional(),
-  emissive: z.string().optional(),
-  emissiveIntensity: z.number().min(0).max(5).optional(),
-  handPaintBlend: z.number().min(0).max(1).optional(),
-  handPaintStyle: HandPaintStyleSchema.optional(),
-  proceduralSurface: ProceduralSurfaceTypeSchema.optional(),
-  surfaceScale: z.number().min(0.25).max(6).optional(),
-  surfaceStrength: z.number().min(0).max(1).optional(),
-  edgeWear: z.number().min(0).max(1).optional(),
-  topCover: z.number().min(0).max(1).optional(),
-  topCoverColor: z.string().optional(),
-  heightGradient: z.number().min(0).max(1).optional(),
-  texture: CustomTextureConfigSchema.optional(),
-});
-export type CustomMaterialOverride = z.infer<typeof CustomMaterialOverrideSchema>;
 
 export const MaterialSlotConfigSchema = z.object({
   slot: MaterialSlotNameSchema,

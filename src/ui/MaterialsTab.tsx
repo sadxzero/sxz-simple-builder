@@ -70,6 +70,25 @@ const PROCEDURAL_SURFACE_LABELS: Record<ProceduralSurfaceType, string> = {
 
 const DEFAULT_TOP_COVER_HEX = '#5e9c38';
 
+/**
+ * Decides whether a procedural surface edit matches its inherited baseline
+ * (so we clear the sparse override instead of leaving behind a ghost edit)
+ * or differs from the baseline (so we explicitly store the override, including
+ * an explicit `'none'` override when a parent group/slot has a non-'none' pattern).
+ */
+export function computeProceduralOverrideAction<T extends string | number>(
+  nextVal: T,
+  defaultVal: T,
+  epsilon: number = 0.005,
+): 'reset' | 'update' {
+  if (typeof nextVal === 'number' && typeof defaultVal === 'number') {
+    return Math.abs(nextVal - defaultVal) <= epsilon ? 'reset' : 'update';
+  }
+  return String(nextVal).toLowerCase() === String(defaultVal).toLowerCase()
+    ? 'reset'
+    : 'update';
+}
+
 const WATER_SHAPE_LABELS: Record<WaterSurfaceParams['shape'], string> = {
   pond: 'Пруд',
   pool: 'Бассейн',
@@ -229,6 +248,7 @@ export const MaterialsTab: React.FC = React.memo(() => {
       materialSlot: base.materialSlot,
       colorOverride: base.colorOverride,
       baseParams: base.params as Record<string, unknown>,
+      baseCustomMaterial: base.customMaterial,
       paramsPatch: selectedElementOverride?.paramsPatch,
       customMaterial: selectedElementOverride?.customMaterial,
     };
@@ -793,7 +813,11 @@ export const MaterialsTab: React.FC = React.memo(() => {
     ...(materialOverrides[effectiveSlot] ?? {}),
     texture: materialOverrides[effectiveSlot]?.texture ?? blueprintSlotDefault?.texture,
   };
-  const ancestorChainMatForElement = mergeGroupChainMaterials(ancestorGroupsForElement);
+  const ancestorChainMatForElement = mergeGroupChainMaterials(
+    selectedElement?.baseCustomMaterial
+      ? [{ customMaterial: selectedElement.baseCustomMaterial }, ...ancestorGroupsForElement]
+      : ancestorGroupsForElement,
+  );
   const ancestorChainMatForGroup = mergeGroupChainMaterials(ancestorGroupsAboveSelectedGroup);
   const inheritedGroupOverride: CustomMaterialOverride =
     effectiveScope === 'element' && ancestorChainMatForElement
@@ -981,6 +1005,23 @@ export const MaterialsTab: React.FC = React.memo(() => {
       resetElementMaterialProperty(selectedElement.id, prop);
     } else {
       resetMaterialProperty(activeSlot, prop);
+    }
+  };
+
+  const setProceduralField = <K extends keyof CustomMaterialOverride>(
+    key: K,
+    nextVal: NonNullable<CustomMaterialOverride[K]>,
+    defaultVal: NonNullable<CustomMaterialOverride[K]>,
+    epsilon: number = 0.005,
+  ) => {
+    if (
+      (typeof nextVal === 'string' || typeof nextVal === 'number') &&
+      (typeof defaultVal === 'string' || typeof defaultVal === 'number') &&
+      computeProceduralOverrideAction(nextVal, defaultVal, epsilon) === 'reset'
+    ) {
+      resetProperty(key);
+    } else {
+      updateCurrent({ [key]: nextVal } as Partial<CustomMaterialOverride>);
     }
   };
 
@@ -1418,7 +1459,9 @@ export const MaterialsTab: React.FC = React.memo(() => {
                     <button
                       key={surface}
                       type="button"
-                      onClick={() => updateCurrent({ proceduralSurface: surface })}
+                      onClick={() =>
+                        setProceduralField('proceduralSurface', surface, defaultProcSurface)
+                      }
                       className={`h-6 px-1 rounded-md text-[10.5px] font-medium truncate transition-colors cursor-pointer ${
                         active
                           ? 'bg-[#262932] text-[#f2f3f5]'
@@ -1446,7 +1489,13 @@ export const MaterialsTab: React.FC = React.memo(() => {
                         decimals={0}
                         displayScale={100}
                         suffix="%"
-                        onChange={(surfaceStrength) => updateCurrent({ surfaceStrength })}
+                        onChange={(surfaceStrength) =>
+                          setProceduralField(
+                            'surfaceStrength',
+                            surfaceStrength,
+                            defaultSurfaceStrength,
+                          )
+                        }
                         ariaLabel="Сила фактуры"
                         widthClass="w-10"
                       />
@@ -1470,7 +1519,11 @@ export const MaterialsTab: React.FC = React.memo(() => {
                     onPointerUp={endHistoryBatch}
                     onBlur={endHistoryBatch}
                     onChange={(e) =>
-                      updateCurrent({ surfaceStrength: parseFloat(e.target.value) })
+                      setProceduralField(
+                        'surfaceStrength',
+                        parseFloat(e.target.value),
+                        defaultSurfaceStrength,
+                      )
                     }
                     className="studio-slider w-full"
                   />
@@ -1486,7 +1539,14 @@ export const MaterialsTab: React.FC = React.memo(() => {
                         max={6}
                         step={0.05}
                         decimals={2}
-                        onChange={(surfaceScale) => updateCurrent({ surfaceScale })}
+                        onChange={(surfaceScale) =>
+                          setProceduralField(
+                            'surfaceScale',
+                            surfaceScale,
+                            defaultSurfaceScale,
+                            0.01,
+                          )
+                        }
                         ariaLabel="Масштаб фактуры"
                         widthClass="w-11"
                       />
@@ -1512,7 +1572,12 @@ export const MaterialsTab: React.FC = React.memo(() => {
                     onPointerUp={endHistoryBatch}
                     onBlur={endHistoryBatch}
                     onChange={(e) =>
-                      updateCurrent({ surfaceScale: parseFloat(e.target.value) })
+                      setProceduralField(
+                        'surfaceScale',
+                        parseFloat(e.target.value),
+                        defaultSurfaceScale,
+                        0.01,
+                      )
                     }
                     className="studio-slider w-full"
                   />
@@ -1533,7 +1598,9 @@ export const MaterialsTab: React.FC = React.memo(() => {
                     decimals={0}
                     displayScale={100}
                     suffix="%"
-                    onChange={(edgeWear) => updateCurrent({ edgeWear })}
+                    onChange={(edgeWear) =>
+                      setProceduralField('edgeWear', edgeWear, defaultEdgeWear)
+                    }
                     ariaLabel="Подсветка граней"
                   />
                   <ParamResetButton
@@ -1555,7 +1622,9 @@ export const MaterialsTab: React.FC = React.memo(() => {
                 onPointerDown={beginHistoryBatch}
                 onPointerUp={endHistoryBatch}
                 onBlur={endHistoryBatch}
-                onChange={(e) => updateCurrent({ edgeWear: parseFloat(e.target.value) })}
+                onChange={(e) =>
+                  setProceduralField('edgeWear', parseFloat(e.target.value), defaultEdgeWear)
+                }
                 className="studio-slider w-full"
               />
             </div>
@@ -1574,7 +1643,9 @@ export const MaterialsTab: React.FC = React.memo(() => {
                       decimals={0}
                       displayScale={100}
                       suffix="%"
-                      onChange={(topCover) => updateCurrent({ topCover })}
+                      onChange={(topCover) =>
+                        setProceduralField('topCover', topCover, defaultTopCover)
+                      }
                       ariaLabel="Покрытие верха"
                     />
                     <ParamResetButton
@@ -1596,7 +1667,9 @@ export const MaterialsTab: React.FC = React.memo(() => {
                   onPointerDown={beginHistoryBatch}
                   onPointerUp={endHistoryBatch}
                   onBlur={endHistoryBatch}
-                  onChange={(e) => updateCurrent({ topCover: parseFloat(e.target.value) })}
+                  onChange={(e) =>
+                    setProceduralField('topCover', parseFloat(e.target.value), defaultTopCover)
+                  }
                   className="studio-slider w-full"
                 />
               </div>
@@ -1607,14 +1680,18 @@ export const MaterialsTab: React.FC = React.memo(() => {
                     <span className="text-[11px] text-[#9ea2ad]">Цвет покрытия</span>
                     <button
                       type="button"
-                      onClick={() => updateCurrent({ topCoverColor: '#5e9c38' })}
+                      onClick={() =>
+                        setProceduralField('topCoverColor', '#5e9c38', defaultTopCoverColor)
+                      }
                       className="w-3.5 h-3.5 rounded-[4px] bg-[#5e9c38] ring-1 ring-inset ring-white/25 hover:scale-110 transition-transform cursor-pointer"
                       title="Мох (#5e9c38)"
                       aria-label="Пресет цвета: мох"
                     />
                     <button
                       type="button"
-                      onClick={() => updateCurrent({ topCoverColor: '#f2f7ff' })}
+                      onClick={() =>
+                        setProceduralField('topCoverColor', '#f2f7ff', defaultTopCoverColor)
+                      }
                       className="w-3.5 h-3.5 rounded-[4px] bg-[#f2f7ff] ring-1 ring-inset ring-black/25 hover:scale-110 transition-transform cursor-pointer"
                       title="Снег (#f2f7ff)"
                       aria-label="Пресет цвета: снег"
@@ -1631,7 +1708,9 @@ export const MaterialsTab: React.FC = React.memo(() => {
                     <EditableHexColor
                       value={currentTopCoverColor}
                       fallback={DEFAULT_TOP_COVER_HEX}
-                      onChange={(topCoverColor) => updateCurrent({ topCoverColor })}
+                      onChange={(topCoverColor) =>
+                        setProceduralField('topCoverColor', topCoverColor, defaultTopCoverColor)
+                      }
                       ariaLabel="Цвет покрытия"
                     />
                   </div>
@@ -1652,7 +1731,13 @@ export const MaterialsTab: React.FC = React.memo(() => {
                     decimals={0}
                     displayScale={100}
                     suffix="%"
-                    onChange={(heightGradient) => updateCurrent({ heightGradient })}
+                    onChange={(heightGradient) =>
+                      setProceduralField(
+                        'heightGradient',
+                        heightGradient,
+                        defaultHeightGradient,
+                      )
+                    }
                     ariaLabel="Градиент высоты"
                   />
                   <ParamResetButton
@@ -1677,7 +1762,11 @@ export const MaterialsTab: React.FC = React.memo(() => {
                 onPointerUp={endHistoryBatch}
                 onBlur={endHistoryBatch}
                 onChange={(e) =>
-                  updateCurrent({ heightGradient: parseFloat(e.target.value) })
+                  setProceduralField(
+                    'heightGradient',
+                    parseFloat(e.target.value),
+                    defaultHeightGradient,
+                  )
                 }
                 className="studio-slider w-full"
               />

@@ -79,7 +79,10 @@ function applyOverrideToElement(
       ? { ...(el.deform ?? {}), ...(override?.deform ?? {}) }
       : undefined;
 
-  const customMaterial = mergeGroupChainMaterials(groupChain, override?.customMaterial);
+  const customMaterial = mergeGroupChainMaterials(
+    el.customMaterial ? [{ customMaterial: el.customMaterial }, ...groupChain] : groupChain,
+    override?.customMaterial,
+  );
   const immediateGroup = groupChain.length > 0 ? groupChain[groupChain.length - 1] : undefined;
   const hiddenByGroup = groupChain.some((g) => Boolean(g.hidden));
 
@@ -397,6 +400,9 @@ function bakeMergedElements(
         rotation: bakedRot,
         scale: [composed.scale[0], composed.scale[1], composed.scale[2]] as Vec3,
         colorOverride: customMaterial?.color ?? rest.colorOverride,
+        ...(customMaterial && Object.keys(customMaterial).length > 0
+          ? { customMaterial: structuredClone(customMaterial) }
+          : {}),
         ...(effectiveDeform ? { deform: { ...effectiveDeform } } : {}),
       } as BlueprintElement;
     });

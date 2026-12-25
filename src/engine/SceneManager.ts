@@ -49,6 +49,34 @@ import {
 
 export type { ViewfinderFrameRect };
 
+export function computeBakedVertexColorOverrideSig(
+  el: Pick<EffectiveElement, 'type' | 'materialSlot' | 'customMaterial'>,
+  slotOverrides: Record<string, CustomMaterialOverride | undefined>,
+): string {
+  const isBakedVertexColorType =
+    el.type === 'tapered_curve' ||
+    el.type === 'floating_rock_island' ||
+    el.type === 'stylized_tree' ||
+    el.type === 'organic_timber' ||
+    el.type === 'layered_rock';
+  if (!isBakedVertexColorType) return '';
+  const slotKey =
+    el.materialSlot ??
+    (el.type === 'tapered_curve'
+      ? 'trim'
+      : el.type === 'floating_rock_island' || el.type === 'layered_rock'
+        ? 'stone'
+        : el.type === 'organic_timber'
+          ? 'wood'
+          : 'foliage');
+  const primaryOvr = el.customMaterial?.color || slotOverrides[slotKey]?.color ? '1' : '0';
+  if (el.type === 'layered_rock') {
+    const grassOvr = slotOverrides.grass?.color ? '1' : '0';
+    return `${primaryOvr}${grassOvr}`;
+  }
+  return primaryOvr;
+}
+
 export type TransformMode = 'select' | 'translate' | 'rotate' | 'scale';
 
 export interface SceneManagerCallbacks {
@@ -643,26 +671,10 @@ export class SceneManager {
       this.paramsJsonCache.set(el.params as object, paramsJson);
     }
     const deformSig = el.effectiveDeform ? JSON.stringify(el.effectiveDeform) : '';
-    const isBakedVertexColorType =
-      el.type === 'tapered_curve' ||
-      el.type === 'floating_rock_island' ||
-      el.type === 'stylized_tree' ||
-      el.type === 'organic_timber' ||
-      el.type === 'layered_rock';
-    let bakedColorOvr = '';
-    if (isBakedVertexColorType) {
-      const slotKey =
-        el.materialSlot ??
-        (el.type === 'tapered_curve'
-          ? 'trim'
-          : el.type === 'floating_rock_island' || el.type === 'layered_rock'
-            ? 'stone'
-            : el.type === 'organic_timber'
-              ? 'wood'
-              : 'foliage');
-      bakedColorOvr =
-        el.customMaterial?.color || this.lastMergedSlotOverrides[slotKey]?.color ? '1' : '0';
-    }
+    const bakedColorOvr = computeBakedVertexColorOverrideSig(
+      el,
+      this.lastMergedSlotOverrides,
+    );
     return `${el.type}|${el.materialSlot ?? ''}|${el.colorOverride ?? ''}|${el.customMaterial ? '1' : '0'}|${bakedColorOvr}|${deformSig}|${paramsJson}`;
   }
 

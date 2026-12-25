@@ -866,7 +866,8 @@ vec3 hpEvalSurface( float kind, vec3 pos, vec3 nrm, float scale ) {
     float nHi = hpTriplanarFbm( pos + vec3( 5.3, -2.7, 3.1 ), nrm, sc * 4.4 );
     float strata = 0.5 + 0.5 * sin( pos.y * sc * 5.4 + nLo * 2.6 );
     float ridge = abs( hpTriplanarFbm( pos + vec3( -1.9, 4.2, 2.7 ), nrm, sc * 2.15 ) );
-    float crack = pow( clamp( 1.0 - ridge * 2.35, 0.0, 1.0 ), 3.0 );
+    float cCrack = clamp( 1.0 - ridge * 2.35, 0.0, 1.0 );
+    float crack = cCrack * cCrack * cCrack;
 
     float albedo = 0.92 + strata * 0.14 + nHi * 0.11 - crack * 0.28;
     float roughD = crack * 0.16 - strata * 0.05 + nHi * 0.06;
@@ -894,8 +895,8 @@ vec3 hpEvalSurface( float kind, vec3 pos, vec3 nrm, float scale ) {
     float rx = 1.0 - abs( hpSimplex( bx + vec2( wx, 0.0 ) ) );
     float ry = 1.0 - abs( hpSimplex( by + vec2( 2.7, -3.4 ) ) );
     float rz = 1.0 - abs( hpSimplex( bz + vec2( wz, 0.0 ) ) );
-    float ridge = pow( clamp( rx * w.x + ry * w.y + rz * w.z, 0.0, 1.0 ), 1.45 );
-    float fissure = pow( clamp( 1.0 - ridge, 0.0, 1.0 ), 2.2 );
+    float ridge = pow( clamp( rx * w.x + ry * w.y + rz * w.z, 1e-4, 1.0 ), 1.45 );
+    float fissure = pow( clamp( 1.0 - ridge, 1e-4, 1.0 ), 2.2 );
     float rootShade = mix( 0.86, 1.0, smoothstep( 0.0, 0.55, pos.y ) );
 
     float albedo = ( 0.84 + ridge * 0.30 - fissure * 0.28 ) * rootShade;

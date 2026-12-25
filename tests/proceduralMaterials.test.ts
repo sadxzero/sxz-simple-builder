@@ -7,6 +7,7 @@ import {
   PROCEDURAL_SURFACE_TYPES,
   StudioStateSchema,
   StylizedTreeParamsSchema,
+  createDefaultStudioState,
 } from '../src/types/blueprint';
 import { mergeGroupChainMaterials } from '../src/engine/groupTransform';
 import {
@@ -18,6 +19,9 @@ import {
   StylizedMaterialLibrary,
   type StylizedUniforms,
 } from '../src/engine/StylizedMaterials';
+import { computeBakedVertexColorOverrideSig } from '../src/engine/SceneManager';
+import { computeProceduralOverrideAction } from '../src/ui/MaterialsTab';
+import { countManualEdits } from '../src/store/studioStore';
 
 describe('Procedural 3D Surface Schema & Inheritance (Task 1)', () => {
   it('exports all 6 procedural surface types and keeps optional CustomMaterialOverride fields undefined by default (Review Focus #1)', () => {
@@ -260,6 +264,125 @@ describe('3D Triplanar Procedural Surface Shader & Uniforms (Task 2)', () => {
     expect(mockShader.fragmentShader).toContain('dFdx( hpSurfHeight )');
     expect(mockShader.fragmentShader).toContain('uTopCoverColor');
     expect(mockShader.fragmentShader).toContain('uHeightGradStrength');
+    lib.dispose();
+  });
+});
+
+
+describe('Review Fix Regressions (Critical #2 & Important #1, #2, #3)', () => {
+  it('persists Category Group, Custom Subgroup, and Element procedural surface overrides through createBakedCopyBlueprint (Critical #2)', () => {
+    const bp = BuildingBlueprintSchema.parse({
+      slug: 'bake-proc-groups',
+      name: 'Bake Proc Groups',
+      footprint: { width: 4, depth: 4 },
+      elements: [
+        { id: 'r1', name: 'Rock 1', type: 'layered_rock', materialSlot: 'stone', groupId: 'rocks', position: [-1, 0, 0] },
+        { id: 'r2', name: 'Rock 2', type: 'layered_rock', materialSlot: 'stone', groupId: 'rocks', position: [1, 0, 0] },
+        { id: 'w1', name: 'Wall 1', type: 'facade_wall', materialSlot: 'wall', groupId: 'main', position: [0, 0, 0] },
+      ],
+    });
+
+    const st = StudioStateSchema.parse({
+      groups: {
+        'cat:grp:rocks': {
+          id: 'cat:grp:rocks',
+          name: 'rocks',
+          source: 'category',
+          categoryKey: 'rocks',
+          memberIds: ['r1', 'r2'],
+          pivot: [0, 0, 0],
+          customMaterial: {
+            proceduralSurface: 'stone_moss',
+            surfaceScale: 1.7,
+            surfaceStrength: 0.8,
+            topCover: 0.6,
+            topCoverColor: '#5e9c38',
+          },
+        },
+        'sub-snow': {
+          id: 'sub-snow',
+          name: 'Подгруппа 1',
+          source: 'user',
+          parentGroupId: 'cat:grp:rocks',
+          memberIds: ['r2'],
+          pivot: [1, 0, 0],
+          customMaterial: {
+            topCoverColor: '#f2f7ff',
+            edgeWear: 0.55,
+          },
+        },
+      },
+      elementOverrides: {
+        w1: {
+          customMaterial: {
+            proceduralSurface: 'plaster_stucco',
+            heightGradient: 0.45,
+          },
+        },
+      },
+    });
+
+    const baked = createBakedCopyBlueprint(bp, st, 'bake-proc-copy', 'Baked Copy');
+    const freshState = createDefaultStudioState(baked);
+    expect(countManualEdits(baked, freshState)).toBe(0);
+
+    const reloaded = mergeBlueprintWithStudioState(baked, freshState);
+    const r1 = reloaded.elements.find((e) => e.id === 'r1')!;
+    const r2 = reloaded.elements.find((e) => e.id === 'r2')!;
+    const w1 = reloaded.elements.find((e) => e.id === 'w1')!;
+
+    expect(r1.customMaterial?.proceduralSurface).toBe('stone_moss');
+    expect(r1.customMaterial?.topCover).toBe(0.6);
+    expect(r1.customMaterial?.topCoverColor).toBe('#5e9c38');
+
+    expect(r2.customMaterial?.proceduralSurface).toBe('stone_moss');
+    expect(r2.customMaterial?.topCoverColor).toBe('#f2f7ff');
+    expect(r2.customMaterial?.edgeWear).toBe(0.55);
+
+    expect(w1.customMaterial?.proceduralSurface).toBe('plaster_stucco');
+    expect(w1.customMaterial?.heightGradient).toBe(0.45);
+  });
+
+  it('includes grass slot color override in baked vertex-color cache signature for layered_rock (Important #1)', () => {
+    const bp = BuildingBlueprintSchema.parse({
+      slug: 'sig-grass',
+      name: 'Sig Grass',
+      footprint: { width: 4, depth: 4 },
+      elements: [
+        { id: 'rk1', name: 'Rock', type: 'layered_rock', materialSlot: 'stone' },
+      ],
+    });
+    const el = mergeBlueprintWithStudioState(bp, createDefaultStudioState(bp)).elements[0];
+    const sigBefore = computeBakedVertexColorOverrideSig(el, {});
+    const sigWithGrass = computeBakedVertexColorOverrideSig(el, {
+      grass: { color: '#f2f7ff' },
+    });
+    expect(sigWithGrass).not.toBe(sigBefore);
+  });
+
+  it('clears procedural override when selecting inherited default ("Выкл" / 0%) while preserving explicit child overrides (Important #2)', () => {
+    expect(computeProceduralOverrideAction('none', 'none')).toBe('reset');
+    expect(computeProceduralOverrideAction('none', 'stone_moss')).toBe('update');
+    expect(computeProceduralOverrideAction(0, 0)).toBe('reset');
+    expect(computeProceduralOverrideAction(0, 0.5)).toBe('update');
+    expect(computeProceduralOverrideAction(0.45, 0.45)).toBe('reset');
+    expect(computeProceduralOverrideAction(0.65, 0.45)).toBe('update');
+  });
+
+  it('guards non-integer pow() calls in stone_moss and bark GLSL against pow(0.0, y) NaN risk (Important #3)', () => {
+    const lib = new StylizedMaterialLibrary(DEFAULT_PALETTE);
+    const mat = lib.getMaterial('stone');
+    const mockShader = {
+      uniforms: {} as Record<string, { value: unknown }>,
+      vertexShader: `#include <common>\n#include <beginnormal_vertex>\n#include <begin_vertex>`,
+      fragmentShader: `#include <common>\n#include <color_fragment>\n#include <roughnessmap_fragment>\n#include <normal_fragment_maps>\n#include <opaque_fragment>`,
+    };
+    mat.onBeforeCompile(
+      mockShader as unknown as THREE.WebGLProgramParametersWithUniforms,
+      {} as THREE.WebGLRenderer,
+    );
+
+    expect(mockShader.fragmentShader).not.toMatch(/pow\(\s*clamp\([^;]*,\s*0\.0\s*,/);
     lib.dispose();
   });
 });

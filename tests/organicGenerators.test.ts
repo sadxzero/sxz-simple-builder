@@ -327,3 +327,96 @@ describe('Layered Rock Generator #29 (Task 5)', () => {
     expect(maxChromaDiff).toBeLessThan(0.06);
   });
 });
+
+
+describe('Review Fix Regressions (Critical #1 & Important #4)', () => {
+  it('emits outward CCW normals on layered_rock_mass and moss_cap across all variants (Critical #1)', () => {
+    const bp = BuildingBlueprintSchema.parse({
+      slug: 'rock-winding',
+      name: 'Rock Winding',
+      footprint: { width: 4, depth: 4 },
+      elements: [
+        {
+          id: 'rk-b',
+          name: 'Boulder',
+          type: 'layered_rock',
+          params: { variant: 'boulder', width: 1.6, depth: 1.4, height: 1.1, layers: 4, mossCap: true, seed: 5 },
+        },
+        {
+          id: 'rk-c',
+          name: 'Cliff',
+          type: 'layered_rock',
+          params: { variant: 'cliff_ledge', width: 2.4, depth: 1.6, height: 1.6, layers: 4, mossCap: true, seed: 9 },
+        },
+      ],
+    });
+
+    const ctx = makeCtx(100);
+    for (const el of bp.elements) {
+      const grp = buildLayeredRock(el, ctx);
+      for (const meshName of ['layered_rock_mass', 'moss_cap'] as const) {
+        const mesh = grp.getObjectByName(meshName) as THREE.Mesh;
+        expect(mesh).toBeDefined();
+        const pos = mesh.geometry.getAttribute('position');
+        const norm = mesh.geometry.getAttribute('normal');
+        const idxAttr = mesh.geometry.getIndex();
+
+        // Exact topological proof of outward CCW winding: signed volume V = 1/6 * sum(v0 · (v1 × v2)) > 0
+        let signedVol6 = 0;
+        const va = new THREE.Vector3();
+        const vb = new THREE.Vector3();
+        const vc = new THREE.Vector3();
+        const cross = new THREE.Vector3();
+        const triCount = idxAttr ? idxAttr.count / 3 : pos.count / 3;
+        for (let t = 0; t < triCount; t++) {
+          const i0 = idxAttr ? idxAttr.getX(t * 3) : t * 3;
+          const i1 = idxAttr ? idxAttr.getX(t * 3 + 1) : t * 3 + 1;
+          const i2 = idxAttr ? idxAttr.getX(t * 3 + 2) : t * 3 + 2;
+          va.fromBufferAttribute(pos, i0);
+          vb.fromBufferAttribute(pos, i1);
+          vc.fromBufferAttribute(pos, i2);
+          cross.crossVectors(vb, vc);
+          signedVol6 += va.dot(cross);
+        }
+        expect(signedVol6).toBeGreaterThan(0);
+
+        // Peak crown vertex must point strongly upward (+Y, not inside-out -Y)
+        let peakIdx = 0;
+        for (let i = 1; i < pos.count; i++) {
+          if (pos.getY(i) > pos.getY(peakIdx)) peakIdx = i;
+        }
+        expect(norm.getY(peakIdx)).toBeGreaterThan(0.5);
+      }
+    }
+  });
+
+  it('clamps organic_timber truss archHeight against interior rise so tie-beam never punches above ridge (Important #4)', () => {
+    const bp = BuildingBlueprintSchema.parse({
+      slug: 'truss-arch-clamp',
+      name: 'Truss Arch Clamp',
+      footprint: { width: 4, depth: 4 },
+      elements: [
+        {
+          id: 'tr-high-arch',
+          name: 'Extreme Arch Truss',
+          type: 'organic_timber',
+          params: {
+            variant: 'truss',
+            width: 2.8,
+            height: 0.9,
+            thickness: 0.14,
+            archHeight: 1.0,
+            warp: 0.05,
+            seed: 3,
+          },
+        },
+      ],
+    });
+
+    const truss = buildOrganicTimber(bp.elements[0], makeCtx(100));
+    const info = assertCleanFiniteMeshTree(truss);
+    expect(info.box.min.y).toBeGreaterThanOrEqual(-0.02);
+    // Ridge sits at height ~0.9; tie-beam arch must stay well below ridge (never punching up to ~1.15+)
+    expect(info.box.max.y).toBeLessThanOrEqual(1.0);
+  });
+});
