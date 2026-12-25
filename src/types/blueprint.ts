@@ -463,7 +463,10 @@ export const StylizedTreeParamsSchema = z.object({
   canopyShadowColor: z.string().optional(),
   trunkColor: z.string().optional(),
   lobes: z.number().int().min(3).max(14).default(7),
-  shape: z.enum(['round', 'layered', 'cypress']).default('round'),
+  shape: z.enum(['round', 'layered', 'cypress', 'branching']).default('round'),
+  branchCount: z.number().int().min(2).max(8).optional(),
+  branchSpread: z.number().min(0.25).max(1.2).optional(),
+  rootCount: z.number().int().min(0).max(8).optional(),
   leafParticles: z.boolean().optional(),
   leafDensity: z.number().min(0.2).max(2.5).optional(),
   grassTufts: z.boolean().optional(),
@@ -642,6 +645,17 @@ export type ElementParams = {
 export const HAND_PAINT_STYLES = ['combo', 'brush', 'hatch', 'halftone'] as const;
 export const HandPaintStyleSchema = z.enum(HAND_PAINT_STYLES);
 export type HandPaintStyle = z.infer<typeof HandPaintStyleSchema>;
+
+export const PROCEDURAL_SURFACE_TYPES = [
+  'none',
+  'wood_grain',
+  'stone_moss',
+  'plaster_stucco',
+  'bark',
+  'shingle_grain',
+] as const;
+export const ProceduralSurfaceTypeSchema = z.enum(PROCEDURAL_SURFACE_TYPES);
+export type ProceduralSurfaceType = z.infer<typeof ProceduralSurfaceTypeSchema>;
 
 export const DeformConfigSchema = z.object({
   taper: z.number().min(-0.6).max(0.8).default(0),
@@ -876,6 +890,13 @@ export const CustomMaterialOverrideSchema = z.object({
   emissiveIntensity: z.number().min(0).max(5).optional(),
   handPaintBlend: z.number().min(0).max(1).optional(),
   handPaintStyle: HandPaintStyleSchema.optional(),
+  proceduralSurface: ProceduralSurfaceTypeSchema.optional(),
+  surfaceScale: z.number().min(0.25).max(6).optional(),
+  surfaceStrength: z.number().min(0).max(1).optional(),
+  edgeWear: z.number().min(0).max(1).optional(),
+  topCover: z.number().min(0).max(1).optional(),
+  topCoverColor: z.string().optional(),
+  heightGradient: z.number().min(0).max(1).optional(),
   texture: CustomTextureConfigSchema.optional(),
 });
 export type CustomMaterialOverride = z.infer<typeof CustomMaterialOverrideSchema>;

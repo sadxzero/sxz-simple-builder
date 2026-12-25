@@ -802,7 +802,7 @@ export function buildStylizedTree(
       centroid,
       bbox.min.y,
       bbox.max.y,
-      shape,
+      shape === 'branching' ? 'layered' : shape,
       rng,
       {
         density: p.leafDensity ?? 1.0,
