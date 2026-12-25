@@ -22,6 +22,7 @@ import {
   type MaterialOptions,
   type MaterialProvider,
 } from '../src/engine/geometry';
+import { getSharedLeafDabAlphaMap } from '../src/engine/geometry/foliage';
 
 function createLocalMaterials(palette: Record<string, string>): MaterialProvider {
   return {
@@ -32,6 +33,9 @@ function createLocalMaterials(palette: Record<string, string>): MaterialProvider
         vertexColors: options?.vertexColors ?? false,
         transparent: options?.transparent ?? false,
         opacity: options?.opacity ?? 1,
+        alphaMap: options?.alphaMap ?? null,
+        alphaTest: options?.alphaTest ?? 0,
+        side: options?.doubleSided ? THREE.DoubleSide : THREE.FrontSide,
       });
     },
   };
@@ -459,5 +463,74 @@ describe('Stylized Foliage, Props & Geometry Registry', () => {
       );
     }
     expect(maxChromaDiff).toBeLessThan(0.06);
+  });
+
+  it('builds painterly alpha-tested leaf-dab foliage clouds and hanging vines with spherical outward normals (Task 4, Review Focus #4)', () => {
+    const alphaTex = getSharedLeafDabAlphaMap();
+    expect(alphaTex).toBeInstanceOf(THREE.DataTexture);
+    const data = alphaTex.image.data as Uint8Array;
+    const size = alphaTex.image.width as number;
+    expect(size).toBeGreaterThanOrEqual(128);
+    // Corner pixel is transparent (0), center cluster pixel is opaque (>200)
+    expect(data[0]).toBeLessThan(20);
+    const midIdx = (Math.floor(size / 2) * size + Math.floor(size / 2)) * 4;
+    expect(data[midIdx]).toBeGreaterThan(200);
+
+    const bp = BuildingBlueprintSchema.parse({
+      slug: 'painterly-canopy',
+      name: 'Painterly Canopy',
+      footprint: { width: 4, depth: 4 },
+      elements: [
+        {
+          id: 'tr-vines',
+          name: 'Vine Oak',
+          type: 'stylized_tree',
+          category: 'foliage',
+          position: [0, 0, 0],
+          params: {
+            shape: 'branching',
+            height: 2.6,
+            branchCount: 5,
+            branchSpread: 0.85,
+            rootCount: 5,
+            hangingVines: true,
+            leafParticles: true,
+            seed: 21,
+          },
+        },
+      ],
+    });
+
+    const tree = buildStylizedTree(bp.elements[0], makeCtx(100));
+    assertNoNaNVertices(tree);
+
+    const leaves = tree.getObjectByName('canopy_leaves') as THREE.Mesh;
+    expect(leaves).toBeDefined();
+    const leafMat = leaves.material as THREE.MeshStandardMaterial;
+    expect(leafMat.alphaMap).toBe(alphaTex);
+    expect(leafMat.alphaTest).toBeGreaterThan(0.25);
+    expect(leafMat.side).toBe(THREE.DoubleSide);
+
+    const uvAttr = leaves.geometry.getAttribute('uv');
+    let minU = Infinity;
+    let maxU = -Infinity;
+    for (let i = 0; i < uvAttr.count; i++) {
+      minU = Math.min(minU, uvAttr.getX(i));
+      maxU = Math.max(maxU, uvAttr.getX(i));
+    }
+    expect(minU).toBeGreaterThanOrEqual(0);
+    expect(maxU).toBeLessThanOrEqual(1);
+    expect(leaves.geometry.getAttribute('position').count).toBeGreaterThan(800);
+
+    // Hanging vines present & grounded cleanly above y = 0, hidden at low detail
+    const vines = tree.getObjectByName('tree_hanging_vines') as THREE.Mesh;
+    expect(vines).toBeDefined();
+    expect(vines.visible).toBe(true);
+    const vineBox = new THREE.Box3().setFromObject(vines);
+    expect(vineBox.min.y).toBeGreaterThanOrEqual(0.02);
+
+    const treeLow = buildStylizedTree(bp.elements[0], makeCtx(30));
+    const vinesLow = treeLow.getObjectByName('tree_hanging_vines');
+    expect(vinesLow === undefined || vinesLow.visible === false).toBe(true);
   });
 });

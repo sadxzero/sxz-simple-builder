@@ -14,6 +14,9 @@ export interface MaterialOptions {
   vertexColors?: boolean;
   transparent?: boolean;
   opacity?: number;
+  alphaMap?: THREE.Texture;
+  alphaTest?: number;
+  doubleSided?: boolean;
   emissive?: string;
   emissiveIntensity?: number;
 }
@@ -51,6 +54,9 @@ export function resolveElementMaterial(
     vertexColors?: boolean;
     transparent?: boolean;
     opacity?: number;
+    alphaMap?: THREE.Texture;
+    alphaTest?: number;
+    doubleSided?: boolean;
     emissive?: string;
     emissiveIntensity?: number;
   } = {},
@@ -77,6 +83,9 @@ export function resolveElementMaterial(
     vertexColors: options.vertexColors,
     transparent: options.transparent,
     opacity: options.opacity,
+    alphaMap: options.alphaMap,
+    alphaTest: options.alphaTest,
+    doubleSided: options.doubleSided,
     emissive: options.emissive,
     emissiveIntensity: options.emissiveIntensity,
   });

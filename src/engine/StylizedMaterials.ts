@@ -256,6 +256,9 @@ export interface MaterialOptions {
   vertexColors?: boolean;
   transparent?: boolean;
   opacity?: number;
+  alphaMap?: THREE.Texture;
+  alphaTest?: number;
+  doubleSided?: boolean;
   emissive?: string;
   emissiveIntensity?: number;
 }
@@ -2071,6 +2074,9 @@ export class StylizedMaterialLibrary {
       options.vertexColors ? 1 : 0,
       options.transparent ? 1 : 0,
       options.transparent ? (options.opacity ?? 1) : 1,
+      options.alphaMap ? options.alphaMap.uuid : '',
+      options.alphaTest ?? 0,
+      options.doubleSided ? 1 : 0,
       options.emissive ?? '',
       options.emissiveIntensity ?? '',
       isAdHocOverride ? 'adhoc' : '',
@@ -2115,6 +2121,9 @@ export class StylizedMaterialLibrary {
       vertexColors: Boolean(options.vertexColors),
       transparent: Boolean(options.transparent),
       opacity: options.opacity ?? 1,
+      alphaMap: options.alphaMap ?? null,
+      alphaTest: options.alphaTest ?? 0,
+      side: options.doubleSided ? THREE.DoubleSide : THREE.FrontSide,
       map: procTex?.map ?? null,
       bumpMap: procTex?.bumpMap ?? null,
       bumpScale: procTex ? spec.bumpScale : 0,
