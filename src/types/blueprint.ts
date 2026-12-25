@@ -94,6 +94,7 @@ export const GENERATOR_TYPES = [
   'energy_vfx',
   'tapered_curve',
   'water_surface',
+  'organic_timber',
 ] as const;
 
 export const GeneratorTypeSchema = z.enum(GENERATOR_TYPES);
@@ -604,6 +605,29 @@ export const WaterSurfaceParamsSchema = z.object({
 });
 export type WaterSurfaceParams = z.infer<typeof WaterSurfaceParamsSchema>;
 
+export const ORGANIC_TIMBER_VARIANTS = [
+  'beam',
+  'truss',
+  'plank_deck',
+  'bridge_stairs',
+] as const;
+
+export const OrganicTimberParamsSchema = z.object({
+  variant: z.enum(ORGANIC_TIMBER_VARIANTS).default('beam'),
+  length: z.number().positive().default(2.4),
+  width: z.number().positive().default(2.4),
+  depth: z.number().positive().default(1.6),
+  thickness: z.number().positive().default(0.14),
+  height: z.number().positive().default(1.3),
+  archHeight: z.number().min(-0.8).max(1.2).default(0.08),
+  warp: z.number().min(0).max(0.5).default(0.08),
+  plankCount: z.number().int().min(2).max(24).default(8),
+  stepCount: z.number().int().min(2).max(24).default(7),
+  handrails: z.boolean().default(true),
+  seed: z.number().int().default(1),
+});
+export type OrganicTimberParams = z.infer<typeof OrganicTimberParamsSchema>;
+
 export interface ParamsByType {
   masonry_base: MasonryBaseParams;
   stone_stairs: StoneStairsParams;
@@ -632,6 +656,7 @@ export interface ParamsByType {
   energy_vfx: EnergyVfxParams;
   tapered_curve: TaperedCurveParams;
   water_surface: WaterSurfaceParams;
+  organic_timber: OrganicTimberParams;
 }
 
 export type ElementParams = {
@@ -825,6 +850,11 @@ const RawBlueprintElementSchema = z.discriminatedUnion('type', [
     ...BlueprintElementBaseFields,
     type: z.literal('water_surface'),
     params: WaterSurfaceParamsSchema.prefault({}),
+  }),
+  z.object({
+    ...BlueprintElementBaseFields,
+    type: z.literal('organic_timber'),
+    params: OrganicTimberParamsSchema.prefault({}),
   }),
 ]);
 

@@ -646,7 +646,8 @@ export class SceneManager {
     const isBakedVertexColorType =
       el.type === 'tapered_curve' ||
       el.type === 'floating_rock_island' ||
-      el.type === 'stylized_tree';
+      el.type === 'stylized_tree' ||
+      el.type === 'organic_timber';
     let bakedColorOvr = '';
     if (isBakedVertexColorType) {
       const slotKey =
@@ -655,7 +656,9 @@ export class SceneManager {
           ? 'trim'
           : el.type === 'floating_rock_island'
             ? 'stone'
-            : 'foliage');
+            : el.type === 'organic_timber'
+              ? 'wood'
+              : 'foliage');
       bakedColorOvr =
         el.customMaterial?.color || this.lastMergedSlotOverrides[slotKey]?.color ? '1' : '0';
     }

@@ -1,0 +1,212 @@
+import { describe, expect, it } from 'vitest';
+import * as THREE from 'three';
+import {
+  BuildingBlueprintSchema,
+  DEFAULT_PALETTE,
+  GENERATOR_TYPES,
+  OrganicTimberParamsSchema,
+  type MaterialSlotName,
+} from '../src/types/blueprint';
+import {
+  GENERATOR_REGISTRY,
+  buildOrganicTimber,
+  type GeometryBuildContext,
+  type MaterialOptions,
+  type MaterialProvider,
+} from '../src/engine/geometry';
+
+function createLocalMaterials(palette: Record<string, string>): MaterialProvider {
+  return {
+    getMaterial(slot: MaterialSlotName, options?: MaterialOptions) {
+      const color =
+        options?.colorOverride ??
+        options?.customMaterial?.color ??
+        palette[slot] ??
+        '#cccccc';
+      return new THREE.MeshStandardMaterial({
+        color,
+        vertexColors: options?.vertexColors ?? false,
+        transparent: options?.transparent ?? false,
+        opacity: options?.opacity ?? 1,
+      });
+    },
+  };
+}
+
+function makeCtx(detailLevel = 100): GeometryBuildContext {
+  return {
+    detailLevel,
+    palette: { ...DEFAULT_PALETTE },
+    materials: createLocalMaterials(DEFAULT_PALETTE),
+  };
+}
+
+function assertCleanFiniteMeshTree(root: THREE.Object3D): {
+  meshCount: number;
+  vertexCount: number;
+  box: THREE.Box3;
+} {
+  let meshCount = 0;
+  let vertexCount = 0;
+  root.traverse((obj) => {
+    if (obj instanceof THREE.Mesh) {
+      meshCount++;
+      const pos = obj.geometry.getAttribute('position');
+      const norm = obj.geometry.getAttribute('normal');
+      const uv = obj.geometry.getAttribute('uv');
+      expect(pos).toBeDefined();
+      expect(norm).toBeDefined();
+      expect(uv).toBeDefined();
+      vertexCount += pos.count;
+      let nonFinite = 0;
+      for (let i = 0; i < pos.count; i++) {
+        if (
+          !Number.isFinite(pos.getX(i)) ||
+          !Number.isFinite(pos.getY(i)) ||
+          !Number.isFinite(pos.getZ(i)) ||
+          !Number.isFinite(norm.getX(i)) ||
+          !Number.isFinite(norm.getY(i)) ||
+          !Number.isFinite(norm.getZ(i)) ||
+          !Number.isFinite(uv.getX(i)) ||
+          !Number.isFinite(uv.getY(i))
+        ) {
+          nonFinite++;
+        }
+      }
+      expect(nonFinite).toBe(0);
+    }
+  });
+  expect(meshCount).toBeGreaterThan(0);
+  expect(vertexCount).toBeGreaterThan(0);
+  const box = new THREE.Box3().setFromObject(root);
+  expect(box.isEmpty()).toBe(false);
+  return { meshCount, vertexCount, box };
+}
+
+describe('Organic Timber Generator #28 (Task 4)', () => {
+  it('registers organic_timber in GENERATOR_TYPES and validates OrganicTimberParamsSchema', () => {
+    expect(GENERATOR_TYPES).toContain('organic_timber');
+    expect(GENERATOR_REGISTRY.organic_timber).toBeTypeOf('function');
+
+    const defaults = OrganicTimberParamsSchema.parse({});
+    expect(defaults.variant).toBe('beam');
+    expect(defaults.length).toBeGreaterThan(0);
+
+    expect(() => OrganicTimberParamsSchema.parse({ width: -1 })).toThrow();
+    expect(() => OrganicTimberParamsSchema.parse({ thickness: 0 })).toThrow();
+  });
+
+  it('builds all 4 variants (beam, truss, plank_deck, bridge_stairs) cleanly grounded with accurate bounds (Review Focus #4)', () => {
+    const bp = BuildingBlueprintSchema.parse({
+      slug: 'timber-test',
+      name: 'Timber Test',
+      footprint: { width: 6, depth: 6 },
+      elements: [
+        {
+          id: 'tm-beam',
+          name: 'Hewn Beam',
+          type: 'organic_timber',
+          category: 'structure',
+          params: { variant: 'beam', length: 2.8, thickness: 0.18, archHeight: 0.14, warp: 0.12, seed: 3 },
+        },
+        {
+          id: 'tm-truss',
+          name: 'Conservatory Truss',
+          type: 'organic_timber',
+          category: 'structure',
+          params: { variant: 'truss', width: 3.2, height: 1.4, thickness: 0.16, archHeight: 0.12, warp: 0.08, seed: 5 },
+        },
+        {
+          id: 'tm-deck',
+          name: 'Plank Deck',
+          type: 'organic_timber',
+          category: 'structure',
+          params: { variant: 'plank_deck', width: 2.6, depth: 1.8, thickness: 0.08, plankCount: 8, warp: 0.1, seed: 7 },
+        },
+        {
+          id: 'tm-stairs',
+          name: 'Stilt Bridge Stairs',
+          type: 'organic_timber',
+          category: 'support',
+          params: { variant: 'bridge_stairs', width: 1.1, height: 1.5, depth: 2.0, stepCount: 7, handrails: true, warp: 0.12, seed: 9 },
+        },
+      ],
+    });
+
+    const ctxHigh = makeCtx(100);
+
+    // 1. Beam
+    const beam = buildOrganicTimber(bp.elements[0], ctxHigh);
+    const beamInfo = assertCleanFiniteMeshTree(beam);
+    expect(beamInfo.box.min.y).toBeGreaterThanOrEqual(-0.02);
+    expect(beamInfo.box.max.x - beamInfo.box.min.x).toBeGreaterThan(2.5);
+
+    // 2. Truss
+    const truss = buildOrganicTimber(bp.elements[1], ctxHigh);
+    const trussInfo = assertCleanFiniteMeshTree(truss);
+    expect(trussInfo.box.min.y).toBeGreaterThanOrEqual(-0.02);
+    expect(trussInfo.box.max.x - trussInfo.box.min.x).toBeGreaterThan(2.8);
+    expect(trussInfo.box.max.y).toBeGreaterThan(1.2);
+
+    // 3. Plank Deck
+    const deck = buildOrganicTimber(bp.elements[2], ctxHigh);
+    const deckInfo = assertCleanFiniteMeshTree(deck);
+    expect(deckInfo.box.min.y).toBeGreaterThanOrEqual(-0.02);
+    expect(deckInfo.box.max.x - deckInfo.box.min.x).toBeGreaterThan(2.3);
+    expect(deckInfo.box.max.z - deckInfo.box.min.z).toBeGreaterThan(1.5);
+
+    // 4. Bridge Stairs + handrails detail gating
+    const stairsHigh = buildOrganicTimber(bp.elements[3], ctxHigh);
+    const stairsInfo = assertCleanFiniteMeshTree(stairsHigh);
+    expect(stairsInfo.box.min.y).toBeGreaterThanOrEqual(-0.02);
+    expect(stairsInfo.box.max.y).toBeGreaterThan(1.4);
+    const handrails = stairsHigh.getObjectByName('timber_handrails');
+    expect(handrails).toBeDefined();
+
+    const stairsLow = buildOrganicTimber(bp.elements[3], makeCtx(25));
+    assertCleanFiniteMeshTree(stairsLow);
+    const lowRail = stairsLow.getObjectByName('timber_handrails');
+    expect(lowRail === undefined || lowRail.visible === false).toBe(true);
+  });
+
+  it('keeps vertex colors neutral grayscale when user applies a custom color override on plank_deck (Review Focus #4)', () => {
+    const bp = BuildingBlueprintSchema.parse({
+      slug: 'timber-ovr',
+      name: 'Timber Override',
+      footprint: { width: 4, depth: 4 },
+      elements: [
+        {
+          id: 'tm-deck-ovr',
+          name: 'Painted Deck',
+          type: 'organic_timber',
+          category: 'structure',
+          params: { variant: 'plank_deck', width: 2.2, depth: 1.5, plankCount: 7, seed: 11 },
+        },
+      ],
+    });
+
+    const elWithOvr = {
+      ...bp.elements[0],
+      customMaterial: { color: '#33aaff' },
+    };
+    const deck = buildOrganicTimber(elWithOvr, makeCtx(100));
+    let checked = false;
+    deck.traverse((obj) => {
+      if (obj instanceof THREE.Mesh) {
+        const col = obj.geometry.getAttribute('color');
+        if (col) {
+          checked = true;
+          let maxDiff = 0;
+          for (let i = 0; i < col.count; i++) {
+            const r = col.getX(i);
+            const g = col.getY(i);
+            const b = col.getZ(i);
+            maxDiff = Math.max(maxDiff, Math.abs(r - g), Math.abs(g - b), Math.abs(r - b));
+          }
+          expect(maxDiff).toBeLessThan(0.06);
+        }
+      }
+    });
+    expect(checked).toBe(true);
+  });
+});
