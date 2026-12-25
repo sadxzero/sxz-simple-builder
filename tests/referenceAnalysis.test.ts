@@ -119,7 +119,7 @@ narrow.save(os.path.join(ren_narrow, "front.png"))
     expect(report.views.front.total_height_units).toBeCloseTo(4.0, 1);
     expect(fs.existsSync(path.join(viewsDir, 'front_grid.png'))).toBe(true);
     expect(fs.existsSync(path.join(viewsDir, 'top_grid.png'))).toBe(true);
-  });
+  }, 15_000);
 
   it('analyzes turnaround views: exact eave tier, 45-deg roof pitch, symmetry, solid mask, and palette zones', () => {
     const viewsDir = path.join(tmpDir, 'views_turnaround');

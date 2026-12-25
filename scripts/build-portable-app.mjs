@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import * as esbuild from 'esbuild';
 
@@ -200,7 +201,7 @@ function buildReadmePortableTxt() {
     '  app\\mcp-server.cjs             — автономный MCP-сервер (11 инструментов)',
     '  buildings\\                     — чертежи зданий (blueprint.json, текстуры)',
     '  exports\\                       — сохранённые 1:1 прозрачные PNG',
-    '  docs\\BUILDING_AUTHORING_GUIDE.md — подробное руководство для AI-агентов (26 генераторов)',
+    '  docs\\BUILDING_AUTHORING_GUIDE.md — подробное руководство для AI-агентов (27 генераторов)',
     '  docs\\SKILL.md                  — скилл building-studio-architect для AI-агентов',
     '',
   ];
@@ -253,16 +254,57 @@ async function main() {
     bundleNodeEntry(path.join(repoRoot, 'mcp-server', 'index.ts'), mcpBundlePath),
   ]);
 
-  // 5. Sync all buildings/ (blueprint.json + reference.* + textures/assets)
+  // 5. Sync buildings/ cleanly (explicit --buildings / PORTABLE_BUILDINGS, else git-tracked buildings only so local untracked experiments never leak!)
   const buildingsRoot = path.join(repoRoot, 'buildings');
-  const buildingEntries = await fs.readdir(buildingsRoot, { withFileTypes: true });
-  for (const entry of buildingEntries) {
-    if (!entry.isDirectory()) continue;
-    const srcBldg = path.join(buildingsRoot, entry.name);
-    if (await pathExists(path.join(srcBldg, 'blueprint.json'))) {
-      await copyBuildingCleanly(srcBldg, path.join(outDir, 'buildings', entry.name));
+  const outBuildingsDir = path.join(outDir, 'buildings');
+  await fs.rm(outBuildingsDir, { recursive: true, force: true });
+  await fs.mkdir(outBuildingsDir, { recursive: true });
+
+  const cliArg = process.argv.find((a) => a.startsWith('--buildings='));
+  const explicitList = cliArg
+    ? cliArg.slice('--buildings='.length)
+    : process.env.PORTABLE_BUILDINGS;
+  let allowedSlugs = null;
+  if (explicitList && explicitList.trim().length > 0) {
+    allowedSlugs = new Set(
+      explicitList
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean),
+    );
+  } else {
+    try {
+      const tracked = execFileSync('git', ['ls-files', 'buildings/*/blueprint.json'], {
+        cwd: repoRoot,
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'ignore'],
+      });
+      const slugs = tracked
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter(Boolean)
+        .map((line) => line.split('/')[1])
+        .filter(Boolean);
+      if (slugs.length > 0) {
+        allowedSlugs = new Set(slugs);
+      }
+    } catch {
+      // Fallback to copying all valid buildings/ when outside a git checkout
     }
   }
+
+  const buildingEntries = await fs.readdir(buildingsRoot, { withFileTypes: true });
+  const syncedSlugs = [];
+  for (const entry of buildingEntries) {
+    if (!entry.isDirectory()) continue;
+    if (allowedSlugs && !allowedSlugs.has(entry.name)) continue;
+    const srcBldg = path.join(buildingsRoot, entry.name);
+    if (await pathExists(path.join(srcBldg, 'blueprint.json'))) {
+      await copyBuildingCleanly(srcBldg, path.join(outBuildingsDir, entry.name));
+      syncedSlugs.push(entry.name);
+    }
+  }
+  console.log(`[build-portable-app] Synced buildings (${syncedSlugs.length}): ${syncedSlugs.join(', ')}`);
 
   // 6. Initialize exports/ directory
   await fs.writeFile(path.join(outDir, 'exports', '.gitkeep'), '', 'utf8');

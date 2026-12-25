@@ -1207,7 +1207,7 @@ export function createStudioStore(): StudioStore {
       const lastSlug = storage?.getItem(STORAGE_ACTIVE_SLUG_KEY) ?? null;
       const targetSlug =
         (lastSlug && localBlueprints.has(lastSlug) ? lastSlug : null) ??
-        (localBlueprints.has('neuschwanstein') ? 'neuschwanstein' : null) ??
+        (localBlueprints.has('timber-belfry') ? 'timber-belfry' : null) ??
         localBlueprints.keys().next().value ??
         null;
 
@@ -1390,7 +1390,7 @@ export function createStudioStore(): StudioStore {
 
           const targetSlug =
             get().bridgeStatus.activeSlug ??
-            (buildings.find((b) => b.slug === 'neuschwanstein')?.slug ?? buildings[0]?.slug ?? null);
+            (buildings.find((b) => b.slug === 'timber-belfry')?.slug ?? buildings[0]?.slug ?? null);
 
           if (targetSlug) {
             await get().loadBuilding(targetSlug);
