@@ -185,7 +185,7 @@ const GENERATOR_PARAM_GUIDE: Record<string, string> = {
   ornate_crown:
     '{ style: "gothic_portal"|"flared_rotunda"|"gothic_chalice"|"filigree_band"|"faceted_crystal", radius?, topRadius?, width?, height?, depth?, segments?, tiers?, ribCount?, dentilCount?, crystalShape?: "diamond_crown"|"teardrop_flame"|"obelisk_cluster", hasProngs?, hasOculus?, trimSlot?, trimColor?, accentSlot?, accentColor?, seed? }',
   stylized_tree:
-    '{ height, canopyRadius?, trunkRadius?, canopyColor?, canopyTipColor?, canopyShadowColor?, trunkColor?, lobes?, shape?: "round"|"layered"|"cypress"|"branching", branchCount?, branchSpread?, rootCount?, leafParticles?, leafDensity?, grassTufts?, seed? }',
+    '{ height, canopyRadius?, trunkRadius?, canopyColor?, canopyTipColor?, canopyShadowColor?, trunkColor?, lobes?, shape?: "round"|"layered"|"cypress"|"branching", branchCount?, branchSpread?, rootCount?, leafParticles?, leafDensity?, hangingVines?, grassTufts?, seed? }',
   stylized_bush: '{ radius, heightScale?, color?, lobes?, flowers?, flowerColor?, leafParticles?, leafDensity?, grassTufts?, seed? }',
   flower_bed: '{ width, depth, height?, borderMaterial?, flowerColors?, density?, grassTufts?, seed? }',
   prop: '{ variant: "chimney"|"finial_cross"|"finial_spire"|"lamp"|"planter"|"banner"|"fence"|"crate"|"barrel"|"bench", scale?, width?, height?, depth?, color? }',
