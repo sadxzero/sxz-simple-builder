@@ -123,4 +123,25 @@ describe('Stylized Water Shader & water_surface generator', () => {
     });
     lib.dispose();
   });
+
+  it('uses painterly stepped Voronoi depth patches, glowing caustic veins, concentric ripple rings, and NaN-safe pow guards (Task 5)', () => {
+    const { group, lib } = buildWaterElement({
+      shape: 'pond',
+      width: 2.2,
+      depth: 1.6,
+    });
+    let waterMat: THREE.ShaderMaterial | null = null;
+    group.traverse((child) => {
+      if (child instanceof THREE.Mesh && child.material instanceof THREE.ShaderMaterial) {
+        waterMat = child.material;
+      }
+    });
+    expect(waterMat).not.toBeNull();
+    const frag = waterMat!.fragmentShader;
+    expect(frag).toContain('voronoiCellPatch');
+    expect(frag).toContain('concentricRipples');
+    expect(frag).toContain('causticHalo');
+    expect(frag).not.toMatch(/pow\(\s*1\.0\s*-\s*max\(/);
+    lib.dispose();
+  });
 });
