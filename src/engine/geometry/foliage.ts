@@ -151,7 +151,7 @@ export function createLeafClusterParticlesGeometry(
   centroid: THREE.Vector3,
   minY: number,
   maxY: number,
-  shape: 'round' | 'layered' | 'cypress' | 'bush',
+  shape: 'round' | 'layered' | 'cypress' | 'branching' | 'bush',
   rng: () => number,
   options: {
     density?: number;
@@ -173,11 +173,13 @@ export function createLeafClusterParticlesGeometry(
       ? 92
       : shape === 'bush'
         ? 64
-        : shape === 'layered'
-          ? 126
-          : 118) * density,
+        : shape === 'branching'
+          ? 210
+          : shape === 'layered'
+            ? 126
+            : 118) * density,
   );
-  const perLobe = Math.max(6, Math.ceil(targetTotal / Math.max(1, lobes.length)));
+  const perLobe = Math.max(10, Math.ceil(targetTotal / Math.max(1, lobes.length)));
 
   const upAxis = new THREE.Vector3(0, 1, 0);
   const outDir = new THREE.Vector3();
@@ -268,9 +270,10 @@ export function createLeafClusterParticlesGeometry(
           )
           .normalize();
       } else {
-        // Round / Layered trees: plush shingled stylized diamond-petal leaf clusters hugging the crown!
-        leafLen = options.baseScale * (0.28 + rng() * 0.16) * (0.88 + hFrac * 0.22);
-        leafW = leafLen * (0.96 + rng() * 0.24);
+        // Round / Layered / Branching trees: plush shingled stylized diamond-petal leaf clusters hugging the crown!
+        const scaleMult = shape === 'branching' ? 0.78 : 1.0;
+        leafLen = options.baseScale * scaleMult * (0.28 + rng() * 0.16) * (0.88 + hFrac * 0.22);
+        leafW = leafLen * (1.02 + rng() * 0.24);
         leafT = leafW * 0.48;
         leafDir
           .set(
@@ -994,9 +997,9 @@ export function buildStylizedTree(
     let sumY = 0;
     for (let i = 0; i < branchAnchors.length; i++) {
       const anchor = branchAnchors[i];
-      const padR = canopyR * (anchor.isSecondary ? 0.34 : 0.48) * anchor.radiusScale;
-      const padH = padR * 0.62;
-      const liftY = padH * 0.42; // Keep woody boughs cleanly visible underneath the crown pads!
+      const padR = canopyR * (anchor.isSecondary ? 0.40 : 0.56) * anchor.radiusScale;
+      const padH = padR * 0.64;
+      const liftY = padH * 0.46; // Keep woody boughs cleanly visible underneath the crown pads!
       const cy = anchor.tip.y + liftY;
       sumY += cy;
 
@@ -1004,24 +1007,27 @@ export function buildStylizedTree(
         anchor.tip.x,
         cy,
         anchor.tip.z,
-        padR * 1.16,
+        padR * 1.18,
         padH,
-        padR * 1.12,
+        padR * 1.14,
       );
 
-      // Add a smaller offset twin cloudlet on primary boughs for organic silhouette break-up
+      // Add 2 overlapping offset cloudlets on primary boughs so pads read as lush sculpted foliage clouds
       if (!anchor.isSecondary) {
-        const subAng = rng() * Math.PI * 2;
-        const subDist = padR * 0.52;
-        const subR = padR * (0.64 + rng() * 0.16);
-        pushLobe(
-          anchor.tip.x + Math.cos(subAng) * subDist,
-          cy + padH * (0.18 + rng() * 0.22),
-          anchor.tip.z + Math.sin(subAng) * subDist,
-          subR * 1.12,
-          subR * 0.68,
-          subR * 1.08,
-        );
+        const baseAng = rng() * Math.PI * 2;
+        for (let s = 0; s < 2; s++) {
+          const subAng = baseAng + s * Math.PI * 0.92 + (rng() - 0.5) * 0.45;
+          const subDist = padR * (0.46 + rng() * 0.16);
+          const subR = padR * (0.64 + rng() * 0.14);
+          pushLobe(
+            anchor.tip.x + Math.cos(subAng) * subDist,
+            cy + padH * (s === 0 ? 0.24 : -0.06) + (rng() - 0.5) * padH * 0.12,
+            anchor.tip.z + Math.sin(subAng) * subDist,
+            subR * 1.12,
+            subR * 0.68,
+            subR * 1.08,
+          );
+        }
       }
     }
     canopyCenterY = sumY / branchAnchors.length;
@@ -1176,7 +1182,7 @@ export function buildStylizedTree(
       centroid,
       bbox.min.y,
       bbox.max.y,
-      shape === 'branching' ? 'layered' : shape,
+      shape,
       rng,
       {
         density: p.leafDensity ?? 1.0,

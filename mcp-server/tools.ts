@@ -11,6 +11,7 @@ import {
   GENERATOR_TYPES,
   MATERIAL_SLOT_NAMES,
   ORNATE_CROWN_STYLES,
+  PROCEDURAL_SURFACE_TYPES,
   PROP_VARIANTS,
   StudioStateSchema,
   type BackdropMode,
@@ -184,14 +185,24 @@ const GENERATOR_PARAM_GUIDE: Record<string, string> = {
   ornate_crown:
     '{ style: "gothic_portal"|"flared_rotunda"|"gothic_chalice"|"filigree_band"|"faceted_crystal", radius?, topRadius?, width?, height?, depth?, segments?, tiers?, ribCount?, dentilCount?, crystalShape?: "diamond_crown"|"teardrop_flame"|"obelisk_cluster", hasProngs?, hasOculus?, trimSlot?, trimColor?, accentSlot?, accentColor?, seed? }',
   stylized_tree:
-    '{ height, canopyRadius?, trunkRadius?, canopyColor?, canopyTipColor?, canopyShadowColor?, trunkColor?, lobes?, shape?: "round"|"layered"|"cypress", leafParticles?, leafDensity?, grassTufts?, seed? }',
+    '{ height, canopyRadius?, trunkRadius?, canopyColor?, canopyTipColor?, canopyShadowColor?, trunkColor?, lobes?, shape?: "round"|"layered"|"cypress"|"branching", branchCount?, branchSpread?, rootCount?, leafParticles?, leafDensity?, grassTufts?, seed? }',
   stylized_bush: '{ radius, heightScale?, color?, lobes?, flowers?, flowerColor?, leafParticles?, leafDensity?, grassTufts?, seed? }',
   flower_bed: '{ width, depth, height?, borderMaterial?, flowerColors?, density?, grassTufts?, seed? }',
   prop: '{ variant: "chimney"|"finial_cross"|"finial_spire"|"lamp"|"planter"|"banner"|"fence"|"crate"|"barrel"|"bench", scale?, width?, height?, depth?, color? }',
   custom_extrude:
     '{ points: [[x,y], ...], depth?, bevelSize?, bevelThickness?, bevelSegments?, centerZ? }',
-  custom_lathe: '{ profile: [[radius,y], ...], segments?, flatShaded? }',
+  custom_lathe: '{ profile: [[radius,y], ...], segments?, flatShaded?, uvMode?: "box"|"lathe" }',
   glb_mesh: '{ url, targetHeight?, centerBottom? }',
+  energy_vfx:
+    '{ style?: "lightning_ring"|"lightning_arcs"|"plasma_aura", radius?, outerRadius?, height?, boltCount?, branches?, thickness?, color?, coreColor?, glowOpacity?, lightIntensity?, lightDistance?, sparkCount?, animate?, seed? }',
+  tapered_curve:
+    '{ points: [[x,y,z], ...], radiusStart?, radiusEnd?, radiusMid?, profile?, tubularSegments?, radialSegments?, capStart?, capEnd?, flatShaded?, baseColor?, tipColor? }',
+  water_surface:
+    '{ shape?: "pond"|"pool"|"waterfall", width?, depth?, height?, radius?, shallowColor?, deepColor?, foamColor?, opacity?, foamWidth?, waveScale?, waveSpeed?, causticsStrength?, sparkleStrength?, segments?, seed? }',
+  organic_timber:
+    '{ variant?: "beam"|"truss"|"plank_deck"|"bridge_stairs", length?, width?, depth?, thickness?, height?, archHeight?, warp?, plankCount?, stepCount?, handrails?, seed? }',
+  layered_rock:
+    '{ variant?: "boulder"|"cluster"|"cliff_ledge", width?, depth?, height?, layers?, rockCount?, cragginess?, mossCap?, mossColor?, grassTufts?, rockColor?, creviceColor?, seed? }',
 };
 
 // ============================================================================
@@ -391,6 +402,7 @@ export function createMcpToolHandlers(config: McpToolsConfig = {}) {
         categories: [...ELEMENT_CATEGORIES],
         categoryDefaultMinDetail: { ...CATEGORY_DEFAULT_MIN_DETAIL },
         materialSlots: [...MATERIAL_SLOT_NAMES],
+        proceduralSurfaces: [...PROCEDURAL_SURFACE_TYPES],
         defaultPalette: { ...DEFAULT_PALETTE },
         propVariants: [...PROP_VARIANTS],
         ornateCrownStyles: [...ORNATE_CROWN_STYLES],

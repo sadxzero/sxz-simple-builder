@@ -50,6 +50,7 @@ Zero-neural CPU analysis (no Depth Anything / ONNX overhead; uses already-instal
    - **Color-temperature match:** Do NOT reuse dark-brown `cliff_rock.png` on cool gray granite — generate a bright cool-neutral periodic Voronoi stone texture (mean brightness ~215/255, soft gray seams, no dots; see `make_rough_stone` in `scripts/generate-orc-textures.py`).
    - For radial/striped conical roofs, paint vertical wood planks + horizontal painted bands in PIL (`war_roof_planks.png`) and set **`uvMode: 'lathe'`** on the cone.
    - Bind textures in `blueprint.json` `defaultMaterialOverrides` so they auto-load, ship in portable builds, and remain resettable in the Materials tab.
+   - **Zero-UV-Seam 3D Procedural Surfaces (`defaultMaterialOverrides`):** Any slot, category group, subgroup, or element can drive GPU triplanar 3D surface shaders without PNG files: `proceduralSurface` (`'wood_grain' | 'stone_moss' | 'plaster_stucco' | 'bark' | 'shingle_grain'`), `surfaceScale` (`0.25..6`), `surfaceStrength` (`0..1`), curvature `edgeWear` (`0..1`), upward-normal `topCover` (`0..1`) + `topCoverColor` (moss `#5e9c38` / snow `#f2f7ff`), and ground-to-crown `heightGradient` (`0..1`).
    - **Explicit tint rule:** When a slot uses a neutral texture with `tint: '#ffffff'`, **every** element on that slot MUST carry an explicit `colorOverride` (use a `defaultColorForSlot(slot)` helper) or it renders pure white.
 2. **Deterministic generator script (`scripts/generate-<slug>.mjs`):**
    - **Always import `three`** for angled beams, X-braces, rafters, chains, spears, and curved horns — compute rotation with `new THREE.Euler().setFromQuaternion(new THREE.Quaternion().setFromUnitVectors(UP, dir), 'XYZ')`. Never hand-compute `[tilt, yaw, 0]` Euler angles (see `makeBeamBetween` / `makeTaperedLink` in `scripts/generate-timber-belfry.mjs` and `scripts/generate-orc-stronghold.mjs`).
@@ -83,18 +84,20 @@ Zero-neural CPU analysis (no Depth Anything / ONNX overhead; uses already-instal
 - **List vs Viewport Selection Contract:** In the Elements list, `Ctrl+Click` toggles individual items and `Shift+Click` selects a contiguous visible range (`Ctrl+Shift+Click` adds a range); on the 3D model, `Shift+Click` toggles individual meshes while normal click drills down `Category -> Subgroup -> Element`.
 - **Non-Destructive Bake Safety:** All nested category/subgroup transforms and inherited materials/textures compose cleanly via `composeGroupChainElementTransform` and `mergeGroupChainMaterials` on `Запечь копию` without modifying the source `blueprint.json`.
 
-## Adaptive Generator Selection (27 Generators, 11 Material Slots)
+## Adaptive Generator Selection (29 Generators, 11 Material Slots)
 | Reference Feature | Generator & Key Params |
 |---|---|
 | Rectangular stone terrace / courtyard lawn | `masonry_base` (`grassInset`/`grassPads`, `grassTufts: true`) |
 | Floating rock islands, cliff bases, crags | `floating_rock_island` (`fractureDepth: 0.3+`, `cragCount: 8..12`, `grassTufts: true`, `cliff_rock.png`) |
+| Grounded stratified boulders, rock clusters & waterfall cliffs | `layered_rock` (`variant: 'boulder'\|'cluster'\|'cliff_ledge'`, `layers`, `rockCount`, `cragginess`, `mossCap: true`, `grassTufts: true`) |
+| Hand-hewn beams, conservatory roof trusses, plank decks & stilt stairs | `organic_timber` (`variant: 'beam'\|'truss'\|'plank_deck'\|'bridge_stairs'`, `archHeight`, `warp`, `plankCount`, `stepCount`, `handrails`) |
 | 360° or C-arc recessed arched walls & galleries | `curved_arcade_ring` (`radius`, `height`, `archCount`, `arcAngle`, `recessDepth`, `glowingBacking`, `crenellations`) |
 | Adaptive rectangular walls with 3→2→1 openings | `facade_wall` (`openings`, `doors`, `quoins`, `stringCourseY`, `style`) |
 | Cut glowing jewels, crystal spires & energy cores | `ornate_crown` (`style: 'faceted_crystal'`, `crystalShape`, `materialSlot: 'crystal'`, `hasProngs`) |
 | Gold/trim scroll collars, rotundas, chalices, portals | `ornate_crown` (`filigree_band`, `flared_rotunda`, `gothic_chalice`, `gothic_portal`) |
 | Pitched/hip roofs, smooth/ribbed domes, vaults | `pitched_roof`, `hip_roof`, `dome` (`ribs: 0` smooth or `6..12`), `glass_vault` |
 | Castles, turrets, bays, balconies, buttresses, stairs | `round_tower`, `bartizan`, `gatehouse`, `dormer`, `oriel_bay`, `balcony`, `buttress`, `stone_stairs` |
-| Trees, bushes & flower beds with 3D leaf/grass particles | `stylized_tree` (`round`/`layered`/`cypress`, `leafParticles: true`, `grassTufts: true`), `stylized_bush`, `flower_bed` |
+| Trees, bushes & flower beds with 3D leaf/grass particles | `stylized_tree` (`round`/`layered`/`cypress`/`branching` with `branchCount`, `branchSpread`, `rootCount`, `leafParticles: true`, `grassTufts: true`), `stylized_bush`, `flower_bed` |
 | Smooth tusks, horns, curved rafters, bent spires, boughs | `tapered_curve` (`points`, `radiusStart`, `radiusEnd`, `baseColor`, `tipColor`, zero segment seams!) |
 | Animated lightning, plasma cores, roof/tower magic arcs | `energy_vfx` (`style: 'lightning_ring'\|'lightning_arcs'\|'plasma_aura'`, `boltCount`, `lightIntensity`, `animate: true`) |
 | Stylized animated ponds, pools, canals & waterfalls | `water_surface` (`shape: 'pond'\|'pool'\|'waterfall'`, `width`, `depth`, `height`, `shallowColor`, `deepColor`, `foamColor`, `opacity`, `foamWidth`, `causticsStrength`, `sparkleStrength`, synced to 24 FPS pause/frame!) |
