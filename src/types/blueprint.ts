@@ -469,6 +469,7 @@ export const StylizedTreeParamsSchema = z.object({
   branchCount: z.number().int().min(2).max(8).optional(),
   branchSpread: z.number().min(0.25).max(1.2).optional(),
   rootCount: z.number().int().min(0).max(8).optional(),
+  hangingVines: z.boolean().optional(),
   leafParticles: z.boolean().optional(),
   leafDensity: z.number().min(0.2).max(2.5).optional(),
   grassTufts: z.boolean().optional(),
@@ -749,6 +750,10 @@ export const CustomMaterialOverrideSchema = z.object({
   topCover: z.number().min(0).max(1).optional(),
   topCoverColor: z.string().optional(),
   heightGradient: z.number().min(0).max(1).optional(),
+  brushNormalStrength: z.number().min(0).max(1).optional(),
+  brushNormalScale: z.number().min(0.25).max(8).optional(),
+  brushFacets: z.number().min(0).max(1).optional(),
+  translucency: z.number().min(0).max(1).optional(),
   texture: CustomTextureConfigSchema.optional(),
 });
 export type CustomMaterialOverride = z.infer<typeof CustomMaterialOverrideSchema>;
@@ -991,6 +996,12 @@ export const LightingConfigSchema = z.object({
   handPaintStrength: z.number().min(0).max(1).default(0.65),
   handPaintStyle: HandPaintStyleSchema.default('combo'),
   envIntensity: z.number().min(0).max(3).default(0.28),
+  painterlyLighting: z.number().min(0).max(1).default(0),
+  painterlyBands: z.number().min(0).max(1).default(0),
+  painterlyShadowColor: z.string().default('#3d6fa8'),
+  kuwaharaStrength: z.number().min(0).max(1).default(0),
+  kuwaharaRadius: z.number().int().min(2).max(6).default(3),
+  foliageTranslucency: z.number().min(0).max(1).default(0),
 });
 export type LightingConfig = z.infer<typeof LightingConfigSchema>;
 
