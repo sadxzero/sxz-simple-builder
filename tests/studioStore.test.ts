@@ -811,4 +811,42 @@ describe('StudioStore undo/redo and non-destructive editing', () => {
     store.getState().setMaterialOverride('stone', null);
     expect(countManualEdits(store.getState().blueprint, store.getState().studioState)).toBe(0);
   });
+
+  it('updates, undoes, and resets Painterly Gouache lighting and Impasto painted-normal fields cleanly (Task 6)', () => {
+    const bp = makeSampleBlueprint();
+    const store = createStudioStore();
+    store.getState().loadBuildingLocal(bp, createDefaultStudioState(bp));
+    expect(countManualEdits(store.getState().blueprint, store.getState().studioState)).toBe(0);
+
+    // Apply painterly gouache lighting preset values
+    store.getState().updateLighting({
+      painterlyLighting: 0.85,
+      painterlyBands: 0.55,
+      painterlyShadowColor: '#3f3a7a',
+      kuwaharaStrength: 0.42,
+      kuwaharaRadius: 4,
+      foliageTranslucency: 0.65,
+    });
+    expect(store.getState().studioState!.lighting.painterlyLighting).toBe(0.85);
+    expect(store.getState().studioState!.lighting.kuwaharaRadius).toBe(4);
+
+    // Single-field reset restores only that parameter
+    store.getState().resetLightingParam('kuwaharaStrength');
+    expect(store.getState().studioState!.lighting.kuwaharaStrength).toBe(0);
+    expect(store.getState().studioState!.lighting.painterlyLighting).toBe(0.85);
+
+    // Per-material impasto normal fields set & single-field reset
+    store.getState().setMaterialOverride('wall', {
+      brushNormalStrength: 0.7,
+      brushNormalScale: 2.8,
+      brushFacets: 0.6,
+      translucency: 0.25,
+    });
+    store.getState().resetMaterialProperty('wall', 'brushFacets');
+    expect(store.getState().studioState!.materialOverrides.wall?.brushFacets).toBeUndefined();
+    expect(store.getState().studioState!.materialOverrides.wall?.brushNormalStrength).toBe(0.7);
+
+    store.getState().undo();
+    expect(store.getState().studioState!.materialOverrides.wall?.brushFacets).toBe(0.6);
+  });
 });

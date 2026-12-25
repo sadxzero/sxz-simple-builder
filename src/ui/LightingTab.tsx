@@ -45,7 +45,12 @@ const LIGHTING_PRESETS: LightingPreset[] = [
       aoTint: '#5c4678',
       exposure: 1.02,
       handPaintStrength: 0.72,
+      handPaintStyle: 'combo',
       envIntensity: 0.58,
+      painterlyLighting: 0,
+      painterlyBands: 0,
+      kuwaharaStrength: 0,
+      foliageTranslucency: 0,
     },
   },
   {
@@ -69,7 +74,43 @@ const LIGHTING_PRESETS: LightingPreset[] = [
       aoTint: '#75688f',
       exposure: 1.08,
       handPaintStrength: 0.55,
+      handPaintStyle: 'combo',
       envIntensity: 0.75,
+      painterlyLighting: 0,
+      painterlyBands: 0,
+      kuwaharaStrength: 0,
+      foliageTranslucency: 0,
+    },
+  },
+  {
+    id: 'gouache',
+    label: 'Живопись',
+    patch: {
+      sunColor: '#ffe7b8',
+      sunIntensity: 2.45,
+      sunAzimuth: -52,
+      sunElevation: 42,
+      shadowSoftness: 4.0,
+      shadowOpacity: 0.28,
+      shadowTint: '#5573a6',
+      hemiSkyColor: '#c9e0ff',
+      hemiGroundColor: '#e5c199',
+      hemiIntensity: 0.78,
+      fillColor: '#8baee8',
+      fillIntensity: 0.42,
+      aoEnabled: true,
+      aoIntensity: 2.2,
+      aoTint: '#415580',
+      exposure: 1.06,
+      handPaintStrength: 0.62,
+      handPaintStyle: 'brush',
+      envIntensity: 0.32,
+      painterlyLighting: 0.82,
+      painterlyBands: 0.55,
+      painterlyShadowColor: '#3d6fa8',
+      kuwaharaStrength: 0.42,
+      kuwaharaRadius: 3,
+      foliageTranslucency: 0.68,
     },
   },
 ];
@@ -218,7 +259,8 @@ export const LightingTab: React.FC = React.memo(() => {
     (p) =>
       p.patch.sunAzimuth === lighting.sunAzimuth &&
       p.patch.sunElevation === lighting.sunElevation &&
-      p.patch.sunColor === lighting.sunColor,
+      p.patch.sunColor === lighting.sunColor &&
+      Math.abs((p.patch.painterlyLighting ?? 0) - (lighting.painterlyLighting ?? 0)) < 0.01,
   )?.id;
 
   const updateSunFromPointer = (clientX: number, clientY: number) => {
@@ -249,7 +291,7 @@ export const LightingTab: React.FC = React.memo(() => {
       {/* Quiet Segmented Presets */}
       <section className="p-3 space-y-2">
         <div className="text-[12px] font-medium text-[#f2f3f5]">Пресеты</div>
-        <div className="grid grid-cols-3 gap-1 p-0.5 rounded-lg bg-[#111215] border border-white/[0.08]">
+        <div className="grid grid-cols-4 gap-1 p-0.5 rounded-lg bg-[#111215] border border-white/[0.08]">
           {LIGHTING_PRESETS.map((preset) => {
             const active = activePresetId === preset.id;
             return (
@@ -257,7 +299,7 @@ export const LightingTab: React.FC = React.memo(() => {
                 key={preset.id}
                 type="button"
                 onClick={() => updateLighting(preset.patch)}
-                className={`h-7 rounded-md text-[12px] font-medium transition-colors cursor-pointer ${
+                className={`h-7 px-1 rounded-md text-[11px] font-medium truncate transition-colors cursor-pointer ${
                   active
                     ? 'bg-[#262932] text-[#f2f3f5]'
                     : 'text-[#9ea2ad] hover:text-[#f2f3f5]'
@@ -640,6 +682,132 @@ export const LightingTab: React.FC = React.memo(() => {
           onEndBatch={endHistoryBatch}
           onChange={(envIntensity) => updateLighting({ envIntensity })}
           onReset={() => resetLightingParam('envIntensity')}
+        />
+      </section>
+
+      {/* Painterly Gouache Lighting, Kuwahara Brush Pass & Backlit Foliage SSS */}
+      <section className="p-3 space-y-2.5">
+        <div className="text-[12px] font-medium text-[#f2f3f5]">
+          Живописный рендер (Гуашь)
+        </div>
+        <SliderField
+          label="Живописный свет"
+          value={lighting.painterlyLighting ?? 0}
+          defaultValue={baseline.painterlyLighting ?? 0}
+          paramId="lighting.painterlyLighting"
+          min={0}
+          max={1}
+          step={0.05}
+          onBeginBatch={beginHistoryBatch}
+          onEndBatch={endHistoryBatch}
+          onChange={(painterlyLighting) => updateLighting({ painterlyLighting })}
+          onReset={() => resetLightingParam('painterlyLighting')}
+        />
+        <SliderField
+          label="Ступеньки гуаши"
+          value={lighting.painterlyBands ?? 0}
+          defaultValue={baseline.painterlyBands ?? 0}
+          paramId="lighting.painterlyBands"
+          min={0}
+          max={1}
+          step={0.05}
+          onBeginBatch={beginHistoryBatch}
+          onEndBatch={endHistoryBatch}
+          onChange={(painterlyBands) => updateLighting({ painterlyBands })}
+          onReset={() => resetLightingParam('painterlyBands')}
+        />
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between gap-1.5">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <span className="text-[11px] text-[#9ea2ad] truncate">Оттенок теней</span>
+              <button
+                type="button"
+                onClick={() => updateLighting({ painterlyShadowColor: '#3d6fa8' })}
+                className="w-3.5 h-3.5 rounded-[4px] bg-[#3d6fa8] ring-1 ring-inset ring-white/25 hover:scale-110 transition-transform cursor-pointer shrink-0"
+                title="Небесно-синий (#3d6fa8)"
+                aria-label="Тень: небесно-синий"
+              />
+              <button
+                type="button"
+                onClick={() => updateLighting({ painterlyShadowColor: '#3f3a7a' })}
+                className="w-3.5 h-3.5 rounded-[4px] bg-[#3f3a7a] ring-1 ring-inset ring-white/25 hover:scale-110 transition-transform cursor-pointer shrink-0"
+                title="Глубокий индиго (#3f3a7a)"
+                aria-label="Тень: индиго"
+              />
+              <button
+                type="button"
+                onClick={() => updateLighting({ painterlyShadowColor: '#7a334e' })}
+                className="w-3.5 h-3.5 rounded-[4px] bg-[#7a334e] ring-1 ring-inset ring-white/25 hover:scale-110 transition-transform cursor-pointer shrink-0"
+                title="Тёплый кармин (#7a334e)"
+                aria-label="Тень: кармин"
+              />
+            </div>
+            <div className="flex items-center gap-1 shrink-0">
+              <ParamResetButton
+                modified={isParamModified(
+                  lighting.painterlyShadowColor ?? '#3d6fa8',
+                  baseline.painterlyShadowColor ?? '#3d6fa8',
+                )}
+                onReset={() => resetLightingParam('painterlyShadowColor')}
+                label="Оттенок теней"
+                defaultLabel={(baseline.painterlyShadowColor ?? '#3d6fa8').toLowerCase()}
+                paramId="lighting.painterlyShadowColor"
+              />
+              <EditableHexColor
+                value={lighting.painterlyShadowColor ?? '#3d6fa8'}
+                fallback="#3d6fa8"
+                compact
+                onChange={(painterlyShadowColor) =>
+                  updateLighting({ painterlyShadowColor })
+                }
+                ariaLabel="Оттенок теней"
+              />
+            </div>
+          </div>
+        </div>
+        <SliderField
+          label="Кистевой фильтр (Kuwahara)"
+          value={lighting.kuwaharaStrength ?? 0}
+          defaultValue={baseline.kuwaharaStrength ?? 0}
+          paramId="lighting.kuwaharaStrength"
+          min={0}
+          max={1}
+          step={0.05}
+          onBeginBatch={beginHistoryBatch}
+          onEndBatch={endHistoryBatch}
+          onChange={(kuwaharaStrength) => updateLighting({ kuwaharaStrength })}
+          onReset={() => resetLightingParam('kuwaharaStrength')}
+        />
+        {(lighting.kuwaharaStrength ?? 0) > 0.005 && (
+          <SliderField
+            label="Радиус кисти"
+            value={lighting.kuwaharaRadius ?? 3}
+            defaultValue={baseline.kuwaharaRadius ?? 3}
+            paramId="lighting.kuwaharaRadius"
+            min={2}
+            max={6}
+            step={1}
+            suffix="px"
+            onBeginBatch={beginHistoryBatch}
+            onEndBatch={endHistoryBatch}
+            onChange={(kuwaharaRadius) =>
+              updateLighting({ kuwaharaRadius: Math.round(kuwaharaRadius) })
+            }
+            onReset={() => resetLightingParam('kuwaharaRadius')}
+          />
+        )}
+        <SliderField
+          label="Просвечивание листвы"
+          value={lighting.foliageTranslucency ?? 0}
+          defaultValue={baseline.foliageTranslucency ?? 0}
+          paramId="lighting.foliageTranslucency"
+          min={0}
+          max={1}
+          step={0.05}
+          onBeginBatch={beginHistoryBatch}
+          onEndBatch={endHistoryBatch}
+          onChange={(foliageTranslucency) => updateLighting({ foliageTranslucency })}
+          onReset={() => resetLightingParam('foliageTranslucency')}
         />
       </section>
 

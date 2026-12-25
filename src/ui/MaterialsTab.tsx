@@ -927,6 +927,22 @@ export const MaterialsTab: React.FC = React.memo(() => {
     effectiveScope === 'slot'
       ? (blueprintSlotDefault?.heightGradient ?? 0)
       : (inheritedGroupOverride.heightGradient ?? 0);
+  const defaultBrushNormalStrength =
+    effectiveScope === 'slot'
+      ? (blueprintSlotDefault?.brushNormalStrength ?? 0)
+      : (inheritedGroupOverride.brushNormalStrength ?? 0);
+  const defaultBrushNormalScale =
+    effectiveScope === 'slot'
+      ? (blueprintSlotDefault?.brushNormalScale ?? 2.0)
+      : (inheritedGroupOverride.brushNormalScale ?? 2.0);
+  const defaultBrushFacets =
+    effectiveScope === 'slot'
+      ? (blueprintSlotDefault?.brushFacets ?? 0)
+      : (inheritedGroupOverride.brushFacets ?? 0);
+  const defaultTranslucency =
+    effectiveScope === 'slot'
+      ? (blueprintSlotDefault?.translucency ?? 0)
+      : (inheritedGroupOverride.translucency ?? 0);
 
   const currentColor = currentOverride.color ?? defaultColor;
   const currentRoughness = currentOverride.roughness ?? defaultRoughness;
@@ -940,6 +956,12 @@ export const MaterialsTab: React.FC = React.memo(() => {
   const currentTopCover = currentOverride.topCover ?? defaultTopCover;
   const currentTopCoverColor = currentOverride.topCoverColor ?? defaultTopCoverColor;
   const currentHeightGradient = currentOverride.heightGradient ?? defaultHeightGradient;
+  const currentBrushNormalStrength =
+    currentOverride.brushNormalStrength ?? defaultBrushNormalStrength;
+  const currentBrushNormalScale =
+    currentOverride.brushNormalScale ?? defaultBrushNormalScale;
+  const currentBrushFacets = currentOverride.brushFacets ?? defaultBrushFacets;
+  const currentTranslucency = currentOverride.translucency ?? defaultTranslucency;
 
   const activeOverrideForMod =
     effectiveScope === 'slot' ? (userSlotOverride ?? {}) : currentOverride;
@@ -979,12 +1001,27 @@ export const MaterialsTab: React.FC = React.memo(() => {
   const heightGradientModified =
     activeOverrideForMod.heightGradient !== undefined &&
     isParamModified(currentHeightGradient, defaultHeightGradient, 0.005);
+  const brushNormalStrengthModified =
+    activeOverrideForMod.brushNormalStrength !== undefined &&
+    isParamModified(currentBrushNormalStrength, defaultBrushNormalStrength, 0.005);
+  const brushNormalScaleModified =
+    activeOverrideForMod.brushNormalScale !== undefined &&
+    isParamModified(currentBrushNormalScale, defaultBrushNormalScale, 0.01);
+  const brushFacetsModified =
+    activeOverrideForMod.brushFacets !== undefined &&
+    isParamModified(currentBrushFacets, defaultBrushFacets, 0.005);
+  const translucencyModified =
+    activeOverrideForMod.translucency !== undefined &&
+    isParamModified(currentTranslucency, defaultTranslucency, 0.005);
 
   const hasAnyProcActive =
     currentProcSurface !== 'none' ||
     currentEdgeWear > 0.005 ||
     currentTopCover > 0.005 ||
-    currentHeightGradient > 0.005;
+    currentHeightGradient > 0.005 ||
+    currentBrushNormalStrength > 0.005 ||
+    currentBrushFacets > 0.005 ||
+    currentTranslucency > 0.005;
 
   const updateCurrent = (patch: Partial<CustomMaterialOverride>) => {
     const base = effectiveScope === 'slot' ? (userSlotOverride ?? {}) : currentOverride;
@@ -1770,6 +1807,223 @@ export const MaterialsTab: React.FC = React.memo(() => {
                 }
                 className="studio-slider w-full"
               />
+            </div>
+
+            {/* 3D Voronoi Painted Normals (Impasto) & Backlit Translucency */}
+            <div className="pt-2 border-t border-white/[0.06] space-y-2.5">
+              <div className="text-[11px] font-medium text-[#b6bac6]">
+                Мазки нормалей (Импасто)
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="text-[#9ea2ad] truncate">Рельеф кисти</span>
+                    <div className="flex items-center gap-0.5 shrink-0">
+                      <EditableNumber
+                        value={currentBrushNormalStrength}
+                        min={0}
+                        max={1}
+                        step={0.05}
+                        decimals={0}
+                        displayScale={100}
+                        suffix="%"
+                        onChange={(v) =>
+                          setProceduralField(
+                            'brushNormalStrength',
+                            v,
+                            defaultBrushNormalStrength,
+                          )
+                        }
+                        ariaLabel="Рельеф кисти"
+                        widthClass="w-10"
+                      />
+                      <ParamResetButton
+                        modified={brushNormalStrengthModified}
+                        onReset={() => resetProperty('brushNormalStrength')}
+                        label="Рельеф кисти"
+                        defaultLabel={`${Math.round(defaultBrushNormalStrength * 100)}%`}
+                        paramId="material.brushNormalStrength"
+                      />
+                    </div>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={1}
+                    step={0.05}
+                    value={currentBrushNormalStrength}
+                    style={{
+                      '--slider-pct': `${currentBrushNormalStrength * 100}%`,
+                    } as React.CSSProperties}
+                    onPointerDown={beginHistoryBatch}
+                    onPointerUp={endHistoryBatch}
+                    onBlur={endHistoryBatch}
+                    onChange={(e) =>
+                      setProceduralField(
+                        'brushNormalStrength',
+                        parseFloat(e.target.value),
+                        defaultBrushNormalStrength,
+                      )
+                    }
+                    className="studio-slider w-full"
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="text-[#9ea2ad] truncate">Плоскости</span>
+                    <div className="flex items-center gap-0.5 shrink-0">
+                      <EditableNumber
+                        value={currentBrushFacets}
+                        min={0}
+                        max={1}
+                        step={0.05}
+                        decimals={0}
+                        displayScale={100}
+                        suffix="%"
+                        onChange={(v) =>
+                          setProceduralField('brushFacets', v, defaultBrushFacets)
+                        }
+                        ariaLabel="Плоскости мазков"
+                        widthClass="w-10"
+                      />
+                      <ParamResetButton
+                        modified={brushFacetsModified}
+                        onReset={() => resetProperty('brushFacets')}
+                        label="Плоскости мазков"
+                        defaultLabel={`${Math.round(defaultBrushFacets * 100)}%`}
+                        paramId="material.brushFacets"
+                      />
+                    </div>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={1}
+                    step={0.05}
+                    value={currentBrushFacets}
+                    style={{
+                      '--slider-pct': `${currentBrushFacets * 100}%`,
+                    } as React.CSSProperties}
+                    onPointerDown={beginHistoryBatch}
+                    onPointerUp={endHistoryBatch}
+                    onBlur={endHistoryBatch}
+                    onChange={(e) =>
+                      setProceduralField(
+                        'brushFacets',
+                        parseFloat(e.target.value),
+                        defaultBrushFacets,
+                      )
+                    }
+                    className="studio-slider w-full"
+                  />
+                </div>
+              </div>
+
+              {(currentBrushNormalStrength > 0.005 || currentBrushFacets > 0.005) && (
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="text-[#9ea2ad]">Размер мазка</span>
+                    <div className="flex items-center gap-0.5">
+                      <EditableNumber
+                        value={currentBrushNormalScale}
+                        min={0.25}
+                        max={8}
+                        step={0.05}
+                        decimals={2}
+                        onChange={(v) =>
+                          setProceduralField(
+                            'brushNormalScale',
+                            v,
+                            defaultBrushNormalScale,
+                            0.01,
+                          )
+                        }
+                        ariaLabel="Размер мазка"
+                      />
+                      <ParamResetButton
+                        modified={brushNormalScaleModified}
+                        onReset={() => resetProperty('brushNormalScale')}
+                        label="Размер мазка"
+                        defaultLabel={defaultBrushNormalScale.toFixed(2)}
+                        paramId="material.brushNormalScale"
+                      />
+                    </div>
+                  </div>
+                  <input
+                    type="range"
+                    min={0.25}
+                    max={8}
+                    step={0.05}
+                    value={currentBrushNormalScale}
+                    style={{
+                      '--slider-pct': `${((currentBrushNormalScale - 0.25) / 7.75) * 100}%`,
+                    } as React.CSSProperties}
+                    onPointerDown={beginHistoryBatch}
+                    onPointerUp={endHistoryBatch}
+                    onBlur={endHistoryBatch}
+                    onChange={(e) =>
+                      setProceduralField(
+                        'brushNormalScale',
+                        parseFloat(e.target.value),
+                        defaultBrushNormalScale,
+                        0.01,
+                      )
+                    }
+                    className="studio-slider w-full"
+                  />
+                </div>
+              )}
+
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between text-[11px]">
+                  <span className="text-[#9ea2ad]">Просвечивание (SSS)</span>
+                  <div className="flex items-center gap-0.5">
+                    <EditableNumber
+                      value={currentTranslucency}
+                      min={0}
+                      max={1}
+                      step={0.05}
+                      decimals={0}
+                      displayScale={100}
+                      suffix="%"
+                      onChange={(v) =>
+                        setProceduralField('translucency', v, defaultTranslucency)
+                      }
+                      ariaLabel="Просвечивание (SSS)"
+                    />
+                    <ParamResetButton
+                      modified={translucencyModified}
+                      onReset={() => resetProperty('translucency')}
+                      label="Просвечивание (SSS)"
+                      defaultLabel={`${Math.round(defaultTranslucency * 100)}%`}
+                      paramId="material.translucency"
+                    />
+                  </div>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={1}
+                  step={0.05}
+                  value={currentTranslucency}
+                  style={{
+                    '--slider-pct': `${currentTranslucency * 100}%`,
+                  } as React.CSSProperties}
+                  onPointerDown={beginHistoryBatch}
+                  onPointerUp={endHistoryBatch}
+                  onBlur={endHistoryBatch}
+                  onChange={(e) =>
+                    setProceduralField(
+                      'translucency',
+                      parseFloat(e.target.value),
+                      defaultTranslucency,
+                    )
+                  }
+                  className="studio-slider w-full"
+                />
+              </div>
             </div>
           </div>
         )}
