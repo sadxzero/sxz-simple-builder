@@ -11,6 +11,7 @@ export interface ShortcutKeyEventLike {
 export interface ShortcutStateSnapshot {
   hasStudioState: boolean;
   selectedGroupId: string | null;
+  selectedGroupIds?: readonly string[];
   selectedElementIds: readonly string[];
   exportPopoverOpen: boolean;
 }
@@ -52,7 +53,12 @@ export function resolveStudioShortcut(
   state: ShortcutStateSnapshot,
 ): StudioShortcutAction | null {
   const mod = e.ctrlKey || e.metaKey;
-  const hasSelection = Boolean(state.selectedGroupId) || state.selectedElementIds.length > 0;
+  const groupCount = state.selectedGroupIds
+    ? state.selectedGroupIds.length
+    : state.selectedGroupId
+      ? 1
+      : 0;
+  const hasSelection = groupCount > 0 || state.selectedElementIds.length > 0;
 
   if (mod && e.code === 'KeyZ') {
     return e.shiftKey ? { type: 'redo' } : { type: 'undo' };
@@ -60,14 +66,14 @@ export function resolveStudioShortcut(
   if (mod && e.code === 'KeyY') {
     return { type: 'redo' };
   }
-  if (mod && e.code === 'KeyD') {
+  if (mod && (e.code === 'KeyD' || e.code === 'KeyJ')) {
     return hasSelection ? { type: 'duplicate_selection' } : null;
   }
   if (mod && e.code === 'KeyG') {
     if (e.shiftKey) {
-      return state.selectedGroupId ? { type: 'ungroup_selection' } : null;
+      return groupCount === 1 ? { type: 'ungroup_selection' } : null;
     }
-    return state.selectedElementIds.length >= 2 && !state.selectedGroupId
+    return groupCount >= 2 || (groupCount === 0 && state.selectedElementIds.length >= 2)
       ? { type: 'group_selection' }
       : null;
   }

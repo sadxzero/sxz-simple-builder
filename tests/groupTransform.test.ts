@@ -6,9 +6,11 @@ import {
   GENERATOR_TYPES,
 } from '../src/types/blueprint';
 import {
-  computeGroupCentroid,
+  composeAncestorChainIntoGroupTransform,
   composeGroupElementTransform,
+  computeGroupCentroid,
   mergeCustomMaterialOverrides,
+  resolveEffectiveGroups,
 } from '../src/engine/groupTransform';
 import {
   bakeStudioStateIntoBlueprint,
@@ -254,5 +256,81 @@ describe('groupTransform & schema extensions (Task 1)', () => {
     expect(bakedWl2.position[1]).toBeCloseTo(1.5, 4);
     expect(bakedWl2.position[2]).toBeCloseTo(0.25, 4);
     expect(bakedWl2.colorOverride).toBe('#4488cc');
+  });
+
+  it('allows auto-category groups to carry parentGroupId under a user super-group and preserves exact world matrices when folding ancestors', () => {
+    const bp = BuildingBlueprintSchema.parse({
+      slug: 'super-group-cats',
+      name: 'Super Group Cats',
+      footprint: { width: 8, depth: 4 },
+      elements: [
+        { id: 'wl-1', name: 'Left Wall', type: 'facade_wall', groupId: 'wing_l', position: [-2, 0, 0] },
+        { id: 'wr-1', name: 'Right Wall', type: 'facade_wall', groupId: 'wing_r', position: [2, 0, 0] },
+      ],
+    });
+    const st = StudioStateSchema.parse({
+      groups: {
+        'super-1': {
+          id: 'super-1',
+          name: 'Крылья',
+          source: 'user',
+          memberIds: [],
+          pivot: [0, 0, 0],
+          positionDelta: [1, 2, 0],
+        },
+        'cat:grp:wing_l': {
+          id: 'cat:grp:wing_l',
+          name: 'wing_l',
+          source: 'category',
+          categoryKey: 'grp:wing_l',
+          parentGroupId: 'super-1',
+          memberIds: [],
+          pivot: [-2, 0, 0],
+        },
+        'cat:grp:wing_r': {
+          id: 'cat:grp:wing_r',
+          name: 'wing_r',
+          source: 'category',
+          categoryKey: 'grp:wing_r',
+          parentGroupId: 'super-1',
+          memberIds: [],
+          pivot: [2, 0, 0],
+        },
+      },
+    });
+
+    const eff = resolveEffectiveGroups(bp, st);
+    // Super-group survives even though memberIds is [] because category groups point to it
+    expect(eff.groups['super-1']).toBeDefined();
+    expect(eff.groups['cat:grp:wing_l']?.parentGroupId).toBe('super-1');
+    expect(eff.groups['cat:grp:wing_r']?.parentGroupId).toBe('super-1');
+    expect(eff.rootGroupIds).toEqual(['super-1']);
+    expect(eff.childGroupIds.get('super-1')).toEqual(['cat:grp:wing_l', 'cat:grp:wing_r']);
+
+    // preserveValidOverrides keeps the super-group and category parentGroupId intact
+    const preserved = preserveValidOverrides(bp, st);
+    expect(preserved.groups['super-1']).toBeDefined();
+    expect(preserved.groups['cat:grp:wing_l']?.parentGroupId).toBe('super-1');
+
+    // composeAncestorChainIntoGroupTransform matches parent*child exactly
+    const child = { pivot: [2, 0, 0] as [number, number, number], positionDelta: [0, 1, 0] as [number, number, number], rotationDelta: [0, 0.3, 0] as [number, number, number], scaleMult: [1.2, 1, 1] as [number, number, number] };
+    const parent = { pivot: [0, 0, 0] as [number, number, number], positionDelta: [1, 2, -1] as [number, number, number], rotationDelta: [0, Math.PI / 4, 0] as [number, number, number], scaleMult: [1.5, 1.5, 1.5] as [number, number, number] };
+    const folded = composeAncestorChainIntoGroupTransform(child, [parent]);
+    const viaChain = composeGroupElementTransform(
+      composeGroupElementTransform(
+        { position: [3, 1, 0], rotation: [0, 0, 0], scale: [1, 1, 1] },
+        child,
+      ),
+      parent,
+    );
+    const viaFolded = composeGroupElementTransform(
+      { position: [3, 1, 0], rotation: [0, 0, 0], scale: [1, 1, 1] },
+      { pivot: child.pivot, ...folded },
+    );
+    expect(viaFolded.position[0]).toBeCloseTo(viaChain.position[0], 4);
+    expect(viaFolded.position[1]).toBeCloseTo(viaChain.position[1], 4);
+    expect(viaFolded.position[2]).toBeCloseTo(viaChain.position[2], 4);
+    expect(viaFolded.rotation[1]).toBeCloseTo(viaChain.rotation[1], 4);
+    expect(viaFolded.scale[0]).toBeCloseTo(viaChain.scale[0], 4);
   });
 });

@@ -22,11 +22,17 @@ const ExportPopoverContent: React.FC = () => {
     (s) => s.studioState?.camera.preset ?? 'trimetric_25_50',
   );
   const detailLevel = useStudioStore((s) => s.studioState?.detailLevel ?? 100);
-  const hasVfxElements = useStudioStore(
-    (s) =>
-      Boolean(s.blueprint?.elements.some((e) => e.type === 'energy_vfx')) ||
-      Boolean(s.studioState?.userAddedElements.some((e) => e.type === 'energy_vfx')),
-  );
+  const hasVfxElements = useStudioStore((s) => {
+    const isAnimatedVfx = (type: string) =>
+      type === 'energy_vfx' ||
+      type === 'water_surface' ||
+      type === 'light_glow' ||
+      type === 'particle_vfx';
+    return (
+      Boolean(s.blueprint?.elements.some((e) => isAnimatedVfx(e.type))) ||
+      Boolean(s.studioState?.userAddedElements.some((e) => isAnimatedVfx(e.type)))
+    );
+  });
   const sceneController = useStudioStore((s) => s.sceneController);
   const portableMode = useStudioStore((s) => s.portableMode);
   const bridgeConnected = useStudioStore((s) => s.bridgeStatus.connected);

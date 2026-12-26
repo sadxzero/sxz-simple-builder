@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { WindowStyle } from '../../types/blueprint';
 
 /**
@@ -295,7 +294,8 @@ export function applyRadialOutwardNormals(
 
 /**
  * Safely merges multiple BufferGeometries into a single draw-call geometry,
- * normalizing index state, normals, UVs, and optional vertex colors.
+ * preserving indexed geometry (never calling `toNonIndexed()`), normalizing
+ * normals, UVs, and optional vertex colors, and handling mixed indexed/non-indexed inputs.
  */
 export function mergeGeometriesSafe(
   geometries: THREE.BufferGeometry[],
@@ -307,8 +307,10 @@ export function mergeGeometriesSafe(
     return sanitizeGeometry(geometries[0]);
   }
 
-  const anyColor = geometries.some((g) => g.getAttribute('color') !== undefined);
   const normalized: THREE.BufferGeometry[] = [];
+  let anyColor = false;
+  let anyLeafSeed = false;
+  let anyIndexed = false;
 
   for (const src of geometries) {
     const pos = src.getAttribute('position');
@@ -316,26 +318,10 @@ export function mergeGeometriesSafe(
       src.dispose();
       continue;
     }
-
-    const g = src.index ? src.toNonIndexed() : src;
-    if (src.index) {
-      src.dispose();
-    }
-    if (!g.getAttribute('normal')) g.computeVertexNormals();
-    if (!g.getAttribute('uv')) applyWorldBoxUVs(g);
-
-    if (anyColor && !g.getAttribute('color')) {
-      applyUniformVertexColor(g, 1, 1, 1);
-    }
-
-    // Keep only consistent standard attributes so mergeGeometries never returns null
-    for (const key of Object.keys(g.attributes)) {
-      if (key !== 'position' && key !== 'normal' && key !== 'uv' && key !== 'color') {
-        g.deleteAttribute(key);
-      }
-    }
-
-    normalized.push(g);
+    if (src.getAttribute('color') !== undefined) anyColor = true;
+    if (src.getAttribute('aLeafSeed') !== undefined) anyLeafSeed = true;
+    if (src.index !== null) anyIndexed = true;
+    normalized.push(src);
   }
 
   if (normalized.length === 0) {
@@ -345,11 +331,124 @@ export function mergeGeometriesSafe(
     return sanitizeGeometry(normalized[0]);
   }
 
-  const merged = mergeGeometries(normalized, false);
-  for (const g of normalized) g.dispose();
+  let totalVertices = 0;
+  let totalIndices = 0;
 
-  if (!merged) {
-    throw new Error('Failed to merge normalized BufferGeometries');
+  for (const g of normalized) {
+    const pos = g.getAttribute('position');
+    if (!g.getAttribute('normal')) g.computeVertexNormals();
+    if (!g.getAttribute('uv')) applyWorldBoxUVs(g);
+    if (anyColor && !g.getAttribute('color')) {
+      applyUniformVertexColor(g, 1, 1, 1);
+    }
+
+    totalVertices += pos.count;
+    if (anyIndexed) {
+      totalIndices += g.index ? g.index.count : pos.count;
+    }
+  }
+
+  const positions = new Float32Array(totalVertices * 3);
+  const normals = new Float32Array(totalVertices * 3);
+  const uvs = new Float32Array(totalVertices * 2);
+  const colors = anyColor ? new Float32Array(totalVertices * 3) : null;
+  const leafSeeds = anyLeafSeed ? new Float32Array(totalVertices * 3) : null;
+  const indices = anyIndexed
+    ? totalVertices > 65535
+      ? new Uint32Array(totalIndices)
+      : new Uint16Array(totalIndices)
+    : null;
+
+  const copyVecAttr = (
+    dst: Float32Array,
+    dstVertOffset: number,
+    attr: THREE.BufferAttribute | THREE.InterleavedBufferAttribute,
+    components: 2 | 3,
+  ) => {
+    const count = attr.count;
+    const base = dstVertOffset * components;
+    if (
+      !(attr as THREE.InterleavedBufferAttribute).isInterleavedBufferAttribute &&
+      attr.itemSize === components &&
+      attr.array instanceof Float32Array &&
+      attr.array.length >= count * components
+    ) {
+      dst.set(attr.array.subarray(0, count * components), base);
+      return;
+    }
+    if (components === 2) {
+      for (let i = 0; i < count; i++) {
+        dst[base + i * 2] = attr.getX(i);
+        dst[base + i * 2 + 1] = attr.getY(i);
+      }
+    } else {
+      for (let i = 0; i < count; i++) {
+        dst[base + i * 3] = attr.getX(i);
+        dst[base + i * 3 + 1] = attr.getY(i);
+        dst[base + i * 3 + 2] = attr.getZ(i);
+      }
+    }
+  };
+
+  let vertexOffset = 0;
+  let indexOffset = 0;
+
+  for (const g of normalized) {
+    const pos = g.getAttribute('position');
+    const norm = g.getAttribute('normal');
+    const uv = g.getAttribute('uv');
+    const count = pos.count;
+
+    copyVecAttr(positions, vertexOffset, pos, 3);
+    copyVecAttr(normals, vertexOffset, norm, 3);
+    copyVecAttr(uvs, vertexOffset, uv, 2);
+    if (colors) {
+      const col = g.getAttribute('color');
+      copyVecAttr(colors, vertexOffset, col, 3);
+    }
+    if (leafSeeds) {
+      const seedAttr = g.getAttribute('aLeafSeed');
+      if (seedAttr && seedAttr.itemSize === 3) {
+        copyVecAttr(leafSeeds, vertexOffset, seedAttr, 3);
+      } else {
+        const base = vertexOffset * 3;
+        leafSeeds.fill(0.5, base, base + count * 3);
+      }
+    }
+
+    if (indices) {
+      const srcIdx = g.index;
+      if (srcIdx) {
+        const idxCount = srcIdx.count;
+        const srcArr = srcIdx.array;
+        for (let k = 0; k < idxCount; k++) {
+          indices[indexOffset + k] = (srcArr[k] ?? 0) + vertexOffset;
+        }
+        indexOffset += idxCount;
+      } else {
+        for (let k = 0; k < count; k++) {
+          indices[indexOffset + k] = vertexOffset + k;
+        }
+        indexOffset += count;
+      }
+    }
+
+    vertexOffset += count;
+    g.dispose();
+  }
+
+  const merged = new THREE.BufferGeometry();
+  merged.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  merged.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
+  merged.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  if (colors) {
+    merged.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  }
+  if (leafSeeds) {
+    merged.setAttribute('aLeafSeed', new THREE.BufferAttribute(leafSeeds, 3));
+  }
+  if (indices) {
+    merged.setIndex(new THREE.BufferAttribute(indices, 1));
   }
   return sanitizeGeometry(merged);
 }

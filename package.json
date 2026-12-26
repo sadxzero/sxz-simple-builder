@@ -14,6 +14,7 @@
     "dev:server": "tsx watch server/index.ts",
     "build": "tsc --noEmit && vite build",
     "build:portable": "npm run build && node scripts/build-portable-app.mjs",
+    "build:portable:experimental": "npm run build && node scripts/build-portable-app.mjs --out portable_experimental",
     "build:portable-html": "vite build --config vite.config.portable.ts --emptyOutDir=false",
     "test": "vitest run",
     "mcp": "tsx mcp-server/index.ts"

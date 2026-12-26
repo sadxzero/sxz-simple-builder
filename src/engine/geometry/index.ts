@@ -1,5 +1,8 @@
 import * as THREE from 'three';
-import type { GeneratorType } from '../../types/blueprint';
+import type {
+  GeneratorType,
+  MaterialSlotName,
+} from '../../types/blueprint';
 import { isElementVisibleAtDetail } from '../DetailResolver';
 import type { EffectiveElement } from '../stateMerge';
 import {
@@ -15,7 +18,17 @@ import { buildEnergyVfx } from './energyVfx';
 import { buildFloatingRockIsland } from './floatingRockIsland';
 import { buildTaperedCurve } from './taperedCurve';
 import { buildWaterSurface } from './waterSurface';
+import { buildOrganicTimber } from './organicTimber';
+import { buildLayeredRock } from './layeredRock';
+import { buildLightGlow } from './lightGlow';
+import { buildParticleVfx } from './particleVfx';
+import { buildChamferBlock } from './chamferBlock';
+import { buildProfileSweep } from './profileSweep';
+import { buildArchDetail } from './archDetail';
+import { buildPolygonMesh } from './polygonMesh';
+import { buildLoftMesh } from './loftMesh';
 import { buildFlowerBed, buildStylizedBush, buildStylizedTree } from './foliage';
+import { buildFoliageScatter } from './foliageScatter';
 import { buildGatehouse } from './gatehouse';
 import { buildMasonryBase, buildStoneStairs } from './masonryBase';
 import { buildOrnateCrown } from './ornateCrown';
@@ -30,6 +43,7 @@ import { buildBartizan, buildRoundTower } from './roundTower';
 import type {
   BuildableElement,
   ElementBuilder,
+  ExclusionBox2D,
   GeneratorRegistry,
   GeometryBuildContext,
   MaterialOptions,
@@ -40,12 +54,14 @@ import { buildFacadeWall } from './wallFacade';
 export type {
   BuildableElement,
   ElementBuilder,
+  ExclusionBox2D,
   GeneratorRegistry,
   GeometryBuildContext,
   MaterialOptions,
   MaterialProvider,
 };
 
+export { hasMaterialColorOverrideOrDisabled } from './types';
 export * from './bevelUtils';
 export * from './deformers';
 export { buildMasonryBase, buildStoneStairs } from './masonryBase';
@@ -65,8 +81,43 @@ export { buildCurvedArcadeRing } from './curvedArcadeRing';
 export { buildEnergyVfx } from './energyVfx';
 export { buildTaperedCurve } from './taperedCurve';
 export { buildWaterSurface } from './waterSurface';
+export { buildOrganicTimber } from './organicTimber';
+export { buildLayeredRock } from './layeredRock';
+export { buildLightGlow } from './lightGlow';
+export { buildParticleVfx } from './particleVfx';
+export { buildChamferBlock } from './chamferBlock';
+export { buildProfileSweep } from './profileSweep';
+export { buildArchDetail } from './archDetail';
+export {
+  buildPolygonMesh,
+  splitNormalsByCreaseAngle,
+  insertVertexOnNearestEdge,
+  createPolyhedronPolygonMeshData,
+  createExtrudedPolygonMeshData,
+  extrudePolygonTopFace,
+  extractPolygonMeshDataFromObject,
+  type NearestEdgeInsertionResult,
+  type PolyhedronOptions,
+  type PolyhedronPreset,
+} from './polygonMesh';
+export { buildLoftMesh } from './loftMesh';
 export { buildOrnateCrown } from './ornateCrown';
 export { buildStylizedTree, buildStylizedBush, buildFlowerBed } from './foliage';
+export {
+  buildFoliageScatter,
+  composeElementBuildingMatrix,
+  computeFoliageScatterPlacements,
+  estimateGroundExclusionBoxes,
+  minDistToExclusionBoxes,
+  resolveEffectiveExclusionBoxes,
+  signedDistToBox2D,
+  transformExclusionBoxesToLocalSpace,
+  type FoliageScatterPlan,
+  type ScatterBushPlacement,
+  type ScatterFlowerPlacement,
+  type ScatterGrassPlacement,
+  type ScatterTreePlacement,
+} from './foliageScatter';
 export {
   buildProp,
   buildCustomExtrude,
@@ -102,11 +153,28 @@ export const GENERATOR_REGISTRY: GeneratorRegistry = {
   energy_vfx: buildEnergyVfx,
   tapered_curve: buildTaperedCurve,
   water_surface: buildWaterSurface,
+  organic_timber: buildOrganicTimber,
+  layered_rock: buildLayeredRock,
+  light_glow: buildLightGlow,
+  particle_vfx: buildParticleVfx,
+  chamfer_block: buildChamferBlock,
+  profile_sweep: buildProfileSweep,
+  arch_detail: buildArchDetail,
+  polygon_mesh: buildPolygonMesh,
+  loft_mesh: buildLoftMesh,
+  foliage_scatter: buildFoliageScatter,
 };
+
+export interface PrimaryMaterialBinding {
+  mesh: THREE.Mesh;
+  slot: MaterialSlotName;
+  options: MaterialOptions;
+}
 
 /**
  * Builds a single top-level selectable element group, applies its effective transform,
  * tags `userData.elementId` on root & every descendant for O(1) raycast resolution,
+ * records primary material bindings for zero-rebuild material swaps,
  * and enforces uniform shadow casting/receiving on every mesh.
  */
 export function buildElementObject(
@@ -116,7 +184,21 @@ export function buildElementObject(
   const builder: ElementBuilder | undefined =
     GENERATOR_REGISTRY[element.type as GeneratorType];
 
-  const obj = builder ? builder(element, ctx) : new THREE.Group();
+  const trackedPrimaryMats = new Map<
+    THREE.Material,
+    { slot: MaterialSlotName; options: MaterialOptions }
+  >();
+  const buildCtx: GeometryBuildContext = {
+    ...ctx,
+    onPrimaryMaterial: (mat, slot, options) => {
+      if (!trackedPrimaryMats.has(mat)) {
+        trackedPrimaryMats.set(mat, { slot, options });
+      }
+      ctx.onPrimaryMaterial?.(mat, slot, options);
+    },
+  };
+
+  const obj = builder ? builder(element, buildCtx) : new THREE.Group();
   obj.name = element.name || element.id;
 
   // Apply non-destructive element-level organic deformation in element local space
@@ -135,14 +217,24 @@ export function buildElementObject(
 
   obj.userData.elementId = element.id;
   obj.userData.elementType = element.type;
+  const primaryBindings: PrimaryMaterialBinding[] = [];
   obj.traverse((child) => {
     child.userData.elementId = element.id;
     if (child instanceof THREE.Mesh) {
       const isVfx = Boolean(child.userData?.isVfx || obj.userData?.isVfx);
       child.castShadow = !isVfx;
       child.receiveShadow = !isVfx;
+      const meta = trackedPrimaryMats.get(child.material as THREE.Material);
+      if (meta) {
+        primaryBindings.push({
+          mesh: child,
+          slot: meta.slot,
+          options: meta.options,
+        });
+      }
     }
   });
+  obj.userData.primaryMaterialBindings = primaryBindings;
 
   return obj;
 }
@@ -179,6 +271,9 @@ export function disposeObject3D(obj: THREE.Object3D): void {
       child instanceof THREE.Line ||
       child instanceof THREE.Points
     ) {
+      if (child instanceof THREE.InstancedMesh) {
+        child.dispose();
+      }
       child.geometry?.dispose();
       const mats = Array.isArray(child.material) ? child.material : [child.material];
       for (const m of mats) {

@@ -1,16 +1,22 @@
 import React, { useMemo, useRef } from 'react';
 import { RotateCcw } from 'lucide-react';
-import { DEFAULT_LIGHTING, HAND_PAINT_STYLES, type HandPaintStyle, type LightingConfig } from '../types/blueprint';
-
-const HAND_PAINT_STYLE_LABELS: Record<HandPaintStyle, string> = {
-  combo: 'Комбо',
-  brush: 'Мазки',
-  hatch: 'Штрихи',
-  halftone: 'Растр',
-};
+import { DEFAULT_LIGHTING, type LightingConfig } from '../types/blueprint';
 import { useStudioStore } from '../store/studioStore';
 import { ParamResetButton, isParamModified } from './ParamResetButton';
 import { EditableHexColor, EditableNumber } from './EditableNumber';
+
+const {
+  handPaintStrength: _hpStr,
+  handPaintStyle: _hpStyle,
+  foliageTranslucency: _fSSS,
+  ...DAY_LIGHTING_PRESET
+} = DEFAULT_LIGHTING;
+
+const LEGACY_EXCLUDED_LIGHTING_KEYS = new Set<keyof LightingConfig>([
+  'handPaintStrength',
+  'handPaintStyle',
+  'foliageTranslucency',
+]);
 
 interface LightingPreset {
   id: string;
@@ -20,56 +26,148 @@ interface LightingPreset {
 
 const LIGHTING_PRESETS: LightingPreset[] = [
   {
-    id: 'sunny',
-    label: 'День',
-    patch: { ...DEFAULT_LIGHTING },
-  },
-  {
-    id: 'sunset',
-    label: 'Закат',
+    id: 'golden_hour',
+    label: 'Золотой час',
     patch: {
-      sunColor: '#ffd194',
-      sunIntensity: 2.55,
-      sunAzimuth: -68,
-      sunElevation: 28,
-      shadowSoftness: 3.5,
-      shadowOpacity: 0.32,
-      shadowTint: '#6c538c',
-      hemiSkyColor: '#c7c8ff',
-      hemiGroundColor: '#f5be95',
-      hemiIntensity: 0.78,
-      fillColor: '#a692d4',
-      fillIntensity: 0.55,
+      sunColor: '#ffcf87',
+      sunIntensity: 2.5,
+      sunAzimuth: -64,
+      sunElevation: 26,
+      shadowSoftness: 4.5,
+      shadowOpacity: 0.30,
+      shadowTint: '#5d4982',
+      hemiSkyColor: '#b9c6f8',
+      hemiGroundColor: '#f2b885',
+      hemiIntensity: 0.64,
+      fillColor: '#8d7ec9',
+      fillIntensity: 0.44,
       aoEnabled: true,
-      aoIntensity: 2.4,
-      aoTint: '#5c4678',
-      exposure: 1.02,
-      handPaintStrength: 0.72,
-      envIntensity: 0.58,
+      aoIntensity: 3.6,
+      aoRadius: 0.58,
+      aoDistanceFalloff: 0.72,
+      aoTint: '#4d396e',
+      exposure: 1.04,
+      envIntensity: 0.34,
+      terminatorSharpness: 0.52,
+      terminatorShift: 0.04,
+      terminatorWarmth: 0.74,
+      terminatorColor: '#e86f30',
+      rimIntensity: 0.46,
+      bloomEnabled: true,
+      bloomStrength: 0.56,
+      bloomThreshold: 0.88,
+      bloomRadius: 1.15,
+      painterlyLighting: 0,
+      painterlyBands: 0,
+      kuwaharaStrength: 0,
     },
   },
   {
-    id: 'studio',
-    label: 'Студия',
+    id: 'clear_day',
+    label: 'Ясный день',
     patch: {
-      sunColor: '#fffbf2',
-      sunIntensity: 1.75,
-      sunAzimuth: -28,
-      sunElevation: 62,
-      shadowSoftness: 5,
-      shadowOpacity: 0.18,
-      shadowTint: '#9488ad',
-      hemiSkyColor: '#e3ecff',
-      hemiGroundColor: '#f7ead8',
-      hemiIntensity: 1.05,
-      fillColor: '#d2c9ec',
-      fillIntensity: 0.55,
+      ...DAY_LIGHTING_PRESET,
+      sunColor: '#fff2d8',
+      sunIntensity: 2.15,
+      sunAzimuth: -48,
+      sunElevation: 48,
+      shadowSoftness: 5.5,
+      shadowOpacity: 0.22,
+      shadowTint: '#7f8ab5',
+      hemiSkyColor: '#d0e4ff',
+      hemiGroundColor: '#dec3a2',
+      hemiIntensity: 0.62,
+      fillColor: '#9fb4e3',
+      fillIntensity: 0.28,
       aoEnabled: true,
-      aoIntensity: 1.8,
-      aoTint: '#75688f',
-      exposure: 1.08,
-      handPaintStrength: 0.55,
-      envIntensity: 0.75,
+      aoIntensity: 3.2,
+      aoTint: '#5e557d',
+      exposure: 1.04,
+      envIntensity: 0.30,
+      terminatorSharpness: 0.35,
+      terminatorShift: 0.0,
+      terminatorWarmth: 0.42,
+      terminatorColor: '#e8783a',
+      rimIntensity: 0.28,
+      bloomEnabled: true,
+      bloomStrength: 0.40,
+      bloomThreshold: 0.94,
+      bloomRadius: 0.95,
+      painterlyLighting: 0,
+      painterlyBands: 0,
+      kuwaharaStrength: 0,
+    },
+  },
+  {
+    id: 'twilight',
+    label: 'Сумерки',
+    patch: {
+      sunColor: '#b8ccff',
+      sunIntensity: 1.35,
+      sunAzimuth: 52,
+      sunElevation: 24,
+      shadowSoftness: 5.0,
+      shadowOpacity: 0.36,
+      shadowTint: '#363366',
+      hemiSkyColor: '#7692d6',
+      hemiGroundColor: '#5c537a',
+      hemiIntensity: 0.52,
+      fillColor: '#6b7fc9',
+      fillIntensity: 0.36,
+      aoEnabled: true,
+      aoIntensity: 3.8,
+      aoTint: '#2b2754',
+      exposure: 0.96,
+      envIntensity: 0.24,
+      terminatorSharpness: 0.46,
+      terminatorShift: -0.05,
+      terminatorWarmth: 0.28,
+      terminatorColor: '#9e62d4',
+      rimIntensity: 0.58,
+      bloomEnabled: true,
+      bloomStrength: 0.85,
+      bloomThreshold: 0.78,
+      bloomRadius: 1.35,
+      painterlyLighting: 0,
+      painterlyBands: 0,
+      kuwaharaStrength: 0,
+    },
+  },
+  {
+    id: 'gouache',
+    label: 'Живопись',
+    patch: {
+      sunColor: '#ffe7b8',
+      sunIntensity: 2.45,
+      sunAzimuth: -38,
+      sunElevation: 44,
+      shadowSoftness: 4.0,
+      shadowOpacity: 0.28,
+      shadowTint: '#4c6ea6',
+      hemiSkyColor: '#c9e0ff',
+      hemiGroundColor: '#e5c199',
+      hemiIntensity: 0.74,
+      fillColor: '#8baee8',
+      fillIntensity: 0.42,
+      aoEnabled: true,
+      aoIntensity: 2.4,
+      aoTint: '#415580',
+      exposure: 1.06,
+      envIntensity: 0.32,
+      terminatorSharpness: 0.62,
+      terminatorShift: 0.02,
+      terminatorWarmth: 0.68,
+      terminatorColor: '#e0642c',
+      rimIntensity: 0.38,
+      bloomEnabled: true,
+      bloomStrength: 0.42,
+      bloomThreshold: 0.92,
+      bloomRadius: 1.0,
+      painterlyLighting: 0.82,
+      painterlyBands: 0.55,
+      painterlyShadowColor: '#3d6fa8',
+      kuwaharaStrength: 0.42,
+      kuwaharaRadius: 3,
     },
   },
 ];
@@ -210,15 +308,16 @@ export const LightingTab: React.FC = React.memo(() => {
     return <div className="p-4 text-[12px] text-[#686c77]">Загрузка освещения...</div>;
   }
 
-  const anyLightingModified = (Object.keys(baseline) as Array<keyof LightingConfig>).some((k) =>
-    isParamModified(lighting[k], baseline[k], 0.005),
-  );
+  const anyLightingModified = (Object.keys(baseline) as Array<keyof LightingConfig>)
+    .filter((k) => !LEGACY_EXCLUDED_LIGHTING_KEYS.has(k))
+    .some((k) => isParamModified(lighting[k], baseline[k], 0.005));
 
   const activePresetId = LIGHTING_PRESETS.find(
     (p) =>
       p.patch.sunAzimuth === lighting.sunAzimuth &&
       p.patch.sunElevation === lighting.sunElevation &&
-      p.patch.sunColor === lighting.sunColor,
+      p.patch.sunColor === lighting.sunColor &&
+      Math.abs((p.patch.painterlyLighting ?? 0) - (lighting.painterlyLighting ?? 0)) < 0.01,
   )?.id;
 
   const updateSunFromPointer = (clientX: number, clientY: number) => {
@@ -249,7 +348,7 @@ export const LightingTab: React.FC = React.memo(() => {
       {/* Quiet Segmented Presets */}
       <section className="p-3 space-y-2">
         <div className="text-[12px] font-medium text-[#f2f3f5]">Пресеты</div>
-        <div className="grid grid-cols-3 gap-1 p-0.5 rounded-lg bg-[#111215] border border-white/[0.08]">
+        <div className="grid grid-cols-2 gap-1 p-0.5 rounded-lg bg-[#111215] border border-white/[0.08]">
           {LIGHTING_PRESETS.map((preset) => {
             const active = activePresetId === preset.id;
             return (
@@ -257,7 +356,7 @@ export const LightingTab: React.FC = React.memo(() => {
                 key={preset.id}
                 type="button"
                 onClick={() => updateLighting(preset.patch)}
-                className={`h-7 rounded-md text-[12px] font-medium transition-colors cursor-pointer ${
+                className={`h-7 px-2 rounded-md text-[11px] font-medium truncate transition-colors cursor-pointer ${
                   active
                     ? 'bg-[#262932] text-[#f2f3f5]'
                     : 'text-[#9ea2ad] hover:text-[#f2f3f5]'
@@ -568,9 +667,146 @@ export const LightingTab: React.FC = React.memo(() => {
         )}
       </section>
 
-      {/* Exposure, Hand-Paint & IBL */}
+      {/* Artistic Terminator & Rim Light */}
       <section className="p-3 space-y-2.5">
-        <div className="text-[12px] font-medium text-[#f2f3f5]">Экспозиция и стилизация</div>
+        <div className="text-[12px] font-medium text-[#f2f3f5]">Художественный терминатор</div>
+        <div className="grid grid-cols-2 gap-3">
+          <SliderField
+            label="Чёткость"
+            value={lighting.terminatorSharpness ?? DEFAULT_LIGHTING.terminatorSharpness}
+            defaultValue={baseline.terminatorSharpness ?? DEFAULT_LIGHTING.terminatorSharpness}
+            paramId="lighting.terminatorSharpness"
+            min={0}
+            max={1}
+            step={0.02}
+            onBeginBatch={beginHistoryBatch}
+            onEndBatch={endHistoryBatch}
+            onChange={(terminatorSharpness) => updateLighting({ terminatorSharpness })}
+            onReset={() => resetLightingParam('terminatorSharpness')}
+          />
+          <SliderField
+            label="Сдвиг"
+            value={lighting.terminatorShift ?? DEFAULT_LIGHTING.terminatorShift}
+            defaultValue={baseline.terminatorShift ?? DEFAULT_LIGHTING.terminatorShift}
+            paramId="lighting.terminatorShift"
+            min={-0.5}
+            max={0.5}
+            step={0.02}
+            onBeginBatch={beginHistoryBatch}
+            onEndBatch={endHistoryBatch}
+            onChange={(terminatorShift) => updateLighting({ terminatorShift })}
+            onReset={() => resetLightingParam('terminatorShift')}
+          />
+        </div>
+        <SliderField
+          label="Теплота границы"
+          value={lighting.terminatorWarmth ?? DEFAULT_LIGHTING.terminatorWarmth}
+          defaultValue={baseline.terminatorWarmth ?? DEFAULT_LIGHTING.terminatorWarmth}
+          paramId="lighting.terminatorWarmth"
+          min={0}
+          max={1}
+          step={0.02}
+          onBeginBatch={beginHistoryBatch}
+          onEndBatch={endHistoryBatch}
+          onChange={(terminatorWarmth) => updateLighting({ terminatorWarmth })}
+          onReset={() => resetLightingParam('terminatorWarmth')}
+        />
+        <ColorField
+          label="Цвет границы"
+          value={lighting.terminatorColor ?? DEFAULT_LIGHTING.terminatorColor}
+          defaultValue={baseline.terminatorColor ?? DEFAULT_LIGHTING.terminatorColor}
+          paramId="lighting.terminatorColor"
+          onChange={(terminatorColor) => updateLighting({ terminatorColor })}
+          onReset={() => resetLightingParam('terminatorColor')}
+        />
+        <SliderField
+          label="Контурный свет (Rim)"
+          value={lighting.rimIntensity ?? DEFAULT_LIGHTING.rimIntensity}
+          defaultValue={baseline.rimIntensity ?? DEFAULT_LIGHTING.rimIntensity}
+          paramId="lighting.rimIntensity"
+          min={0}
+          max={1.5}
+          step={0.02}
+          onBeginBatch={beginHistoryBatch}
+          onEndBatch={endHistoryBatch}
+          onChange={(rimIntensity) => updateLighting({ rimIntensity })}
+          onReset={() => resetLightingParam('rimIntensity')}
+        />
+      </section>
+
+      {/* Selective Bloom */}
+      <section className="p-3 space-y-2.5">
+        <label className="flex items-center justify-between gap-2 cursor-pointer">
+          <span className="text-[12px] font-medium text-[#f2f3f5]">Свечение (Bloom)</span>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <ParamResetButton
+              modified={isParamModified(
+                lighting.bloomEnabled ?? DEFAULT_LIGHTING.bloomEnabled,
+                baseline.bloomEnabled ?? DEFAULT_LIGHTING.bloomEnabled,
+              )}
+              onReset={() => resetLightingParam('bloomEnabled')}
+              label="Свечение (Bloom)"
+              defaultLabel={(baseline.bloomEnabled ?? DEFAULT_LIGHTING.bloomEnabled) ? 'Вкл' : 'Выкл'}
+              paramId="lighting.bloomEnabled"
+            />
+            <input
+              type="checkbox"
+              checked={lighting.bloomEnabled ?? DEFAULT_LIGHTING.bloomEnabled}
+              onChange={(e) => updateLighting({ bloomEnabled: e.target.checked })}
+              className="studio-check"
+            />
+          </div>
+        </label>
+        {(lighting.bloomEnabled ?? DEFAULT_LIGHTING.bloomEnabled) && (
+          <>
+            <SliderField
+              label="Сила свечения"
+              value={lighting.bloomStrength ?? DEFAULT_LIGHTING.bloomStrength}
+              defaultValue={baseline.bloomStrength ?? DEFAULT_LIGHTING.bloomStrength}
+              paramId="lighting.bloomStrength"
+              min={0}
+              max={2}
+              step={0.05}
+              onBeginBatch={beginHistoryBatch}
+              onEndBatch={endHistoryBatch}
+              onChange={(bloomStrength) => updateLighting({ bloomStrength })}
+              onReset={() => resetLightingParam('bloomStrength')}
+            />
+            <div className="grid grid-cols-2 gap-3">
+              <SliderField
+                label="Порог яркости"
+                value={lighting.bloomThreshold ?? DEFAULT_LIGHTING.bloomThreshold}
+                defaultValue={baseline.bloomThreshold ?? DEFAULT_LIGHTING.bloomThreshold}
+                paramId="lighting.bloomThreshold"
+                min={0.3}
+                max={2.5}
+                step={0.02}
+                onBeginBatch={beginHistoryBatch}
+                onEndBatch={endHistoryBatch}
+                onChange={(bloomThreshold) => updateLighting({ bloomThreshold })}
+                onReset={() => resetLightingParam('bloomThreshold')}
+              />
+              <SliderField
+                label="Радиус ореола"
+                value={lighting.bloomRadius ?? DEFAULT_LIGHTING.bloomRadius}
+                defaultValue={baseline.bloomRadius ?? DEFAULT_LIGHTING.bloomRadius}
+                paramId="lighting.bloomRadius"
+                min={0.2}
+                max={2.5}
+                step={0.05}
+                onBeginBatch={beginHistoryBatch}
+                onEndBatch={endHistoryBatch}
+                onChange={(bloomRadius) => updateLighting({ bloomRadius })}
+                onReset={() => resetLightingParam('bloomRadius')}
+              />
+            </div>
+          </>
+        )}
+      </section>
+
+      {/* Exposure & IBL */}
+      <section className="p-3 space-y-2.5">
+        <div className="text-[12px] font-medium text-[#f2f3f5]">Экспозиция и окружение</div>
         <SliderField
           label="Экспозиция (AgX)"
           value={lighting.exposure}
@@ -584,50 +820,6 @@ export const LightingTab: React.FC = React.memo(() => {
           onChange={(exposure) => updateLighting({ exposure })}
           onReset={() => resetLightingParam('exposure')}
         />
-        <SliderField
-          label="Сила Hand-Paint"
-          value={lighting.handPaintStrength}
-          defaultValue={baseline.handPaintStrength}
-          paramId="lighting.handPaintStrength"
-          min={0}
-          max={1}
-          step={0.05}
-          onBeginBatch={beginHistoryBatch}
-          onEndBatch={endHistoryBatch}
-          onChange={(handPaintStrength) => updateLighting({ handPaintStrength })}
-          onReset={() => resetLightingParam('handPaintStrength')}
-        />
-        <div className="space-y-1.5">
-          <div className="flex items-center justify-between text-[11px]">
-            <span className="text-[#9ea2ad]">Стиль Hand-Paint</span>
-            <ParamResetButton
-              modified={lighting.handPaintStyle !== baseline.handPaintStyle}
-              onReset={() => resetLightingParam('handPaintStyle')}
-              label="Стиль Hand-Paint"
-              defaultLabel={HAND_PAINT_STYLE_LABELS[baseline.handPaintStyle]}
-              paramId="lighting.handPaintStyle"
-            />
-          </div>
-          <div className="grid grid-cols-4 gap-1 p-0.5 rounded-lg bg-[#111215] border border-white/[0.08]">
-            {HAND_PAINT_STYLES.map((style) => {
-              const active = (lighting.handPaintStyle ?? 'combo') === style;
-              return (
-                <button
-                  key={style}
-                  type="button"
-                  onClick={() => updateLighting({ handPaintStyle: style })}
-                  className={`h-6 rounded-md text-[10.5px] font-medium transition-colors cursor-pointer ${
-                    active
-                      ? 'bg-[#262932] text-[#f2f3f5]'
-                      : 'text-[#9ea2ad] hover:text-[#f2f3f5]'
-                  }`}
-                >
-                  {HAND_PAINT_STYLE_LABELS[style]}
-                </button>
-              );
-            })}
-          </div>
-        </div>
         <SliderField
           label="Окружение (IBL)"
           value={lighting.envIntensity}
@@ -643,12 +835,133 @@ export const LightingTab: React.FC = React.memo(() => {
         />
       </section>
 
+      {/* Painterly Gouache Lighting & Kuwahara Brush Pass */}
+      <section className="p-3 space-y-2.5">
+        <div className="text-[12px] font-medium text-[#f2f3f5]">
+          Живописный рендер (Гуашь)
+        </div>
+        <SliderField
+          label="Живописный свет"
+          value={lighting.painterlyLighting ?? 0}
+          defaultValue={baseline.painterlyLighting ?? 0}
+          paramId="lighting.painterlyLighting"
+          min={0}
+          max={1}
+          step={0.05}
+          onBeginBatch={beginHistoryBatch}
+          onEndBatch={endHistoryBatch}
+          onChange={(painterlyLighting) => updateLighting({ painterlyLighting })}
+          onReset={() => resetLightingParam('painterlyLighting')}
+        />
+        <SliderField
+          label="Ступеньки гуаши"
+          value={lighting.painterlyBands ?? 0}
+          defaultValue={baseline.painterlyBands ?? 0}
+          paramId="lighting.painterlyBands"
+          min={0}
+          max={1}
+          step={0.05}
+          onBeginBatch={beginHistoryBatch}
+          onEndBatch={endHistoryBatch}
+          onChange={(painterlyBands) => updateLighting({ painterlyBands })}
+          onReset={() => resetLightingParam('painterlyBands')}
+        />
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between gap-1.5">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <span className="text-[11px] text-[#9ea2ad] truncate">Оттенок теней</span>
+              <button
+                type="button"
+                onClick={() => updateLighting({ painterlyShadowColor: '#3d6fa8' })}
+                className="w-3.5 h-3.5 rounded-[4px] bg-[#3d6fa8] ring-1 ring-inset ring-white/25 hover:scale-110 transition-transform cursor-pointer shrink-0"
+                title="Небесно-синий (#3d6fa8)"
+                aria-label="Тень: небесно-синий"
+              />
+              <button
+                type="button"
+                onClick={() => updateLighting({ painterlyShadowColor: '#3f3a7a' })}
+                className="w-3.5 h-3.5 rounded-[4px] bg-[#3f3a7a] ring-1 ring-inset ring-white/25 hover:scale-110 transition-transform cursor-pointer shrink-0"
+                title="Глубокий индиго (#3f3a7a)"
+                aria-label="Тень: индиго"
+              />
+              <button
+                type="button"
+                onClick={() => updateLighting({ painterlyShadowColor: '#7a334e' })}
+                className="w-3.5 h-3.5 rounded-[4px] bg-[#7a334e] ring-1 ring-inset ring-white/25 hover:scale-110 transition-transform cursor-pointer shrink-0"
+                title="Тёплый кармин (#7a334e)"
+                aria-label="Тень: кармин"
+              />
+            </div>
+            <div className="flex items-center gap-1 shrink-0">
+              <ParamResetButton
+                modified={isParamModified(
+                  lighting.painterlyShadowColor ?? '#3d6fa8',
+                  baseline.painterlyShadowColor ?? '#3d6fa8',
+                )}
+                onReset={() => resetLightingParam('painterlyShadowColor')}
+                label="Оттенок теней"
+                defaultLabel={(baseline.painterlyShadowColor ?? '#3d6fa8').toLowerCase()}
+                paramId="lighting.painterlyShadowColor"
+              />
+              <EditableHexColor
+                value={lighting.painterlyShadowColor ?? '#3d6fa8'}
+                fallback="#3d6fa8"
+                compact
+                onChange={(painterlyShadowColor) =>
+                  updateLighting({ painterlyShadowColor })
+                }
+                ariaLabel="Оттенок теней"
+              />
+            </div>
+          </div>
+        </div>
+        <SliderField
+          label="Кистевой фильтр (Kuwahara)"
+          value={lighting.kuwaharaStrength ?? 0}
+          defaultValue={baseline.kuwaharaStrength ?? 0}
+          paramId="lighting.kuwaharaStrength"
+          min={0}
+          max={1}
+          step={0.05}
+          onBeginBatch={beginHistoryBatch}
+          onEndBatch={endHistoryBatch}
+          onChange={(kuwaharaStrength) => updateLighting({ kuwaharaStrength })}
+          onReset={() => resetLightingParam('kuwaharaStrength')}
+        />
+        {(lighting.kuwaharaStrength ?? 0) > 0.005 && (
+          <SliderField
+            label="Радиус кисти"
+            value={lighting.kuwaharaRadius ?? 3}
+            defaultValue={baseline.kuwaharaRadius ?? 3}
+            paramId="lighting.kuwaharaRadius"
+            min={2}
+            max={6}
+            step={1}
+            suffix="px"
+            onBeginBatch={beginHistoryBatch}
+            onEndBatch={endHistoryBatch}
+            onChange={(kuwaharaRadius) =>
+              updateLighting({ kuwaharaRadius: Math.round(kuwaharaRadius) })
+            }
+            onReset={() => resetLightingParam('kuwaharaRadius')}
+          />
+        )}
+      </section>
+
       {/* Reset Action */}
       <section className="p-3">
         <button
           type="button"
           disabled={!anyLightingModified}
-          onClick={() => updateLighting({ ...baseline })}
+          onClick={() => {
+            const {
+              handPaintStrength: _hp,
+              handPaintStyle: _hps,
+              foliageTranslucency: _ft,
+              ...restBaseline
+            } = baseline;
+            updateLighting(restBaseline);
+          }}
           className="w-full flex items-center justify-center gap-1.5 h-8 rounded-lg text-[12px] font-medium bg-[#1d1f25] hover:bg-[#262932] border border-white/[0.08] text-[#9ea2ad] hover:text-[#f2f3f5] transition-colors disabled:opacity-35 cursor-pointer"
         >
           <RotateCcw className="w-3.5 h-3.5" strokeWidth={1.5} />

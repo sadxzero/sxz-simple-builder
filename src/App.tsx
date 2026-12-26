@@ -30,17 +30,23 @@ export const App: React.FC = () => {
       const action = resolveStudioShortcut(e, {
         hasStudioState: Boolean(state.studioState),
         selectedGroupId: state.selectedGroupId,
+        selectedGroupIds: state.selectedGroupIds,
         selectedElementIds: state.selectedElementIds,
         exportPopoverOpen: state.exportPopoverOpen,
       });
 
       if (!action) {
-        // Prevent browser find/dialog hijacking on Ctrl+G even if <2 items selected (never overwrite an active group!)
+        // Prevent browser hijacking on Ctrl+G (Find/dialog) and Ctrl+J (Downloads) even when selection is empty
         if ((e.ctrlKey || e.metaKey) && e.code === 'KeyG') {
           e.preventDefault();
-          if (!e.shiftKey && !state.selectedGroupId) {
+          if (
+            !e.shiftKey &&
+            (state.selectedGroupIds.length >= 2 || state.selectedGroupIds.length === 0)
+          ) {
             state.createGroupFromSelection();
           }
+        } else if ((e.ctrlKey || e.metaKey) && e.code === 'KeyJ') {
+          e.preventDefault();
         }
         return;
       }
@@ -96,7 +102,11 @@ export const App: React.FC = () => {
         case 'escape':
           if (state.exportPopoverOpen) {
             state.setExportPopoverOpen(false);
-          } else if (state.selectedGroupId || state.selectedElementIds.length > 0) {
+          } else if (
+            state.selectedGroupId ||
+            state.selectedGroupIds.length > 0 ||
+            state.selectedElementIds.length > 0
+          ) {
             state.clearSelection();
           } else {
             state.setTransformMode('select');

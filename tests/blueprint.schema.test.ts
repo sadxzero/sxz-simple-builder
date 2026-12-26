@@ -78,8 +78,8 @@ describe('Blueprint & StudioState schemas', () => {
     expect(DEFAULT_STUDIO_STATE.detailLevel).toBe(100);
   });
 
-  it('supports all 27 generator types and assigns category default minDetail values', () => {
-    expect(GENERATOR_TYPES).toHaveLength(27);
+  it('supports all 37 generator types and assigns category default minDetail values', () => {
+    expect(GENERATOR_TYPES).toHaveLength(37);
     expect(MATERIAL_SLOT_NAMES).toEqual([
       'wall',
       'roof',
@@ -122,6 +122,16 @@ describe('Blueprint & StudioState schemas', () => {
       { id: 'e22', name: 'Lightning VFX', type: 'energy_vfx', category: 'trim', params: { style: 'lightning_ring', radius: 0.9, height: 0.7 } },
       { id: 'e23', name: 'Curved Horn', type: 'tapered_curve', category: 'trim', params: { points: [[0, 0, 0], [0.2, 0.6, 0], [0, 1.2, 0]], radiusStart: 0.2, radiusEnd: 0.01 } },
       { id: 'e24', name: 'Pond Water', type: 'water_surface', category: 'prop', params: { shape: 'pond', width: 1.8, depth: 1.4 } },
+      { id: 'e25', name: 'Hewn Timber', type: 'organic_timber', category: 'structure', params: { variant: 'truss', width: 2.6, height: 1.3 } },
+      { id: 'e26', name: 'Layered Rock', type: 'layered_rock', category: 'prop', params: { variant: 'cluster', width: 2.0, depth: 1.6, height: 1.1 } },
+      { id: 'e27', name: 'Lantern Glow', type: 'light_glow', category: 'prop', params: { style: 'lantern_halo', radius: 0.45 } },
+      { id: 'e28', name: 'Fireflies', type: 'particle_vfx', category: 'prop', params: { style: 'fireflies', count: 28 } },
+      { id: 'e29', name: 'Chamfer Block', type: 'chamfer_block', category: 'structure', params: { width: 1.0, height: 0.6, depth: 0.8 } },
+      { id: 'e30', name: 'Profile Sweep', type: 'profile_sweep', category: 'trim', params: { points: [[0, 0, 0], [1, 0.4, 0], [2, 0, 0]] } },
+      { id: 'e31', name: 'Arch Detail', type: 'arch_detail', category: 'trim', params: { variant: 'corbel' } },
+      { id: 'e32', name: 'Polygon Mesh', type: 'polygon_mesh', category: 'structure', params: { vertices: [[0, 0, 0], [1, 0, 0], [0.5, 1, 0]], faces: [[0, 1, 2]] } },
+      { id: 'e33', name: 'Loft Mesh', type: 'loft_mesh', category: 'structure', params: { sections: [{ y: 0, points: [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]] }, { y: 1, points: [[-0.3, -0.3], [0.3, -0.3], [0.3, 0.3], [-0.3, 0.3]] }] } },
+      { id: 'e34', name: 'Foliage Scatter', type: 'foliage_scatter', category: 'foliage', params: { seed: 42, density: 1.0 } },
     ];
 
     const parsed = samples.map((s) => BlueprintElementSchema.parse(s));

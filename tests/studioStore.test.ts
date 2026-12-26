@@ -12,6 +12,11 @@ import {
   normalizeAngleDeg,
   DEFAULT_EXPORT_OPTIONS,
 } from '../src/store/studioStore';
+import {
+  composeGroupChainElementTransform,
+  getGroupAncestorChain,
+} from '../src/engine/groupTransform';
+import { mergeBlueprintWithStudioState } from '../src/engine/stateMerge';
 import { isParamModified } from '../src/ui/ParamResetButton';
 
 function makeSampleBlueprint(): BuildingBlueprint {
@@ -748,5 +753,502 @@ describe('StudioStore undo/redo and non-destructive editing', () => {
     store.getState().setGroupMaterialOverride('cat:grp:wing_l', null);
     store.getState().renameGroup('cat:grp:wing_l', 'wing_l');
     expect(store.getState().studioState!.groups['cat:grp:wing_l']).toBeUndefined();
+  });
+
+  it('sets, inherits, undoes, and resets individual 3D procedural surface fields across Slot, Category Group, and Element scopes (Review Focus #5)', () => {
+    const bp = BuildingBlueprintSchema.parse({
+      slug: 'proc-ui-store',
+      name: 'Proc UI Store',
+      footprint: { width: 4, depth: 4 },
+      elements: [
+        { id: 'w1', name: 'Wall', type: 'facade_wall', materialSlot: 'stone', groupId: 'tower', position: [0, 0, 0] },
+      ],
+    });
+    const store = createStudioStore();
+    store.getState().loadBuildingLocal(bp, createDefaultStudioState(bp));
+    expect(countManualEdits(store.getState().blueprint, store.getState().studioState)).toBe(0);
+
+    // 1. Slot scope set & single-field reset
+    store.getState().setMaterialOverride('stone', {
+      proceduralSurface: 'stone_moss',
+      surfaceScale: 1.6,
+      surfaceStrength: 0.75,
+      edgeWear: 0.45,
+      topCover: 0.55,
+      topCoverColor: '#5e9c38',
+      heightGradient: 0.35,
+    });
+    expect(store.getState().studioState!.materialOverrides.stone?.proceduralSurface).toBe('stone_moss');
+    expect(store.getState().studioState!.materialOverrides.stone?.topCover).toBe(0.55);
+
+    store.getState().resetMaterialProperty('stone', 'topCover');
+    expect(store.getState().studioState!.materialOverrides.stone?.topCover).toBeUndefined();
+    expect(store.getState().studioState!.materialOverrides.stone?.proceduralSurface).toBe('stone_moss');
+
+    // Undo restores topCover cleanly
+    store.getState().undo();
+    expect(store.getState().studioState!.materialOverrides.stone?.topCover).toBe(0.55);
+
+    // 2. Category group scope set & single-field reset
+    store.getState().setGroupMaterialOverride('cat:grp:tower', {
+      topCover: 0.85,
+      topCoverColor: '#f2f7ff',
+    });
+    expect(store.getState().studioState!.groups['cat:grp:tower']?.customMaterial?.topCoverColor).toBe('#f2f7ff');
+    store.getState().resetGroupMaterialProperty('cat:grp:tower', 'topCoverColor');
+    expect(store.getState().studioState!.groups['cat:grp:tower']?.customMaterial?.topCoverColor).toBeUndefined();
+    expect(store.getState().studioState!.groups['cat:grp:tower']?.customMaterial?.topCover).toBe(0.85);
+    store.getState().resetGroupMaterialProperty('cat:grp:tower', 'topCover');
+    expect(store.getState().studioState!.groups['cat:grp:tower']).toBeUndefined();
+
+    // 3. Element scope set & single-field reset
+    store.getState().setElementMaterialOverride('w1', {
+      edgeWear: 0.8,
+      heightGradient: 0.5,
+    });
+    store.getState().resetElementMaterialProperty('w1', 'edgeWear');
+    expect(store.getState().studioState!.elementOverrides['w1']?.customMaterial?.edgeWear).toBeUndefined();
+    expect(store.getState().studioState!.elementOverrides['w1']?.customMaterial?.heightGradient).toBe(0.5);
+    store.getState().resetElementMaterialProperty('w1', 'heightGradient');
+    expect(store.getState().studioState!.elementOverrides['w1']).toBeUndefined();
+
+    // Resetting slot clears back to 0 manual edits
+    store.getState().setMaterialOverride('stone', null);
+    expect(countManualEdits(store.getState().blueprint, store.getState().studioState)).toBe(0);
+  });
+
+  it('updates, undoes, and resets Painterly Gouache lighting and Impasto painted-normal fields cleanly (Task 6)', () => {
+    const bp = makeSampleBlueprint();
+    const store = createStudioStore();
+    store.getState().loadBuildingLocal(bp, createDefaultStudioState(bp));
+    expect(countManualEdits(store.getState().blueprint, store.getState().studioState)).toBe(0);
+
+    // Apply painterly gouache lighting preset values
+    store.getState().updateLighting({
+      painterlyLighting: 0.85,
+      painterlyBands: 0.55,
+      painterlyShadowColor: '#3f3a7a',
+      kuwaharaStrength: 0.42,
+      kuwaharaRadius: 4,
+      foliageTranslucency: 0.65,
+    });
+    expect(store.getState().studioState!.lighting.painterlyLighting).toBe(0.85);
+    expect(store.getState().studioState!.lighting.kuwaharaRadius).toBe(4);
+
+    // Single-field reset restores only that parameter
+    store.getState().resetLightingParam('kuwaharaStrength');
+    expect(store.getState().studioState!.lighting.kuwaharaStrength).toBe(0);
+    expect(store.getState().studioState!.lighting.painterlyLighting).toBe(0.85);
+
+    // Per-material impasto normal fields set & single-field reset
+    store.getState().setMaterialOverride('wall', {
+      brushNormalStrength: 0.7,
+      brushNormalScale: 2.8,
+      brushFacets: 0.6,
+      translucency: 0.25,
+    });
+    store.getState().resetMaterialProperty('wall', 'brushFacets');
+    expect(store.getState().studioState!.materialOverrides.wall?.brushFacets).toBeUndefined();
+    expect(store.getState().studioState!.materialOverrides.wall?.brushNormalStrength).toBe(0.7);
+
+    store.getState().undo();
+    expect(store.getState().studioState!.materialOverrides.wall?.brushFacets).toBe(0.6);
+  });
+
+  it('merges 2+ selected groups (including auto-categories + custom groups) into a super-group with zero world-transform drift and preserves nested hierarchy on duplicate', () => {
+    const bp = BuildingBlueprintSchema.parse({
+      slug: 'super-merge-test',
+      name: 'Super Merge Test',
+      footprint: { width: 10, depth: 6 },
+      elements: [
+        { id: 'wl-1', name: 'Left Wall', type: 'facade_wall', groupId: 'wing_l', position: [-3, 0, 0], materialSlot: 'wall' },
+        { id: 'wr-1', name: 'Right Wall', type: 'facade_wall', groupId: 'wing_r', position: [3, 0, 0], materialSlot: 'wall' },
+        { id: 'c-1', name: 'Custom 1', type: 'prop', position: [0, 0, 2], materialSlot: 'wood' },
+        { id: 'c-2', name: 'Custom 2', type: 'prop', position: [1, 0, 2], materialSlot: 'wood' },
+      ],
+    });
+    const store = createStudioStore();
+    store.getState().loadBuildingLocal(bp, createDefaultStudioState(bp));
+
+    // Create custom group for c-1 & c-2
+    store.getState().setSelectedElement('c-1');
+    store.getState().toggleSelectElement('c-2');
+    const customGid = store.getState().createGroupFromSelection('Дворик')!;
+
+    // Transform wing_l slightly to verify zero visual drift after merging into super-group
+    store.getState().applyGroupOverride('cat:grp:wing_l', { positionDelta: [0, 1.5, 0] });
+
+    // Select both auto-category wing_l AND custom group Дворик
+    store.getState().setSelectedGroup('cat:grp:wing_l');
+    store.getState().toggleSelectGroup(customGid);
+    expect(store.getState().selectedGroupIds).toEqual(['cat:grp:wing_l', customGid]);
+    expect(store.getState().selectedGroupId).toBeNull();
+
+    // Merge into super-group!
+    const superGid = store.getState().createGroupFromSelection('Фасад + Дворик')!;
+    expect(superGid).toBeTruthy();
+    expect(store.getState().selectedGroupId).toBe(superGid);
+    expect(store.getState().selectedGroupIds).toEqual([superGid]);
+    expect(store.getState().studioState!.groups[superGid]?.memberIds).toEqual([]);
+    expect(store.getState().studioState!.groups['cat:grp:wing_l']?.parentGroupId).toBe(superGid);
+    expect(store.getState().studioState!.groups[customGid]?.parentGroupId).toBe(superGid);
+    // Child group transform preserved untouched (zero drift!)
+    expect(store.getState().studioState!.groups['cat:grp:wing_l']?.positionDelta).toEqual([0, 1.5, 0]);
+    expect(store.getState().studioState!.groups[customGid]?.memberIds).toEqual(['c-1', 'c-2']);
+
+    // Duplicate super-group -> preserves nested child group hierarchy instead of flattening!
+    const dupSuperGid = store.getState().duplicateGroup(superGid)!;
+    expect(dupSuperGid).toBeTruthy();
+    const groupsAfterDup = store.getState().studioState!.groups;
+    const dupChildren = Object.values(groupsAfterDup).filter((g) => g.parentGroupId === dupSuperGid);
+    expect(dupChildren).toHaveLength(2);
+    expect(groupsAfterDup[dupSuperGid]?.memberIds).toEqual([]);
+
+    // Multi-group duplicateSelection & deleteSelection
+    store.getState().setSelectedGroup(superGid);
+    store.getState().toggleSelectGroup(dupSuperGid);
+    const groupCountBeforeMultiDup = Object.keys(store.getState().studioState!.groups).length;
+    store.getState().duplicateSelection();
+    expect(Object.keys(store.getState().studioState!.groups).length).toBeGreaterThan(groupCountBeforeMultiDup);
+    expect(store.getState().selectedGroupIds).toHaveLength(2);
+    store.getState().deleteSelection();
+    expect(store.getState().selectedGroupIds).toEqual([]);
+    expect(store.getState().selectedGroupId).toBeNull();
+  });
+
+  it('supports element & group materialSlot reassignment and multi-select batch material overrides in one undo step', () => {
+    const bp = BuildingBlueprintSchema.parse({
+      slug: 'mat-slot-batch',
+      name: 'Mat Slot Batch',
+      footprint: { width: 6, depth: 6 },
+      elements: [
+        { id: 'e1', name: 'Wall 1', type: 'facade_wall', materialSlot: 'wall', position: [0, 0, 0] },
+        { id: 'e2', name: 'Wall 2', type: 'facade_wall', materialSlot: 'wall', position: [2, 0, 0] },
+        { id: 'e3', name: 'Roof 1', type: 'pitched_roof', materialSlot: 'roof', position: [0, 2, 0] },
+      ],
+    });
+    const store = createStudioStore();
+    store.getState().loadBuildingLocal(bp, createDefaultStudioState(bp));
+
+    // Reassign e1 materialSlot from wall -> stone (reactively updates usedMaterialSlots!)
+    expect(store.getState().usedMaterialSlots).not.toContain('crystal');
+    store.getState().setElementMaterialSlot('e1', 'crystal');
+    expect(store.getState().studioState!.elementOverrides['e1']?.materialSlot).toBe('crystal');
+    expect(store.getState().usedMaterialSlots).toContain('crystal');
+
+    // Reset back to base slot clears sparse override field
+    store.getState().setElementMaterialSlot('e1', 'wall');
+    expect(store.getState().studioState!.elementOverrides['e1']).toBeUndefined();
+
+    // Multi-select batch customMaterial override applies to ALL selected elements in ONE undo step
+    store.getState().setElementsMaterialOverride(['e1', 'e2'], {
+      colorLayer: { enabled: true, color: '#cc4422' },
+    });
+    expect(store.getState().studioState!.elementOverrides['e1']?.customMaterial?.colorLayer?.color).toBe('#cc4422');
+    expect(store.getState().studioState!.elementOverrides['e2']?.customMaterial?.colorLayer?.color).toBe('#cc4422');
+    expect(store.getState().studioState!.elementOverrides['e3']).toBeUndefined();
+
+    store.getState().undo();
+    expect(store.getState().studioState!.elementOverrides['e1']).toBeUndefined();
+    expect(store.getState().studioState!.elementOverrides['e2']).toBeUndefined();
+
+    // Group material slot reassignment updates all members in ONE undo step
+    store.getState().setSelectedElement('e1');
+    store.getState().toggleSelectElement('e2');
+    const gid = store.getState().createGroupFromSelection('Walls')!;
+    store.getState().setGroupMaterialSlot(gid, 'gold');
+    expect(store.getState().studioState!.elementOverrides['e1']?.materialSlot).toBe('gold');
+    expect(store.getState().studioState!.elementOverrides['e2']?.materialSlot).toBe('gold');
+    store.getState().undo();
+    expect(store.getState().studioState!.elementOverrides['e1']?.materialSlot).toBeUndefined();
+    expect(store.getState().studioState!.elementOverrides['e2']?.materialSlot).toBeUndefined();
+  });
+
+  it('preserves sibling color overrides when batch-patching roughness/stylized and resetting a single field on a multi-selection (Phase 3 Fix #5)', () => {
+    const bp = BuildingBlueprintSchema.parse({
+      slug: 'multi-patch-test',
+      name: 'Multi Patch Test',
+      footprint: { width: 6, depth: 6 },
+      elements: [
+        { id: 'e1', name: 'Wall A', type: 'facade_wall', materialSlot: 'wall', position: [0, 0, 0] },
+        { id: 'e2', name: 'Wall B', type: 'facade_wall', materialSlot: 'wall', position: [2, 0, 0] },
+        { id: 'e3', name: 'Wall C', type: 'facade_wall', materialSlot: 'wall', position: [4, 0, 0] },
+      ],
+    });
+    const store = createStudioStore();
+    store.getState().loadBuildingLocal(bp, createDefaultStudioState(bp));
+
+    // Give e1 and e2 distinct custom colors (e3 has no override yet)
+    store.getState().setElementMaterialOverride('e1', {
+      colorLayer: { enabled: true, color: '#dd3322' },
+    });
+    store.getState().setElementMaterialOverride('e2', {
+      colorLayer: { enabled: true, color: '#2266dd' },
+    });
+
+    // Patch roughness across all 3 elements in ONE undoable step — sibling colors MUST survive!
+    store.getState().patchElementsMaterialOverride(['e1', 'e2', 'e3'], {
+      colorLayer: { roughness: 0.28 },
+    });
+    expect(store.getState().studioState!.elementOverrides['e1']?.customMaterial?.colorLayer).toEqual({
+      enabled: true,
+      color: '#dd3322',
+      roughness: 0.28,
+    });
+    expect(store.getState().studioState!.elementOverrides['e2']?.customMaterial?.colorLayer).toEqual({
+      enabled: true,
+      color: '#2266dd',
+      roughness: 0.28,
+    });
+    expect(store.getState().studioState!.elementOverrides['e3']?.customMaterial?.colorLayer).toEqual({
+      roughness: 0.28,
+    });
+
+    // Patch stylized layer across the same multi-selection — colorLayer stays intact on every sibling!
+    store.getState().patchElementsMaterialOverride(['e1', 'e2', 'e3'], {
+      stylizedLayer: { enabled: true, edgeWear: 0.55 },
+    });
+    expect(store.getState().studioState!.elementOverrides['e1']?.customMaterial?.colorLayer?.color).toBe('#dd3322');
+    expect(store.getState().studioState!.elementOverrides['e2']?.customMaterial?.colorLayer?.color).toBe('#2266dd');
+    expect(store.getState().studioState!.elementOverrides['e1']?.customMaterial?.stylizedLayer).toEqual({
+      enabled: true,
+      edgeWear: 0.55,
+    });
+    expect(store.getState().studioState!.elementOverrides['e2']?.customMaterial?.stylizedLayer).toEqual({
+      enabled: true,
+      edgeWear: 0.55,
+    });
+
+    // Resetting ONLY colorLayer.roughness across multi-selection keeps each sibling's color & stylizedLayer intact
+    store.getState().resetElementsMaterialLayerField(['e1', 'e2', 'e3'], 'colorLayer', 'roughness');
+    expect(store.getState().studioState!.elementOverrides['e1']?.customMaterial?.colorLayer).toEqual({
+      enabled: true,
+      color: '#dd3322',
+    });
+    expect(store.getState().studioState!.elementOverrides['e2']?.customMaterial?.colorLayer).toEqual({
+      enabled: true,
+      color: '#2266dd',
+    });
+    expect(store.getState().studioState!.elementOverrides['e3']?.customMaterial?.colorLayer).toBeUndefined();
+    expect(store.getState().studioState!.elementOverrides['e3']?.customMaterial?.stylizedLayer?.edgeWear).toBe(0.55);
+
+    // Undo restores roughness across all 3 in one step
+    store.getState().undo();
+    expect(store.getState().studioState!.elementOverrides['e1']?.customMaterial?.colorLayer?.roughness).toBe(0.28);
+    expect(store.getState().studioState!.elementOverrides['e2']?.customMaterial?.colorLayer?.roughness).toBe(0.28);
+    expect(store.getState().studioState!.elementOverrides['e3']?.customMaterial?.colorLayer?.roughness).toBe(0.28);
+  });
+
+  it('ungroups a transformed super-group while preserving nested child user groups and exact world coordinates (Phase 3 Fix #6)', () => {
+    const bp = BuildingBlueprintSchema.parse({
+      slug: 'ungroup-super-transform',
+      name: 'Ungroup Super Transform',
+      footprint: { width: 10, depth: 10 },
+      elements: [
+        { id: 'wl-1', name: 'Wing Left 1', type: 'facade_wall', groupId: 'wing_l', position: [-2, 0, 1], materialSlot: 'wall' },
+        { id: 'wl-2', name: 'Wing Left 2', type: 'prop', groupId: 'wing_l', position: [-1, 0.5, 1.5], materialSlot: 'wood' },
+        { id: 'u-1', name: 'User 1', type: 'prop', groupId: 'wing_r', position: [1.5, 0, -1], materialSlot: 'stone' },
+        { id: 'u-2', name: 'User 2', type: 'prop', groupId: 'wing_r', position: [2.5, 1, -0.5], materialSlot: 'stone' },
+      ],
+    });
+    const store = createStudioStore();
+    store.getState().loadBuildingLocal(bp, createDefaultStudioState(bp));
+
+    // Create child user group containing u-1 and u-2, and give it its own local transform + color
+    store.getState().setSelectedElement('u-1');
+    store.getState().toggleSelectElement('u-2');
+    const childUserGid = store.getState().createGroupFromSelection('Подгруппа двора')!;
+    store.getState().applyGroupOverride(childUserGid, {
+      positionDelta: [0.5, 0.25, -0.5],
+      rotationDelta: [0, 0.35, 0],
+    });
+    store.getState().setGroupMaterialOverride(childUserGid, {
+      colorLayer: { color: '#33aa66' },
+    });
+
+    // Give auto-category wing_l a non-identity transform too
+    store.getState().applyGroupOverride('cat:grp:wing_l', {
+      positionDelta: [0, 1.2, 0],
+    });
+
+    // Merge cat:grp:wing_l + childUserGid into a top-level super-group
+    store.getState().setSelectedGroup('cat:grp:wing_l');
+    store.getState().toggleSelectGroup(childUserGid);
+    const superGid = store.getState().createGroupFromSelection('Супер-группа')!;
+
+    // Also add a direct member wl-2 into superGid? Wait: wl-2 is in cat:grp:wing_l.
+    // Transform superGid with translation + Y-rotation + uniform scale + material override!
+    store.getState().applyGroupOverride(superGid, {
+      positionDelta: [1.25, 0.75, -0.8],
+      rotationDelta: [0, Math.PI / 5, 0],
+      scaleMult: [1.2, 1.2, 1.2],
+    });
+    store.getState().setGroupMaterialOverride(superGid, {
+      stylizedLayer: { enabled: true, edgeWear: 0.4 },
+    });
+
+    // Helper to compute exact world TRS of every element in current state
+    const snapshotWorldTRS = () => {
+      const merged = mergeBlueprintWithStudioState(
+        store.getState().blueprint!,
+        store.getState().studioState!,
+      );
+      const out: Record<string, { position: number[]; rotation: number[]; scale: number[] }> = {};
+      for (const el of merged.elements) {
+        const chain = el.userGroupId
+          ? getGroupAncestorChain(el.userGroupId, merged.groups)
+          : [];
+        const world = composeGroupChainElementTransform(
+          {
+            position: el.effectivePosition,
+            rotation: el.effectiveRotation,
+            scale: el.effectiveScale,
+          },
+          chain,
+        );
+        out[el.id] = world;
+      }
+      return out;
+    };
+
+    const beforeWorld = snapshotWorldTRS();
+
+    // Ungroup the transformed super-group!
+    store.getState().ungroup(superGid);
+
+    const groupsAfter = store.getState().studioState!.groups;
+    // Super-group dissolved
+    expect(groupsAfter[superGid]).toBeUndefined();
+    // Nested child user group PRESERVED (not flattened/deleted!) with members intact
+    expect(groupsAfter[childUserGid]).toBeDefined();
+    expect(groupsAfter[childUserGid]!.parentGroupId).toBeUndefined();
+    expect(groupsAfter[childUserGid]!.memberIds).toEqual(['u-1', 'u-2']);
+    // Material inherited from superGid underneath child's own colorLayer
+    expect(groupsAfter[childUserGid]!.customMaterial?.colorLayer?.color).toBe('#33aa66');
+    expect(groupsAfter[childUserGid]!.customMaterial?.stylizedLayer?.edgeWear).toBe(0.4);
+    // Child category group also preserved and reparented to top level
+    expect(groupsAfter['cat:grp:wing_l']).toBeDefined();
+    expect(groupsAfter['cat:grp:wing_l']!.parentGroupId).toBeUndefined();
+
+    // Verify EVERY element's exact world position, rotation, and scale matches pre-ungroup!
+    const afterWorld = snapshotWorldTRS();
+    for (const id of ['wl-1', 'wl-2', 'u-1', 'u-2']) {
+      for (let axis = 0; axis < 3; axis++) {
+        expect(afterWorld[id].position[axis]).toBeCloseTo(beforeWorld[id].position[axis], 3);
+        expect(afterWorld[id].rotation[axis]).toBeCloseTo(beforeWorld[id].rotation[axis], 3);
+        expect(afterWorld[id].scale[axis]).toBeCloseTo(beforeWorld[id].scale[axis], 3);
+      }
+    }
+  });
+
+  it('does not double-apply fallback category transform when ungrouping a super-group with direct members + child category group (Phase 3 Fix #6)', () => {
+    const bp = BuildingBlueprintSchema.parse({
+      slug: 'ungroup-fallback-cat',
+      name: 'Ungroup Fallback Cat',
+      footprint: { width: 8, depth: 8 },
+      elements: [
+        { id: 'a1', name: 'A1', type: 'facade_wall', groupId: 'wing_l', position: [-2, 0, 0] },
+        { id: 'a2', name: 'A2', type: 'prop', groupId: 'wing_l', position: [0, 0, 0] },
+        { id: 'b1', name: 'B1', type: 'prop', groupId: 'wing_r', position: [2, 0, 0] },
+      ],
+    });
+    const store = createStudioStore();
+    store.getState().loadBuildingLocal(bp, createDefaultStudioState(bp));
+
+    // Give wing_l an initial offset, then create a top-level custom group holding a2 & b1,
+    // then manually attach cat:grp:wing_l under that same top-level group so it has BOTH
+    // direct member a2 (whose fallback category is cat:grp:wing_l) AND child cat:grp:wing_l!
+    store.getState().setSelectedElement('a2');
+    store.getState().toggleSelectElement('b1');
+    const topGid = store.getState().createGroupFromSelection('Mixed')!;
+    store.getState().applyGroupOverride('cat:grp:wing_l', { positionDelta: [0, 1, 0] });
+    // Reparent cat:grp:wing_l under topGid via state update, then translate topGid by [3, 2, 0]
+    store.setState((s) => ({
+      studioState: s.studioState
+        ? {
+            ...s.studioState,
+            groups: {
+              ...s.studioState.groups,
+              'cat:grp:wing_l': {
+                ...s.studioState.groups['cat:grp:wing_l']!,
+                parentGroupId: topGid,
+              },
+            },
+          }
+        : null,
+    }));
+    store.getState().applyGroupOverride(topGid, { positionDelta: [3, 2, 0] });
+
+    const getWorldPos = (id: string) => {
+      const merged = mergeBlueprintWithStudioState(
+        store.getState().blueprint!,
+        store.getState().studioState!,
+      );
+      const el = merged.elements.find((e) => e.id === id)!;
+      const chain = el.userGroupId
+        ? getGroupAncestorChain(el.userGroupId, merged.groups)
+        : [];
+      return composeGroupChainElementTransform(
+        {
+          position: el.effectivePosition,
+          rotation: el.effectiveRotation,
+          scale: el.effectiveScale,
+        },
+        chain,
+      ).position;
+    };
+
+    const beforeA1 = getWorldPos('a1');
+    const beforeA2 = getWorldPos('a2');
+    const beforeB1 = getWorldPos('b1');
+
+    store.getState().ungroup(topGid);
+
+    const afterA1 = getWorldPos('a1');
+    const afterA2 = getWorldPos('a2');
+    const afterB1 = getWorldPos('b1');
+
+    for (let axis = 0; axis < 3; axis++) {
+      expect(afterA1[axis]).toBeCloseTo(beforeA1[axis], 3);
+      expect(afterA2[axis]).toBeCloseTo(beforeA2[axis], 3);
+      expect(afterB1[axis]).toBeCloseTo(beforeB1[axis], 3);
+    }
+  });
+
+  it('clears hoveredElementId in deleteElement, deleteGroup, and deleteSelection when a hovered element is removed (Phase 3 Fix #1)', () => {
+    const bp = BuildingBlueprintSchema.parse({
+      slug: 'hover-delete-clear',
+      name: 'Hover Delete Clear',
+      footprint: { width: 6, depth: 6 },
+      elements: [
+        { id: 'e1', name: 'E1', type: 'facade_wall', position: [0, 0, 0] },
+        { id: 'e2', name: 'E2', type: 'prop', position: [1, 0, 0] },
+        { id: 'e3', name: 'E3', type: 'prop', position: [2, 0, 0] },
+        { id: 'e4', name: 'E4', type: 'prop', position: [3, 0, 0] },
+      ],
+    });
+    const store = createStudioStore();
+    store.getState().loadBuildingLocal(bp, createDefaultStudioState(bp));
+
+    // 1. deleteElement clears hoveredElementId when it matches
+    store.getState().setHoveredElement('e1');
+    store.getState().deleteElement('e1');
+    expect(store.getState().hoveredElementId).toBeNull();
+
+    // 2. deleteGroup clears hoveredElementId when a member is hovered
+    store.getState().setSelectedElement('e2');
+    store.getState().toggleSelectElement('e3');
+    const gid = store.getState().createGroupFromSelection('G')!;
+    store.getState().setHoveredElement('e2');
+    store.getState().deleteGroup(gid);
+    expect(store.getState().hoveredElementId).toBeNull();
+
+    // 3. deleteSelection clears hoveredElementId on multi-element delete
+    store.getState().undo(); // restore e2, e3
+    store.getState().setSelectedElement('e2');
+    store.getState().toggleSelectElement('e4');
+    store.getState().setHoveredElement('e4');
+    store.getState().deleteSelection();
+    expect(store.getState().hoveredElementId).toBeNull();
   });
 });

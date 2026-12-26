@@ -2,11 +2,14 @@ node_modules/
 dist/
 .vite/
 portable/
+portable_experimental/
 releases/
 exports/*.png
 *.tsbuildinfo
 .DS_Store
 Thumbs.db
+__pycache__/
+*.pyc
 
 # Local studio session state and temporary reference artifacts
 buildings/*/studio-state.json

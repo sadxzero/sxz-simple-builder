@@ -1,12 +1,9 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Copy,
   Check,
-  CopyPlus,
   RotateCcw,
   AlertCircle,
-  Upload,
-  FileDown,
   RefreshCw,
 } from 'lucide-react';
 import { countManualEdits, useStudioStore } from '../store/studioStore';
@@ -30,21 +27,16 @@ export const BlueprintMcpTab: React.FC = React.memo(() => {
   const editCount = useStudioStore((s) => countManualEdits(s.blueprint, s.studioState));
   const portableMode = useStudioStore((s) => s.portableMode);
   const bridgeStatus = useStudioStore((s) => s.bridgeStatus);
-  const bakeCopyToNewBuilding = useStudioStore((s) => s.bakeCopyToNewBuilding);
   const resetManualEdits = useStudioStore((s) => s.resetManualEdits);
   const applyBlueprintJson = useStudioStore((s) => s.applyBlueprintJson);
-  const importBlueprintFile = useStudioStore((s) => s.importBlueprintFile);
-  const exportBlueprintJson = useStudioStore((s) => s.exportBlueprintJson);
   const initBridge = useStudioStore((s) => s.initBridge);
 
   const [jsonText, setJsonText] = useState('');
   const [jsonDirty, setJsonDirty] = useState(false);
   const [jsonError, setJsonError] = useState<string | null>(null);
   const [applying, setApplying] = useState(false);
-  const [baking, setBaking] = useState(false);
   const [copiedMcp, setCopiedMcp] = useState(false);
   const [copiedJson, setCopiedJson] = useState(false);
-  const jsonInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!blueprint || jsonDirty) return;
@@ -77,24 +69,6 @@ export const BlueprintMcpTab: React.FC = React.memo(() => {
     }
   };
 
-  const handleBakeCopy = async () => {
-    setBaking(true);
-    try {
-      await bakeCopyToNewBuilding();
-      setJsonDirty(false);
-    } finally {
-      setBaking(false);
-    }
-  };
-
-  const handleFileImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
-    await importBlueprintFile(file);
-    setJsonDirty(false);
-  };
-
   const isPortableAppWithMcp = Boolean(
     !portableMode && bridgeStatus.isPortableApp && bridgeStatus.mcpConfigSnippet,
   );
@@ -102,14 +76,6 @@ export const BlueprintMcpTab: React.FC = React.memo(() => {
 
   return (
     <div className="divide-y divide-white/[0.08]">
-      <input
-        ref={jsonInputRef}
-        type="file"
-        accept=".json,application/json"
-        className="hidden"
-        onChange={handleFileImport}
-      />
-
       {/* Mode & Sync Status */}
       <section className="p-3 space-y-3">
         <div className="flex items-center justify-between gap-2">
@@ -181,50 +147,17 @@ export const BlueprintMcpTab: React.FC = React.memo(() => {
           </p>
         )}
 
-        {/* Bake Copy / Reset Manual Edits */}
-        <div className="grid grid-cols-2 gap-2">
-          <button
-            type="button"
-            disabled={!blueprint || baking}
-            onClick={handleBakeCopy}
-            className="flex items-center justify-center gap-1.5 h-8 px-2 rounded-lg text-[12px] font-medium bg-[#1d1f25] hover:bg-[#262932] border border-white/[0.08] text-[#f2f3f5] transition-colors disabled:opacity-35 cursor-pointer"
-            title="Создать новую запечённую копию без изменения исходного чертежа"
-          >
-            <CopyPlus className="w-3.5 h-3.5 text-[#9ea2ad]" strokeWidth={1.5} />
-            <span>{baking ? 'Копирование...' : 'Запечь копию'}</span>
-          </button>
-          <button
-            type="button"
-            disabled={!blueprint || editCount === 0}
-            onClick={resetManualEdits}
-            className="flex items-center justify-center gap-1.5 h-8 px-2 rounded-lg text-[12px] font-medium bg-[#1d1f25] hover:bg-[#262932] border border-white/[0.08] text-[#9ea2ad] hover:text-[#f2f3f5] transition-colors disabled:opacity-35 cursor-pointer"
-            title="Сбросить ручные правки конструктора"
-          >
-            <RotateCcw className="w-3.5 h-3.5" strokeWidth={1.5} />
-            <span>Сбросить правки</span>
-          </button>
-        </div>
-
-        {/* Import / Export JSON */}
-        <div className="grid grid-cols-2 gap-2">
-          <button
-            type="button"
-            onClick={() => jsonInputRef.current?.click()}
-            className="flex items-center justify-center gap-1.5 h-8 px-2 rounded-lg text-[12px] text-[#9ea2ad] hover:text-[#f2f3f5] bg-[#111215] hover:bg-[#1d1f25] border border-white/[0.08] transition-colors cursor-pointer"
-          >
-            <Upload className="w-3.5 h-3.5" strokeWidth={1.5} />
-            <span>Импорт JSON</span>
-          </button>
-          <button
-            type="button"
-            disabled={!blueprint}
-            onClick={exportBlueprintJson}
-            className="flex items-center justify-center gap-1.5 h-8 px-2 rounded-lg text-[12px] text-[#9ea2ad] hover:text-[#f2f3f5] bg-[#111215] hover:bg-[#1d1f25] border border-white/[0.08] transition-colors disabled:opacity-35 cursor-pointer"
-          >
-            <FileDown className="w-3.5 h-3.5" strokeWidth={1.5} />
-            <span>Экспорт JSON</span>
-          </button>
-        </div>
+        {/* Reset Manual Edits (Bake Copy and JSON Import/Export live in TopBar) */}
+        <button
+          type="button"
+          disabled={!blueprint || editCount === 0}
+          onClick={resetManualEdits}
+          className="w-full flex items-center justify-center gap-1.5 h-8 px-2 rounded-lg text-[12px] font-medium bg-[#1d1f25] hover:bg-[#262932] border border-white/[0.08] text-[#9ea2ad] hover:text-[#f2f3f5] transition-colors disabled:opacity-35 cursor-pointer"
+          title="Сбросить ручные правки конструктора"
+        >
+          <RotateCcw className="w-3.5 h-3.5" strokeWidth={1.5} />
+          <span>Сбросить правки</span>
+        </button>
       </section>
 
       {/* Server-Mode MCP Config Snippet (auto-detected for Portable App or workspace) */}

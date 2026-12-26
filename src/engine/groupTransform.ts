@@ -1,12 +1,13 @@
 import * as THREE from 'three';
-import type {
-  BlueprintElement,
-  BuildingBlueprint,
-  CustomMaterialOverride,
-  ElementCategory,
-  ElementGroup,
-  StudioState,
-  Vec3,
+import {
+  migrateLegacyMaterialOverride,
+  type BlueprintElement,
+  type BuildingBlueprint,
+  type CustomMaterialOverride,
+  type ElementCategory,
+  type ElementGroup,
+  type StudioState,
+  type Vec3,
 } from '../types/blueprint';
 
 function round6(n: number): number {
@@ -167,6 +168,60 @@ function buildGroupMatrix(
 }
 
 /**
+ * Folds a chain of ancestor group transforms (`outermost -> innermost`) directly into
+ * `childGroup`'s transform delta while keeping `childGroup.pivot` intact so that:
+ *   M(childGroup') === M(chain[0]) * ... * M(chain[k]) * M(childGroup)
+ * Guarantees zero visual jump when reparenting nested groups or ungrouping a parent
+ * over a child category group.
+ */
+export function composeAncestorChainIntoGroupTransform(
+  childGroup: Pick<ElementGroup, 'pivot' | 'positionDelta' | 'rotationDelta' | 'scaleMult'>,
+  chainOutermostToInnermost: readonly Pick<
+    ElementGroup,
+    'pivot' | 'positionDelta' | 'rotationDelta' | 'scaleMult'
+  >[],
+): Pick<ElementGroup, 'positionDelta' | 'rotationDelta' | 'scaleMult'> {
+  if (
+    chainOutermostToInnermost.length === 0 ||
+    chainOutermostToInnermost.every((g) => isGroupIdentityTransform(g))
+  ) {
+    return {
+      ...(childGroup.positionDelta ? { positionDelta: [...childGroup.positionDelta] as Vec3 } : {}),
+      ...(childGroup.rotationDelta ? { rotationDelta: [...childGroup.rotationDelta] as Vec3 } : {}),
+      ...(childGroup.scaleMult ? { scaleMult: [...childGroup.scaleMult] as Vec3 } : {}),
+    };
+  }
+
+  const combined = new THREE.Matrix4();
+  for (let i = 0; i < chainOutermostToInnermost.length; i++) {
+    combined.multiply(buildGroupMatrix(chainOutermostToInnermost[i]));
+  }
+  combined.multiply(buildGroupMatrix(childGroup));
+
+  const [px, py, pz] = childGroup.pivot ?? [0, 0, 0];
+  const withPivot = new THREE.Matrix4().multiplyMatrices(
+    combined,
+    new THREE.Matrix4().makeTranslation(px, py, pz),
+  );
+
+  const outPos = new THREE.Vector3();
+  const outQuat = new THREE.Quaternion();
+  const outScale = new THREE.Vector3();
+  withPivot.decompose(outPos, outQuat, outScale);
+  const outEuler = new THREE.Euler().setFromQuaternion(outQuat, 'XYZ');
+
+  return {
+    positionDelta: [round6(outPos.x - px), round6(outPos.y - py), round6(outPos.z - pz)],
+    rotationDelta: [round6(outEuler.x), round6(outEuler.y), round6(outEuler.z)],
+    scaleMult: [
+      round6(Math.max(0.05, outScale.x)),
+      round6(Math.max(0.05, outScale.y)),
+      round6(Math.max(0.05, outScale.z)),
+    ],
+  };
+}
+
+/**
  * Converts a desired world TRS into local TRS inside a target ancestor group chain so that
  * `composeGroupChainElementTransform(local, targetChain) === worldTRS` with zero visual drift.
  */
@@ -223,26 +278,76 @@ export function decomposeWorldTransformIntoGroupChain(
   };
 }
 
+function mergeNestedLayerObject<T extends Record<string, unknown>>(
+  base: T | undefined,
+  top: T | undefined,
+): T | undefined {
+  if (!base && !top) return undefined;
+  const out: Record<string, unknown> = {};
+  if (base) {
+    for (const [k, v] of Object.entries(base)) {
+      if (v !== undefined) out[k] = v;
+    }
+  }
+  if (top) {
+    for (const [k, v] of Object.entries(top)) {
+      if (v !== undefined) out[k] = v;
+    }
+  }
+  return Object.keys(out).length > 0 ? (out as T) : undefined;
+}
+
 /**
  * Merges a group-level `CustomMaterialOverride` underneath an individual element's
- * `CustomMaterialOverride`. Defined keys on `top` always override `base`.
+ * `CustomMaterialOverride`. Defined keys on `top` always override `base`, and the
+ * nested 3-layer configs (`colorLayer`, `pbrLayer`, `stylizedLayer`) deep-merge cleanly.
  */
 export function mergeCustomMaterialOverrides(
   base?: CustomMaterialOverride,
   top?: CustomMaterialOverride,
 ): CustomMaterialOverride | undefined {
   if (!base && !top) return undefined;
+  const baseHasLayered = Boolean(base && (base.colorLayer || base.pbrLayer || base.stylizedLayer));
+  const topHasLayered = Boolean(top && (top.colorLayer || top.pbrLayer || top.stylizedLayer));
+  const effectiveBase =
+    base && !baseHasLayered && topHasLayered ? migrateLegacyMaterialOverride(base) : base;
+  const effectiveTop =
+    top && !topHasLayered && baseHasLayered ? migrateLegacyMaterialOverride(top) : top;
+
   const merged: Record<string, unknown> = {};
-  if (base) {
-    for (const [k, v] of Object.entries(base)) {
-      if (v !== undefined) merged[k] = v;
+  if (effectiveBase) {
+    for (const [k, v] of Object.entries(effectiveBase)) {
+      if (v !== undefined && k !== 'colorLayer' && k !== 'pbrLayer' && k !== 'stylizedLayer') {
+        merged[k] = v;
+      }
     }
   }
-  if (top) {
-    for (const [k, v] of Object.entries(top)) {
-      if (v !== undefined) merged[k] = v;
+  if (effectiveTop) {
+    for (const [k, v] of Object.entries(effectiveTop)) {
+      if (v !== undefined && k !== 'colorLayer' && k !== 'pbrLayer' && k !== 'stylizedLayer') {
+        merged[k] = v;
+      }
     }
   }
+
+  const colorLayer = mergeNestedLayerObject(
+    effectiveBase?.colorLayer as Record<string, unknown> | undefined,
+    effectiveTop?.colorLayer as Record<string, unknown> | undefined,
+  );
+  if (colorLayer) merged.colorLayer = colorLayer;
+
+  const pbrLayer = mergeNestedLayerObject(
+    effectiveBase?.pbrLayer as Record<string, unknown> | undefined,
+    effectiveTop?.pbrLayer as Record<string, unknown> | undefined,
+  );
+  if (pbrLayer) merged.pbrLayer = pbrLayer;
+
+  const stylizedLayer = mergeNestedLayerObject(
+    effectiveBase?.stylizedLayer as Record<string, unknown> | undefined,
+    effectiveTop?.stylizedLayer as Record<string, unknown> | undefined,
+  );
+  if (stylizedLayer) merged.stylizedLayer = stylizedLayer;
+
   return Object.keys(merged).length > 0 ? (merged as CustomMaterialOverride) : undefined;
 }
 
@@ -496,8 +601,21 @@ export function resolveEffectiveGroups(
     });
   }
 
-  // Keep user groups that either have direct live members OR have a surviving child user subgroup
+  // Keep user groups that have direct live members, a surviving child user subgroup,
+  // OR a live auto-category group whose stored parentGroupId points to them (super-groups!).
   const keptUserIds = new Set<string>();
+  const activeCatIdsForParentCheck = new Set<string>();
+  for (const id of liveOrder) {
+    if (claimedByUser.has(id)) continue;
+    const info = liveById.get(id)!;
+    const desc = getCategoryDescriptorForElement(
+      info.el,
+      info.effectiveCategory,
+      useBlueprintGroupIds,
+    );
+    activeCatIdsForParentCheck.add(desc.id);
+  }
+
   let changed = true;
   while (changed) {
     changed = false;
@@ -506,15 +624,28 @@ export function resolveEffectiveGroups(
       if (grp.memberIds.length > 0) {
         keptUserIds.add(gid);
         changed = true;
-      } else {
-        // Check if any already-kept user group points to gid as parent
-        for (const kidId of keptUserIds) {
-          if (rawUserGroups.get(kidId)?.parentGroupId === gid) {
-            keptUserIds.add(gid);
-            changed = true;
+        continue;
+      }
+      // Check if any already-kept user group points to gid as parent
+      let hasChild = false;
+      for (const kidId of keptUserIds) {
+        if (rawUserGroups.get(kidId)?.parentGroupId === gid) {
+          hasChild = true;
+          break;
+        }
+      }
+      // Check if any live auto-category group points to gid as parent
+      if (!hasChild) {
+        for (const catId of activeCatIdsForParentCheck) {
+          if (storedGroups[catId]?.parentGroupId === gid) {
+            hasChild = true;
             break;
           }
         }
+      }
+      if (hasChild) {
+        keptUserIds.add(gid);
+        changed = true;
       }
     }
   }
@@ -566,6 +697,7 @@ export function resolveEffectiveGroups(
       name: stored?.name ?? meta.defaultName,
       source: 'category',
       categoryKey: meta.categoryKey,
+      ...(stored?.parentGroupId ? { parentGroupId: stored.parentGroupId } : {}),
       memberIds: directMembers,
       pivot: stored?.pivot ? ([...stored.pivot] as Vec3) : [0, 0, 0],
       ...(stored?.positionDelta ? { positionDelta: [...stored.positionDelta] as Vec3 } : {}),
@@ -638,7 +770,14 @@ export function resolveEffectiveGroups(
     }
   }
   for (const catId of catOrder) {
-    rootGroupIds.push(catId);
+    const grp = groups[catId];
+    if (!grp.parentGroupId) {
+      rootGroupIds.push(catId);
+    } else {
+      const list = childGroupIds.get(grp.parentGroupId);
+      if (list) list.push(catId);
+      else childGroupIds.set(grp.parentGroupId, [catId]);
+    }
   }
 
   return {

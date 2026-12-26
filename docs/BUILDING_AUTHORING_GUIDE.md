@@ -82,49 +82,73 @@ Every slot has calibrated AgX + N8AO + Hand-Paint AO defaults and 512×512 proce
 | `grass` | Lawns, bushes & 3D grass-blade tufts | Velvety matte (`roughness 0.90`) | `#8ac926`, `#79bc3d` |
 | `accent` | Banners, flowers, dedicated textured rock/cliff slot | Velvety matte (`roughness 0.80`) | `#d9534f`, `#b48a6b` |
 
+### 3-Layer Independent Material Architecture (`colorLayer`, `pbrLayer`, `stylizedLayer`)
+Every material override (`defaultMaterialOverrides` on a slot, group override, or element override) composes **3 strictly independent, toggleable layers** inherited sparsely along `Slot → Category → Subgroup → Element`:
+1. **Layer 1 — Color & Gradient (`colorLayer`):** `{ enabled, color, fillMode: "solid" | "vertical_gradient" | "radial_gradient", gradientTopColor, gradientBottomColor, gradientBias, gradientContrast, roughness, metalness }`. Untextured materials render cleanly matte with zero forced noise; disabling `colorLayer` leaves albedo neutral `#ffffff` so Layer 2 PBR textures show unadulterated.
+2. **Layer 2 — Auto-PBR Texture (`pbrLayer`):** `{ enabled, blendMode: "replace" | "multiply", tintStrength (0..1), texture: { url, repeat, offset, rotation, normalStrength, normalInvertY, roughnessLevel, roughnessContrast, aoStrength, bumpScale } }`. Off-thread Web Worker synthesis (`Normal + Roughness + AO + Height`); `replace` renders pure texture albedo, `multiply` tints toward Layer 1 by `tintStrength`.
+3. **Layer 3 — Stylized Shader (`stylizedLayer`):** `{ enabled, handPaintStrength, handPaintStyle ("combo"|"brush"|"hatch"|"halftone"), proceduralSurface ("none"|"wood_grain"|"stone_moss"|"plaster_stucco"|"bark"|"shingle_grain"), surfaceScale, surfaceStrength, edgeWear, topCover, topCoverColor, heightGradient, brushNormalStrength, brushNormalScale, brushFacets, translucency, emissiveGlowIntensity (0..4), emissiveGlowColor, foliageHueRange (0..0.25), foliageSatRange (0..0.5), foliageValRange (0..0.5), foliageCrownGradient (0..1) }`.
+   - **Single Hand-Paint Source:** Hand-Paint strength & style live solely inside `stylizedLayer` (never double-multiplied with global Lighting controls).
+   - **Foliage HSV Tone Range:** On `foliage` and `grass` slots (plus `foliage_scatter` GPU instances), `aLeafSeed` drives per-leaf/per-cluster HSV variation and crown vertical light gradient when `stylizedLayer.enabled = true`.
+   - **HDR Emissive Glow:** Set `emissiveGlowIntensity > 0` (and optional `emissiveGlowColor`) on any material to feed the selective bloom pass.
+
+### Artistic Terminator & Alpha-Safe Selective Bloom (`defaultLighting`)
+- **Artistic Terminator:** `terminatorSharpness` (`0..1`, default `0.35`), `terminatorShift` (`-0.5..0.5`, default `0`), `terminatorWarmth` (`0..1`, default `0.45`), `terminatorColor` (`#e8783a`), and grazing `rimIntensity` (`0..1.5`, default `0.28`) carve a crisp warm-scattered terminator ridge and cool-tinted shadow core across stylized silhouettes.
+- **Alpha-Safe Selective Bloom:** `bloomEnabled` (`true`), `bloomThreshold` (`0.92`), `bloomStrength` (`0.45`), and `bloomRadius` (`1.0`). Runs a half-res 4-tap depth-masked Dual Kawase Blur pyramid that never blooms light viewports and composites cleanly into straight-alpha PNG exports (`alpha === 0` sky, zero dark/white fringe).
+
 ### Binding Seamless Hand-Paint Auto-PBR Textures (`defaultMaterialOverrides`)
-Instead of leaving rich architectural surfaces flat, generate seamless 512×512 hand-painted PNG textures and bind them directly in `blueprint.json` via `defaultMaterialOverrides`:
+Instead of leaving rich architectural surfaces flat, generate seamless 512×512 hand-painted PNG textures and bind them directly in `blueprint.json` via `defaultMaterialOverrides` (legacy flat `texture` + `handPaintBlend` fields still migrate automatically into the 3-layer schema):
 ```bash
 python scripts/generate-handpaint-textures.py --out buildings/<slug>/textures --size 512 --seed 42
 ```
 Generated seamless textures ready for Auto-PBR (`Normal + Roughness + AO + Height` auto-synthesized on load):
 - `ashlar_stone.png` — neutral carved stone blocks + mortar grooves (bind to `wall` / `stone`; multiplies cleanly with any `colorOverride`!).
 - `cliff_rock.png` — angular Voronoi fractured cliff rock with dark umber crevices (ideal for `floating_rock_island` on a dedicated slot such as `accent`).
-- `gold_filigree.png` — luminous embossed golden arabesque scroll & pearl band (`metalness: 0.46`, `tint: "#ffefa8"` so gold gleams richly without turning dark bronze).
+- `gold_filigree.png` — luminous embossed golden arabesque scroll & pearl band (`metalness: 0.46` so gold gleams richly without turning dark bronze).
 - `painted_dome.png` — neutral velvety gouache brushwork (bind to `roof`; tints cleanly to plum, lavender, cobalt, terracotta, emerald).
 - `stylized_turf.png` — neutral-bright painterly meadow grass (bind to `grass`).
 
-Example `defaultMaterialOverrides` block inside `blueprint.json` (shipped automatically in portable builds and editable/resettable per parameter in the Studio Materials tab):
+Example 3-layer `defaultMaterialOverrides` block inside `blueprint.json` (shipped automatically in portable builds and editable/resettable per parameter in the Studio Materials tab):
 ```json
 "defaultMaterialOverrides": {
   "wall": {
-    "handPaintBlend": 0.58,
-    "texture": {
-      "url": "/api/buildings/<slug>/textures/ashlar_stone.png",
-      "repeat": [1.35, 1.35],
-      "normalStrength": 1.45,
-      "roughnessLevel": 0.86,
-      "aoStrength": 1.1,
-      "bumpScale": 0.022,
-      "tint": "#ffffff",
-      "handPaintBlend": 0.58
+    "pbrLayer": {
+      "enabled": true,
+      "blendMode": "multiply",
+      "tintStrength": 1.0,
+      "texture": {
+        "url": "/api/buildings/<slug>/textures/ashlar_stone.png",
+        "repeat": [1.35, 1.35],
+        "normalStrength": 1.45,
+        "roughnessLevel": 0.86,
+        "aoStrength": 1.1,
+        "bumpScale": 0.022
+      }
+    },
+    "stylizedLayer": {
+      "enabled": true,
+      "handPaintStrength": 0.58,
+      "handPaintStyle": "combo"
     }
   }
 }
 ```
-> **Important:** Because `StylizedMaterialLibrary` multiplies `texture.tint` with an element's `colorOverride` when inheriting a slot texture, ONE neutral texture on `wall` or `roof` works cleanly across multiple differently-colored wings and domes!
+> **Important:** Because `pbrLayer` (`blendMode: "multiply"`) blends neutral slot textures with Layer 1 `color` / element `colorOverride`, ONE neutral texture on `wall` or `roof` works cleanly across multiple differently-colored wings and domes!
 
 ---
 
-## 4. Detail Level (`0–100%`) & Zero-Lag Architecture
+## 4. Detail Level (`0–100%`), Studio Selection & Zero-Lag Architecture
 
 - **Category defaults:** `structure: 0`, `opening: 0`, `foliage: 25`, `support: 45`, `trim: 55`, `prop: 65`.
 - **Automatic opening consolidation (`3 → 2 → 1`):** `facade_wall` (`openings`/`doors`) and `round_tower` (`windowRows`) automatically merge multiple narrow openings into fewer bolder iconic openings as Detail decreases (customizable via `detailVariants`).
 - **O(1) micro-detail toggles:** 3D leaf-cluster particles (`subMinDetail: 30`), grass blade tufts (`subMinDetail: 25`), filigree bosses (`30`), gold dentils (`35`), battlements (`35`), and crystal prongs (`25`) toggle `.visible` in `< 2ms` with zero geometry rebuilds.
+- **Studio Selection, Multi-Group & Hotkeys:**
+  - **Viewport Multi-Select:** **`Ctrl + Left Click`** (`Cmd + Left Click`) toggles individual meshes in the 3D viewport (consistent with the Outliner). Normal click drills down `Category → Subgroup → Element`; `Alt + Left Click` jumps straight to the clicked element.
+  - **Outliner Selection & Super-Groups:** `Ctrl + Click` toggles elements or groups; `Shift + Click` selects a contiguous visible range. Selecting 2+ groups (including auto-category groups) and pressing **`Ctrl + G`** merges them into a higher-level **super-group** with zero-drift matrix composition.
+  - **Duplicate & Hover:** **`Ctrl + J`** (alongside `Ctrl + D`) duplicates selected elements, groups, or nested group hierarchies in place; hovering in 3D or the Outliner displays a crisp Fresnel rim highlight + floating cursor tooltip (name, parent group, material swatch).
 
 ---
 
-## 5. All 24 Parametric Generator Recipes
+## 5. All 37 Parametric Generator Recipes
 
 Every element uses the standard envelope (`id`, `name`, `type`, `category`, `minDetail?`, `maxDetail?`, `groupId?`, `position`, `rotation`, `scale`, `materialSlot?`, `colorOverride?`, `params`).
 
@@ -178,35 +202,72 @@ Every element uses the standard envelope (`id`, `name`, `type`, `category`, `min
     - **`gothic_chalice`**: Concave waisted Gothic tower neck with curved projecting interlaced stone ribs & deeply recessed glowing lancet windows (`radius`, `topRadius`, `height`, `ribCount`, `accentSlot`, `accentColor`).
     - **`gothic_portal`**: Deeply recessed double-tier stepped Gothic portal (`width`, `height`, `depth`, `tiers: 2`, `hasOculus: true`, `trimColor`, `accentSlot`, `accentColor`).
 
-### Foliage (With 3D Leaf-Cluster & Grass-Blade Particles!)
-18. **`stylized_tree`** — Curved root-flared trunk + velvety radially-shaded inner canopy + **3D stylized diamond leaf-cluster particles** (`leafParticles: true`, `leafDensity: 1.0`) + root collar grass tufts (`grassTufts: true`). Supports `shape: "round" | "layered" | "cypress"`.
+### Foliage, Landscaping & Natural Terrain (With 3D Leaf-Cluster & Grass-Blade Particles!)
+> **Procedural Foliage Rule (Mandatory):** ALL vegetation (trees, bushes, grass, flowers, vines) MUST be authored exclusively with procedural foliage generators (`foliage_scatter` / MCP `scatter_foliage` for landscaping around buildings; `stylized_tree`, `stylized_bush`, `flower_bed`, and `arch_detail` with `variant: "ivy_vine"` for hero courtyard plants) — **NEVER** static primitives (`custom_lathe`, `polygon_mesh`, `prop`). Avoid hardcoding `canopyTipColor`/`canopyShadowColor` unless a specific seasonal accent is required; drive tonal variation through Layer 3 `foliageHueRange`/`foliageCrownGradient` so all vegetation responds uniformly to scene-wide styling.
+
+18. **`stylized_tree`** — Curved root-flared trunk + velvety radially-shaded inner canopy + **3D stylized diamond leaf-cluster particles** (`leafParticles: true`, `leafDensity: 1.0`, `aLeafSeed` HSV tone variation) + root collar grass tufts (`grassTufts: true`). Supports `shape: "round" | "layered" | "cypress" | "branching"` (`branchCount`, `branchSpread`, `rootCount`, `hangingVines`).
 19. **`stylized_bush`** — Multi-lobed shrub cushion + **3D cupped leaf-cluster sprigs** (`leafParticles: true`, `leafDensity: 1.0`), optional `flowers`, and base grass tufts (`grassTufts: true`).
 20. **`flower_bed`** — Beveled planter curb, soil bed, leafy cushion, **3D grass blades** (`grassTufts: true`), and colorful blossoms with gold centers.
+21. **`foliage_scatter`** — GPU-instanced procedural landscaping around the building footprint (`<= 7` `InstancedMesh` draw calls) with Poisson-disc spacing, clustered groves, Tiny Glade-style wall-hugging perimeter bands, automatic ground-level exclusion boxes, and per-instance HSV tone variation:
+    ```json
+    { "id": "landscaping", "name": "Around-Building Flora", "type": "foliage_scatter", "category": "foliage", "position": [0, 0, 0],
+      "params": { "seed": 42, "density": 1.0, "grassDensity": 1.0, "bushDensity": 0.8, "treeDensity": 0.6, "flowerDensity": 0.7, "innerMargin": 0.12, "outerRadius": 2.6, "clustering": 0.55, "hugWalls": true, "treeShapes": ["round", "layered", "cypress"] } }
+    ```
+22. **`water_surface`** — Single-pass stylized GLSL water (`shape: "pond" | "pool" | "waterfall"`, `width`, `depth`, `height`, `radius`, `shallowColor`, `deepColor`, `foamColor`, `opacity`, `foamWidth`, `waveScale`, `waveSpeed`, `causticsStrength`, `sparkleStrength`), with Voronoi caustics, top-to-bottom waterfall flow, batched `InstancedMesh` splash puffs, and 24 FPS timeline sync.
+23. **`organic_timber`** — Hand-hewn stylized timberwork (`variant: "beam" | "truss" | "plank_deck" | "bridge_stairs"`, `length`, `width`, `depth`, `thickness`, `height`, `archHeight`, `warp`, `plankCount`, `stepCount`, `handrails`, `seed`).
+24. **`layered_rock`** — Grounded stratified boulders, clusters, and cliff ledges (`variant: "boulder" | "cluster" | "cliff_ledge"`, `width`, `depth`, `height`, `layers`, `rockCount`, `cragginess`, `mossCap`, `mossColor`, `grassTufts`, `rockColor`, `creviceColor`, `seed`).
 
-### Props & Custom Escape Hatches
-21. **`prop`** — `chimney`, `finial_cross`, `finial_spire`, `lamp`, `planter`, `banner`, `fence`, `crate`, `barrel`, `bench`.
-22. **`custom_extrude`** — Arbitrary beveled 2D polygon extrusion (`points`, `depth`, `bevelSize`, `bevelThickness`, `centerZ`).
-23. **`custom_lathe`** — Turned `[radius, y]` profile (`segments >= 3`, `flatShaded: true` for crisp faceted prisms/boulders/spikes, `false` for smooth shafts/horns, `uvMode: 'box' | 'lathe'` — use `'lathe'` with a pure sloped profile for radial planks & concentric stripes on conical roofs/domes!).
-24. **`glb_mesh`** — External `.glb`/`.gltf` accent uploaded to `/api/buildings/<slug>/assets/<file>.glb` (`targetHeight`, `centerBottom`).
-25. **`energy_vfx`** — Procedural animated VFX (`style: 'lightning_ring' | 'lightning_arcs' | 'plasma_aura'`, `radius`, `outerRadius`, `height`, `boltCount`, `branches`, `thickness`, `color`, `coreColor`, `glowOpacity`, `lightIntensity`, `sparkCount`, `animate`, `seed`). Non-shadow-casting (`isVfx: true`), 24 FPS crackling animation with pause & frame selector (`0–47`) for exact alpha difference-matting PNG export.
-26. **`tapered_curve`** — Single seamless smoothly tapered 3D tube along `CatmullRomCurve3(points)` (`radiusStart`, `radiusEnd`, `radiusMid?`, `profile?`, `tubularSegments`, `radialSegments`, `baseColor?`, `tipColor?` smooth vertex-color gradient). Ideal for horns, tusks, curved rafters, bent spires, tree boughs, and hanging banners with ZERO segment seams.
+### Props, Fine Details, Curves, Polygons & VFX
+25. **`prop`** — `chimney`, `finial_cross`, `finial_spire`, `lamp`, `planter`, `banner`, `fence`, `crate`, `barrel`, `bench`.
+26. **`custom_extrude`** — Arbitrary beveled 2D polygon extrusion (`points`, `depth`, `bevelSize`, `bevelThickness`, `centerZ`).
+27. **`custom_lathe`** — Turned `[radius, y]` profile (`segments >= 3`, `flatShaded: true` for crisp faceted prisms/boulders/spikes, `false` for smooth shafts/horns, `uvMode: 'box' | 'lathe'` — use `'lathe'` with a pure sloped profile for radial planks & concentric stripes on conical roofs/domes!).
+28. **`glb_mesh`** — External `.glb`/`.gltf` accent uploaded to `/api/buildings/<slug>/assets/<file>.glb` (`targetHeight`, `centerBottom`).
+29. **`energy_vfx`** — Procedural animated VFX (`style: 'lightning_ring' | 'lightning_arcs' | 'plasma_aura'`, `radius`, `outerRadius`, `height`, `boltCount`, `branches`, `thickness`, `color`, `coreColor`, `glowOpacity`, `lightIntensity`, `sparkCount`, `animate`, `seed`). Non-shadow-casting (`isVfx: true`), 24 FPS crackling animation with pause & frame selector (`0–47`) for exact alpha difference-matting PNG export.
+30. **`tapered_curve`** — Single seamless smoothly tapered 3D tube along `CatmullRomCurve3(points)` (`radiusStart`, `radiusEnd`, `radiusMid?`, `profile?`, `tubularSegments`, `radialSegments`, `baseColor?`, `tipColor?` smooth vertex-color gradient). Ideal for horns, tusks, curved rafters, bent spires, tree boughs, and hanging banners with ZERO segment seams.
+31. **`light_glow`** — Volumetric Fresnel glow halo & optional live `PointLight` feeding selective HDR bloom (`style: "orb" | "lantern_halo" | "window_beam" | "crystal_aura"`, `color`, `coreColor`, `radius`, `intensity`, `haloOpacity`, `pulseSpeed`, `pulseAmount`, `castPointLight`, `lightIntensity`, `lightDistance`).
+32. **`particle_vfx`** — Single-draw-call GPU-instanced billboard particles (`style: "fireflies" | "chimney_smoke" | "falling_leaves" | "embers" | "magic_dust" | "sparkles"`, `count`, `areaRadius`, `areaHeight`, `size`, `speed`, `color`, `secondaryColor`, `opacity`, `windX`, `windZ`, `seed`), synced to 24 FPS playback & alpha export.
+33. **`chamfer_block`** — Parametric beveled/tapered/sloped/bent block (`width`, `height`, `depth`, `taperTopX`, `taperTopZ`, `slopeTopX`, `slopeTopZ`, `bevelSize`, `bevelStyle: "chamfer" | "smooth"`, `bendAngle`, `bendAxis: "x" | "y" | "z"`, `subdivisions`) grounded cleanly at `Y = 0`.
+34. **`profile_sweep`** — Sweeps architectural cross-sections (`profilePreset: "bevel_rect" | "cornice" | "arch_rib" | "molding" | "octagon" | "custom"`, `customProfile`, `profileWidth`, `profileHeight`, `scaleStart`, `scaleMid`, `scaleEnd`, `twist`, `closed`, `tubularSegments`) along open or closed 3D splines with twist-free parallel transport frames.
+35. **`arch_detail`** — 8 stylized fine architectural details (`variant: "corbel" | "shutter" | "awning" | "wall_lantern" | "quoin_column" | "roof_crest" | "catenary_chain" | "ivy_vine"`, `width`, `height`, `depth`, `count`, `sag`, `glowing`, `seed`).
+36. **`polygon_mesh`** — Arbitrary indexed 3D polygon mesh (`vertices: [[x,y,z], ...]`, `faces: [[i0,i1,i2,...], ...]`, `creaseAngle`, `edgeBevel`, `faceSlots?`, `uvMode: "box" | "planar"`) supporting convex/concave N-gons, crease-angle normal splitting, and per-face material slots.
+37. **`loft_mesh`** — Multi-section 3D loft blending arbitrary 2D cross-section rings (`sections: [{ y, points, scale?, rotationY?, offsetX?, offsetZ? }, ...]`, `capBottom`, `capTop`, `flatShaded`) with automatic arc-length resampling & twist minimization.
 
 ### Organic Architectural Deformations (`defaultDeform` & `element.deform`)
 - **Whole-building `defaultDeform`** (`taper`, `flare`, `bulge`, `sag`, `bendX`, `bendZ`, `leanX`, `leanZ`, `twist`, `jitter`, `yStart: 0.12`, `seed`): applies a continuous Space Warp across the entire building in local space so walls, windows, roofs, rafters, shields, and chains curve together with **zero cracked seams** while keeping the foundation locked to `Y = 0` and the `W × D` grid.
 - **Per-element `deform`**: applies the same deformation field (with automatic `subdivideLongEdges` and Jacobian normal transform) inside any single element's group (e.g., billowing banners, sagging timber lintels, flared roofs).
-- **Hand-Paint Modes (`handPaintStyle`)**: `'combo'` (default: gouache brush strokes + cross-hatching & hand-drawn halftone in joints/shadows), `'brush'`, `'hatch'`, or `'halftone'` — settable globally in `defaultLighting.handPaintStyle` or per-slot/per-element in `defaultMaterialOverrides`.
+- **Hand-Paint Modes (`stylizedLayer.handPaintStyle`)**: `'combo'` (default: gouache brush strokes + cross-hatching & hand-drawn halftone in joints/shadows), `'brush'`, `'hatch'`, or `'halftone'` — settable inside `stylizedLayer` per slot, group, or element.
 
 ---
 
-## 6. One-Pass Multi-View Verification & Export Loop (MCP)
+## 6. All 15 MCP Tools & One-Pass Multi-View Verification Loop
 
-1. **Inspect schema if needed:** Call `get_building_schema`.
-2. **Generate & bind textures (optional):** Run `scripts/generate-handpaint-textures.py` (or call `apply_texture` for custom PNG/JPEG art) and wire `defaultMaterialOverrides` inside `blueprint.json`.
-3. **Compile & push:** Run `scripts/generate-<slug>.mjs` and push via `create_or_update_building({ blueprint })` (preserves user overrides cleanly).
-4. **Batch multi-view check (works live OR 100% headless!):** Call `capture_views({ slug, resolution: 512, views: ["front","rear","left","right","top","trimetric_25_50"], transparent: true })` in **one** MCP call. If the Studio browser tab is not running, the MCP server automatically launches an ephemeral headless Edge/Chrome renderer and closes it cleanly after idle timeout (no manual console startup needed!).
+### Available MCP Tools (`mcp-server/index.ts`, v0.69.0)
+| Category | Tool | Purpose |
+|---|---|---|
+| **Inspect** | `list_buildings` | List all buildings + live Bridge connection status |
+| **Inspect** | `get_building_schema` | Full contract: camera, all 37 generators, 3-layer materials, terminator/bloom, `foliage_scatter` |
+| **Inspect** | `get_active_scene` | Read `blueprint`, `studioState`, `mergedElements`, `effectiveGroups`, reactive `usedMaterialSlots` |
+| **Author** | `create_or_update_building` | Validate & save complete `blueprint.json` (preserves user overrides) |
+| **Author** | `patch_elements` | Incremental `add` / `update` / `remove` on `blueprint.json` |
+| **Author** | `build_polygon_mesh` | Build beveled/tapered/sloped/concave `polygon_mesh` directly from `contour2D` (or explicit `vertices`/`faces`/`faceSlots`, or `extrudeTop`) |
+| **Author** | `scatter_foliage` | Upsert, randomize seed, bake into editable elements, or remove GPU-instanced `foliage_scatter` around the building (`<= 7` draw calls) |
+| **Style** | `set_material_layers` | Independently toggle/edit `colorLayer`, `pbrLayer`, `stylizedLayer` (foliage HSV tone range, HDR glow, single Hand-Paint, triplanar surfaces, moss), reassign `materialSlot`, or persist to `blueprint.json` |
+| **Style** | `apply_texture` | Upload PNG/JPEG/WebP and bind to Layer 2 (`pbrLayer`, `multiply`/`replace`, Auto-PBR) on a `materialSlot`, `element`, or `group` |
+| **Style** | `set_studio_params` | Live `detailLevel`, terminator & bloom `lighting`, `materialLabels`, `vfxPaused`/`vfxFrame`, `cameraPreset`, `buildingRotationY` |
+| **Organize** | `manage_groups` | `list`, `create`, `merge_groups` (super-groups), `rename`, `transform`, `set_visibility`, `set_material_slot`, `duplicate`, `ungroup` |
+| **Export** | `bake_building_copy` | Non-destructive baked copy (never mutates original `blueprint.json`) |
+| **Export** | `capture_preview` | Single-view PNG preview (live or automatic headless Edge/Chrome) |
+| **Export** | `capture_views` | Batch 6-view turnaround capture in one call |
+| **Export** | `export_png` | Production `512`/`1024`/`2048` straight-alpha PNG with soft ground shadow & alpha-safe `SelectiveBloomPass` |
+
+### Recommended Verification Loop
+1. **Inspect schema if needed:** Call `get_building_schema` (and `get_active_scene` to check `usedMaterialSlots` & `effectiveGroups`).
+2. **Generate & bind textures (optional):** Run `scripts/generate-handpaint-textures.py` (or call `apply_texture` for custom PNG/JPEG art) and configure 3-layer materials via `defaultMaterialOverrides` or `set_material_layers`.
+3. **Compile & push:** Run `scripts/generate-<slug>.mjs` and push via `create_or_update_building({ blueprint })`, optionally adding custom polygon contours (`build_polygon_mesh`) and Tiny Glade landscaping (`scatter_foliage`).
+4. **Batch multi-view check (works live OR 100% headless!):** Lock animated VFX (`set_studio_params({ slug, vfxPaused: true, vfxFrame: 8 })`), then call `capture_views({ slug, resolution: 512, views: ["front","rear","left","right","top","trimetric_25_50"], transparent: true })` in **one** MCP call.
    - When working from a turnaround sheet, run `python scripts/compare-views.py buildings/<slug>/reference-views <render_dir> exports/<slug>_compare.png` and inspect the single 5-view overlay sheet with `read_file`.
-   - When working from a single photo/concept, inspect `trimetric_25_50` + `front` + `top` for contacts, silhouette, lighting, crystals/gold, and foliage density.
-5. **Apply all fixes in one batch** (via generator script or `patch_elements`), re-capture once, and test `detailLevel: 50` and `detailLevel: 15` via `set_studio_params` if needed.
+   - When working from a single photo/concept, inspect `trimetric_25_50` + `front` + `top` for contacts, silhouette, terminator lighting, bloom/crystals/gold, and foliage density.
+5. **Apply all fixes in one batch** (via generator script, `patch_elements`, `set_material_layers`, `scatter_foliage`, or `manage_groups`), re-capture once, and test `detailLevel: 50` and `detailLevel: 15` via `set_studio_params` if needed.
 6. **Non-destructive copy & production export:**
    - Use `bake_building_copy` whenever baking edits/rotation into a new building (never mutates the original).
    - Call `export_png({ slug, resolution: 1024, includeGroundShadow: true, framing: "autofit", marginRatio: 0.08, enforceLockedAngle: true })` (supports `512`, `1024`, `2048` and optional `cameraPreset: "isometric"`).

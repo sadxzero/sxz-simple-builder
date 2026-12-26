@@ -335,12 +335,24 @@ export class BuildingStorage {
 
   private readonly echoSuppressionMs: number;
   private readonly internalWrites = new Map<string, number>();
+  private readonly summaryCache = new Map<
+    string,
+    { mtimeMs: number; stateMtimeMs: number; summary: BuildingSummary }
+  >();
 
   constructor(rootDir: string = process.cwd(), options: BuildingStorageOptions = {}) {
     this.rootDir = path.resolve(rootDir);
     this.buildingsDir = path.join(this.rootDir, 'buildings');
     this.exportsDir = path.join(this.rootDir, 'exports');
     this.echoSuppressionMs = options.echoSuppressionMs ?? DEFAULT_ECHO_SUPPRESSION_MS;
+  }
+
+  public invalidateSummaryCache(slug?: string): void {
+    if (slug) {
+      this.summaryCache.delete(slug);
+    } else {
+      this.summaryCache.clear();
+    }
   }
 
   public getBuildingDir(slug: string): string {
@@ -453,36 +465,79 @@ export class BuildingStorage {
     }
 
     const summaries: BuildingSummary[] = [];
+    const liveDirs = new Set<string>();
     for (const entry of entries) {
       if (!entry.isDirectory()) continue;
       if (!SlugSchema.safeParse(entry.name).success) continue;
+      liveDirs.add(entry.name);
 
       const bpPath = path.join(this.buildingsDir, entry.name, 'blueprint.json');
       const statePath = path.join(this.buildingsDir, entry.name, 'studio-state.json');
 
       try {
-        const [rawBp, bpStat] = await Promise.all([fs.readFile(bpPath, 'utf8'), fs.stat(bpPath)]);
-        const blueprint = BuildingBlueprintSchema.parse(JSON.parse(rawBp));
-
-        let updatedMs = bpStat.mtimeMs;
+        const bpStat = await fs.stat(bpPath);
+        let stateMtimeMs = 0;
         try {
           const stateStat = await fs.stat(statePath);
-          if (stateStat.mtimeMs > updatedMs) {
-            updatedMs = stateStat.mtimeMs;
-          }
+          stateMtimeMs = stateStat.mtimeMs;
         } catch {
           // studio-state.json may not exist yet
         }
 
-        summaries.push({
-          slug: blueprint.slug,
-          name: blueprint.name,
-          footprint: blueprint.footprint,
-          elementCount: blueprint.elements.length,
+        const cached = this.summaryCache.get(entry.name);
+        if (
+          cached &&
+          cached.mtimeMs === bpStat.mtimeMs &&
+          cached.stateMtimeMs === stateMtimeMs
+        ) {
+          summaries.push(cached.summary);
+          continue;
+        }
+
+        const rawBp = await fs.readFile(bpPath, 'utf8');
+        const parsed = JSON.parse(rawBp) as {
+          slug?: unknown;
+          name?: unknown;
+          footprint?: { width?: unknown; depth?: unknown };
+          elements?: unknown;
+        };
+        if (
+          !parsed ||
+          typeof parsed.slug !== 'string' ||
+          typeof parsed.name !== 'string' ||
+          !parsed.footprint ||
+          typeof parsed.footprint.width !== 'number' ||
+          typeof parsed.footprint.depth !== 'number' ||
+          !Array.isArray(parsed.elements)
+        ) {
+          continue;
+        }
+
+        const updatedMs = stateMtimeMs > bpStat.mtimeMs ? stateMtimeMs : bpStat.mtimeMs;
+        const summary: BuildingSummary = {
+          slug: parsed.slug,
+          name: parsed.name,
+          footprint: {
+            width: parsed.footprint.width,
+            depth: parsed.footprint.depth,
+          },
+          elementCount: parsed.elements.length,
           updatedAt: new Date(updatedMs).toISOString(),
+        };
+        this.summaryCache.set(entry.name, {
+          mtimeMs: bpStat.mtimeMs,
+          stateMtimeMs,
+          summary,
         });
+        summaries.push(summary);
       } catch {
         // Skip invalid or incomplete building folders cleanly
+      }
+    }
+
+    for (const cachedSlug of this.summaryCache.keys()) {
+      if (!liveDirs.has(cachedSlug)) {
+        this.summaryCache.delete(cachedSlug);
       }
     }
 
@@ -555,6 +610,7 @@ export class BuildingStorage {
 
     await this.writeJsonAtomic(this.getBlueprintPath(blueprint.slug), blueprint);
     await this.writeJsonAtomic(this.getStudioStatePath(blueprint.slug), studioState);
+    this.invalidateSummaryCache(blueprint.slug);
 
     return { blueprint, studioState };
   }
@@ -570,6 +626,7 @@ export class BuildingStorage {
       updatedAt: new Date().toISOString(),
     });
     await this.writeJsonAtomic(this.getStudioStatePath(safeSlug), validated);
+    this.invalidateSummaryCache(safeSlug);
     return validated;
   }
 
@@ -669,6 +726,7 @@ export class BuildingStorage {
 
     await this.writeJsonAtomic(this.getBlueprintPath(safeSlug), nextBlueprint);
     await this.writeJsonAtomic(this.getStudioStatePath(safeSlug), nextStudioState);
+    this.invalidateSummaryCache(safeSlug);
 
     return { blueprint: nextBlueprint, studioState: nextStudioState };
   }
@@ -809,6 +867,7 @@ export class BuildingStorage {
 
     await this.writeJsonAtomic(this.getBlueprintPath(targetSlug), rewrittenBlueprint);
     await this.writeJsonAtomic(this.getStudioStatePath(targetSlug), freshStudioState);
+    this.invalidateSummaryCache(targetSlug);
 
     return {
       blueprint: rewrittenBlueprint,

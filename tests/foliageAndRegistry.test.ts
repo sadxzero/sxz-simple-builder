@@ -22,6 +22,8 @@ import {
   type MaterialOptions,
   type MaterialProvider,
 } from '../src/engine/geometry';
+import { getSharedLeafDabAlphaMap } from '../src/engine/geometry/foliage';
+import { computeBakedVertexColorOverrideSig } from '../src/engine/SceneManager';
 
 function createLocalMaterials(palette: Record<string, string>): MaterialProvider {
   return {
@@ -32,6 +34,9 @@ function createLocalMaterials(palette: Record<string, string>): MaterialProvider
         vertexColors: options?.vertexColors ?? false,
         transparent: options?.transparent ?? false,
         opacity: options?.opacity ?? 1,
+        alphaMap: options?.alphaMap ?? null,
+        alphaTest: options?.alphaTest ?? 0,
+        side: options?.doubleSided ? THREE.DoubleSide : THREE.FrontSide,
       });
     },
   };
@@ -361,5 +366,219 @@ describe('Stylized Foliage, Props & Geometry Registry', () => {
     // Disposal must succeed cleanly
     expect(() => disposeObject3D(fullGroup)).not.toThrow();
     expect(() => disposeObject3D(lowGroup)).not.toThrow();
+  });
+
+  it('builds stylized_tree shape="branching" with curved buttress roots, multi-bough skeleton, detail scaling, and pure user color override fidelity (Review Focus #4)', () => {
+    const bp = BuildingBlueprintSchema.parse({
+      slug: 'branch-tree',
+      name: 'Branch Tree',
+      footprint: { width: 4, depth: 4 },
+      elements: [
+        {
+          id: 'tr-branch',
+          name: 'Ancient Oak',
+          type: 'stylized_tree',
+          category: 'foliage',
+          position: [0, 0, 0],
+          params: {
+            shape: 'branching',
+            height: 2.6,
+            branchCount: 5,
+            branchSpread: 0.85,
+            rootCount: 4,
+            canopyTipColor: '#ffd166',
+            canopyShadowColor: '#2d5a27',
+            leafParticles: true,
+            grassTufts: true,
+            seed: 17,
+          },
+        },
+        {
+          id: 'tr-round',
+          name: 'Standard Tree',
+          type: 'stylized_tree',
+          category: 'foliage',
+          position: [0, 0, 0],
+          params: {
+            shape: 'round',
+            height: 2.6,
+            seed: 17,
+          },
+        },
+      ],
+    });
+
+    const ctxHigh = makeCtx(100);
+    const branchHigh = buildStylizedTree(bp.elements[0], ctxHigh);
+    const roundRef = buildStylizedTree(bp.elements[1], ctxHigh);
+    assertNoNaNVertices(branchHigh);
+
+    const trunkHigh = branchHigh.getObjectByName('trunk') as THREE.Mesh;
+    const roundTrunk = roundRef.getObjectByName('trunk') as THREE.Mesh;
+    expect(trunkHigh).toBeDefined();
+    expect(branchHigh.getObjectByName('canopy')).toBeDefined();
+    expect(branchHigh.getObjectByName('canopy_leaves')).toBeDefined();
+    expect(branchHigh.getObjectByName('base_grass_tufts')).toBeDefined();
+
+    // Branching skeleton must span significantly wider horizontally than a standard round trunk
+    const trunkBox = new THREE.Box3().setFromObject(trunkHigh);
+    const roundTrunkBox = new THREE.Box3().setFromObject(roundTrunk);
+    const branchSpanXZ = Math.max(
+      trunkBox.max.x - trunkBox.min.x,
+      trunkBox.max.z - trunkBox.min.z,
+    );
+    const roundSpanXZ = Math.max(
+      roundTrunkBox.max.x - roundTrunkBox.min.x,
+      roundTrunkBox.max.z - roundTrunkBox.min.z,
+    );
+    expect(branchSpanXZ).toBeGreaterThan(roundSpanXZ * 1.8);
+    expect(trunkBox.min.y).toBeGreaterThanOrEqual(-0.02);
+
+    // Detail level scales secondary branch forks cleanly
+    const ctxLow = makeCtx(25);
+    const branchLow = buildStylizedTree(bp.elements[0], ctxLow);
+    assertNoNaNVertices(branchLow);
+    const trunkLow = branchLow.getObjectByName('trunk') as THREE.Mesh;
+    expect(trunkHigh.geometry.getAttribute('position').count).toBeGreaterThan(
+      trunkLow.geometry.getAttribute('position').count,
+    );
+
+    // User color override must neutralize baked vertex color hues to grayscale so custom hue tints accurately
+    const overriddenEl = {
+      ...bp.elements[0],
+      customMaterial: { color: '#ff33aa' },
+    };
+    const branchOvr = buildStylizedTree(overriddenEl, ctxHigh);
+    const ovrCanopy = branchOvr.getObjectByName('canopy') as THREE.Mesh;
+    const ovrCol = ovrCanopy.geometry.getAttribute('color');
+    let maxChromaDiff = 0;
+    for (let i = 0; i < ovrCol.count; i++) {
+      const r = ovrCol.getX(i);
+      const g = ovrCol.getY(i);
+      const b = ovrCol.getZ(i);
+      maxChromaDiff = Math.max(
+        maxChromaDiff,
+        Math.abs(r - g),
+        Math.abs(g - b),
+        Math.abs(r - b),
+      );
+    }
+    expect(maxChromaDiff).toBeLessThan(0.06);
+  });
+
+  it('builds painterly alpha-tested leaf-dab foliage clouds and hanging vines with spherical outward normals (Task 4, Review Focus #4)', () => {
+    const alphaTex = getSharedLeafDabAlphaMap();
+    expect(alphaTex).toBeInstanceOf(THREE.DataTexture);
+    const data = alphaTex.image.data as Uint8Array;
+    const size = alphaTex.image.width as number;
+    expect(size).toBeGreaterThanOrEqual(128);
+    // Corner pixel is transparent (0), center cluster pixel is opaque (>200)
+    expect(data[0]).toBeLessThan(20);
+    const midIdx = (Math.floor(size / 2) * size + Math.floor(size / 2)) * 4;
+    expect(data[midIdx]).toBeGreaterThan(200);
+
+    const bp = BuildingBlueprintSchema.parse({
+      slug: 'painterly-canopy',
+      name: 'Painterly Canopy',
+      footprint: { width: 4, depth: 4 },
+      elements: [
+        {
+          id: 'tr-vines',
+          name: 'Vine Oak',
+          type: 'stylized_tree',
+          category: 'foliage',
+          position: [0, 0, 0],
+          params: {
+            shape: 'branching',
+            height: 2.6,
+            branchCount: 5,
+            branchSpread: 0.85,
+            rootCount: 5,
+            hangingVines: true,
+            leafParticles: true,
+            seed: 21,
+          },
+        },
+      ],
+    });
+
+    const tree = buildStylizedTree(bp.elements[0], makeCtx(100));
+    assertNoNaNVertices(tree);
+
+    const leaves = tree.getObjectByName('canopy_leaves') as THREE.Mesh;
+    expect(leaves).toBeDefined();
+    const leafMat = leaves.material as THREE.MeshStandardMaterial;
+    expect(leafMat.alphaMap).toBe(alphaTex);
+    expect(leafMat.alphaTest).toBeGreaterThan(0.25);
+    expect(leafMat.side).toBe(THREE.DoubleSide);
+
+    const uvAttr = leaves.geometry.getAttribute('uv');
+    let minU = Infinity;
+    let maxU = -Infinity;
+    for (let i = 0; i < uvAttr.count; i++) {
+      minU = Math.min(minU, uvAttr.getX(i));
+      maxU = Math.max(maxU, uvAttr.getX(i));
+    }
+    expect(minU).toBeGreaterThanOrEqual(0);
+    expect(maxU).toBeLessThanOrEqual(1);
+    expect(leaves.geometry.getAttribute('position').count).toBeGreaterThan(800);
+
+    // Hanging vines present & grounded cleanly above y = 0, hidden at low detail
+    const vines = tree.getObjectByName('tree_hanging_vines') as THREE.Mesh;
+    expect(vines).toBeDefined();
+    expect(vines.visible).toBe(true);
+    const vineBox = new THREE.Box3().setFromObject(vines);
+    expect(vineBox.min.y).toBeGreaterThanOrEqual(0.02);
+
+    const treeLow = buildStylizedTree(bp.elements[0], makeCtx(30));
+    const vinesLow = treeLow.getObjectByName('tree_hanging_vines');
+    expect(vinesLow === undefined || vinesLow.visible === false).toBe(true);
+  });
+
+  it('grounds stylized_bush leaf-dab cards above y = 0, uses neutral grayscale on user color override, and invalidates vertex-color cache (Review Fixes #5 & #6)', () => {
+    const bp = BuildingBlueprintSchema.parse({
+      slug: 'bush-review-test',
+      name: 'Bush Review Test',
+      footprint: { width: 3, depth: 3 },
+      elements: [
+        {
+          id: 'bush-ovr',
+          name: 'White Bush',
+          type: 'stylized_bush',
+          category: 'foliage',
+          position: [0, 0, 0],
+          params: { radius: 0.35, heightScale: 0.9, lobes: 5, leafParticles: true, seed: 4 },
+        },
+      ],
+    });
+    const ovrCtx = makeCtx(100);
+    ovrCtx.materialOverrides = { grass: { color: '#ffffff' } };
+    const whiteBush = buildStylizedBush(bp.elements[0], ovrCtx);
+    assertNoNaNVertices(whiteBush);
+
+    for (const partName of ['canopy', 'canopy_leaves']) {
+      const m = whiteBush.getObjectByName(partName) as THREE.Mesh;
+      expect(m).toBeDefined();
+      const partBox = new THREE.Box3().setFromObject(m);
+      expect(partBox.min.y).toBeGreaterThanOrEqual(-1e-4);
+      const cAttr = m.geometry.getAttribute('color') as THREE.BufferAttribute;
+      for (let i = 0; i < Math.min(cAttr.count, 300); i++) {
+        expect(Math.abs(cAttr.getX(i) - cAttr.getY(i))).toBeLessThan(1e-4);
+        expect(Math.abs(cAttr.getY(i) - cAttr.getZ(i))).toBeLessThan(1e-4);
+      }
+    }
+
+    expect(
+      computeBakedVertexColorOverrideSig(
+        { type: 'stylized_bush', materialSlot: undefined, customMaterial: undefined },
+        {},
+      ),
+    ).toBe('0');
+    expect(
+      computeBakedVertexColorOverrideSig(
+        { type: 'stylized_bush', materialSlot: undefined, customMaterial: undefined },
+        { grass: { color: '#ffffff' } },
+      ),
+    ).toBe('1');
   });
 });

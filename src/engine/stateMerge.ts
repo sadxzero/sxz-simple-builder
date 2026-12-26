@@ -3,6 +3,7 @@ import {
   DEFAULT_DEFORM,
   DEFAULT_LIGHTING,
   createDefaultStudioState,
+  migrateLegacyMaterialOverride,
   type BlueprintElement,
   type BuildingBlueprint,
   type CustomMaterialOverride,
@@ -17,6 +18,7 @@ import {
   composeGroupChainElementTransform,
   getGroupAncestorChain,
   isCategoryGroupId,
+  mergeCustomMaterialOverrides,
   mergeGroupChainMaterials,
   resolveEffectiveGroups,
 } from './groupTransform';
@@ -30,6 +32,8 @@ export type EffectiveElement = BlueprintElement & {
   isUserAdded: boolean;
   userGroupId?: string;
   customMaterial?: CustomMaterialOverride;
+  /** Shared material owner key (e.g. `group:<groupId>`) when inheriting a group material with no element-own override. */
+  materialOwnerKey?: string;
   effectiveDeform?: Partial<DeformConfig>;
 };
 
@@ -79,7 +83,21 @@ function applyOverrideToElement(
       ? { ...(el.deform ?? {}), ...(override?.deform ?? {}) }
       : undefined;
 
-  const customMaterial = mergeGroupChainMaterials(groupChain, override?.customMaterial);
+  const hasOwnCustomMaterial = Boolean(el.customMaterial || override?.customMaterial);
+  let materialOwnerKey: string | undefined;
+  if (!hasOwnCustomMaterial && groupChain.length > 0) {
+    for (let i = groupChain.length - 1; i >= 0; i--) {
+      if (groupChain[i].customMaterial) {
+        materialOwnerKey = `group:${groupChain[i].id}`;
+        break;
+      }
+    }
+  }
+
+  const customMaterial = mergeGroupChainMaterials(
+    el.customMaterial ? [{ customMaterial: el.customMaterial }, ...groupChain] : groupChain,
+    override?.customMaterial,
+  );
   const immediateGroup = groupChain.length > 0 ? groupChain[groupChain.length - 1] : undefined;
   const hiddenByGroup = groupChain.some((g) => Boolean(g.hidden));
 
@@ -88,6 +106,7 @@ function applyOverrideToElement(
     params: mergedParams,
     name: override?.name ?? el.name,
     category: override?.category ?? el.category,
+    materialSlot: override?.materialSlot ?? el.materialSlot,
     minDetail: override?.minDetail ?? el.minDetail,
     maxDetail,
     effectivePosition,
@@ -98,6 +117,7 @@ function applyOverrideToElement(
     isUserAdded,
     ...(immediateGroup ? { userGroupId: immediateGroup.id } : {}),
     customMaterial,
+    ...(materialOwnerKey ? { materialOwnerKey } : {}),
     effectiveDeform,
   } as EffectiveElement;
 }
@@ -120,13 +140,11 @@ export function resolveMergedMaterialOverrides(
     if (!base) {
       merged[slot] = user;
     } else if (!user) {
-      merged[slot] = base;
+      merged[slot] = migrateLegacyMaterialOverride(base);
     } else {
-      merged[slot] = {
-        ...base,
-        ...user,
-        texture: user.texture ?? base.texture,
-      };
+      const normBase = migrateLegacyMaterialOverride(base);
+      const normUser = migrateLegacyMaterialOverride(user);
+      merged[slot] = mergeCustomMaterialOverrides(normBase, normUser) ?? normUser;
     }
   }
   return merged;
@@ -168,8 +186,12 @@ export function mergeBlueprintWithStudioState(
     studioState.materialOverrides,
   );
   for (const [slot, matOverride] of Object.entries(materialOverrides)) {
-    if (matOverride?.color) {
-      palette[slot] = matOverride.color;
+    const color =
+      matOverride?.colorLayer?.enabled === false
+        ? undefined
+        : (matOverride?.colorLayer?.color ?? matOverride?.color);
+    if (color) {
+      palette[slot] = color;
     }
   }
 
@@ -247,7 +269,17 @@ export function preserveValidOverrides(
     );
     keptUserGroups.set(groupId, { ...structuredClone(grp), memberIds: keptMembers });
   }
-  // Keep user groups with >=1 live member OR a surviving child subgroup
+  // Keep user groups with >=1 live member OR a surviving child subgroup (including auto-categories!)
+  const liveBlueprintAndUser = [...nextBlueprint.elements, ...keptUserElements].filter(
+    (e) => !nextOverrides[e.id]?.deleted,
+  );
+  const useGrpIds = liveBlueprintAndUser.some((e) => Boolean(e.groupId));
+  const activeCatIds = new Set<string>();
+  for (const el of liveBlueprintAndUser) {
+    const effCat = nextOverrides[el.id]?.category ?? el.category;
+    activeCatIds.add(useGrpIds && el.groupId ? `cat:grp:${el.groupId}` : `cat:type:${effCat}`);
+  }
+
   const survivingUserIds = new Set<string>();
   let progress = true;
   while (progress) {
@@ -256,7 +288,8 @@ export function preserveValidOverrides(
       if (survivingUserIds.has(gid)) continue;
       if (
         grp.memberIds.length > 0 ||
-        Array.from(survivingUserIds).some((kid) => keptUserGroups.get(kid)?.parentGroupId === gid)
+        Array.from(survivingUserIds).some((kid) => keptUserGroups.get(kid)?.parentGroupId === gid) ||
+        Array.from(activeCatIds).some((catId) => prevStudioState.groups?.[catId]?.parentGroupId === gid)
       ) {
         survivingUserIds.add(gid);
         progress = true;
@@ -268,15 +301,6 @@ export function preserveValidOverrides(
   }
 
   // Keep category group overrides whose blueprint category still has live elements or child subgroups
-  const liveBlueprintAndUser = [...nextBlueprint.elements, ...keptUserElements].filter(
-    (e) => !nextOverrides[e.id]?.deleted,
-  );
-  const useGrpIds = liveBlueprintAndUser.some((e) => Boolean(e.groupId));
-  const activeCatIds = new Set<string>();
-  for (const el of liveBlueprintAndUser) {
-    const effCat = nextOverrides[el.id]?.category ?? el.category;
-    activeCatIds.add(useGrpIds && el.groupId ? `cat:grp:${el.groupId}` : `cat:type:${effCat}`);
-  }
   for (const gid of survivingUserIds) {
     const pid = nextGroups[gid].parentGroupId;
     if (pid && isCategoryGroupId(pid)) activeCatIds.add(pid);
@@ -286,7 +310,7 @@ export function preserveValidOverrides(
       nextGroups[groupId] = structuredClone(grp);
     }
   }
-  // Drop dangling parentGroupId references on user groups
+  // Drop dangling parentGroupId references on all surviving groups
   for (const grp of Object.values(nextGroups)) {
     if (grp.parentGroupId && !nextGroups[grp.parentGroupId] && !activeCatIds.has(grp.parentGroupId)) {
       delete grp.parentGroupId;
@@ -361,6 +385,7 @@ function bakeMergedElements(
         isUserAdded: _isUserAdded,
         userGroupId,
         customMaterial,
+        materialOwnerKey: _materialOwnerKey,
         effectiveDeform,
         ...rest
       } = el;
@@ -397,6 +422,9 @@ function bakeMergedElements(
         rotation: bakedRot,
         scale: [composed.scale[0], composed.scale[1], composed.scale[2]] as Vec3,
         colorOverride: customMaterial?.color ?? rest.colorOverride,
+        ...(customMaterial && Object.keys(customMaterial).length > 0
+          ? { customMaterial: structuredClone(customMaterial) }
+          : {}),
         ...(effectiveDeform ? { deform: { ...effectiveDeform } } : {}),
       } as BlueprintElement;
     });

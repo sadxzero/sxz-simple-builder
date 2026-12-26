@@ -10,6 +10,7 @@ import { ElementsTab } from './ElementsTab';
 import { MaterialsTab } from './MaterialsTab';
 import { LightingTab } from './LightingTab';
 import { BlueprintMcpTab } from './BlueprintMcpTab';
+import { ParamSearchBar, ParamSearchResults } from './ParamSearchBar';
 
 const TABS: Array<{ id: InspectorTab; label: string }> = [
   { id: 'elements', label: 'Элементы' },
@@ -26,6 +27,7 @@ export const RightInspector: React.FC = React.memo(() => {
   const setActiveTab = useStudioStore((s) => s.setActiveTab);
 
   const [resizing, setResizing] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
   const dragRef = useRef<{ pointerId: number; startX: number; startWidth: number } | null>(null);
 
   useEffect(() => {
@@ -109,18 +111,24 @@ export const RightInspector: React.FC = React.memo(() => {
         />
       </div>
 
+      {/* Global Parameter Search Bar */}
+      <ParamSearchBar query={searchQuery} onQueryChange={setSearchQuery} />
+
       {/* Clean Underline Tabs */}
       <nav
         className="h-10 px-2 border-b border-white/[0.08] flex items-stretch shrink-0"
         aria-label="Разделы инспектора"
       >
         {TABS.map((tab) => {
-          const active = activeTab === tab.id;
+          const active = !searchQuery.trim() && activeTab === tab.id;
           return (
             <button
               key={tab.id}
               type="button"
-              onClick={() => setActiveTab(tab.id)}
+              onClick={() => {
+                setSearchQuery('');
+                setActiveTab(tab.id);
+              }}
               aria-current={active ? 'page' : undefined}
               className={`relative flex-1 flex items-center justify-center px-1 text-[12px] font-medium transition-colors cursor-pointer ${
                 active ? 'text-[#f2f3f5]' : 'text-[#686c77] hover:text-[#9ea2ad]'
@@ -135,12 +143,18 @@ export const RightInspector: React.FC = React.memo(() => {
         })}
       </nav>
 
-      {/* Tab Body */}
+      {/* Tab Body or Live Parameter Search Results */}
       <div className="flex-1 min-h-0 overflow-y-auto">
-        {activeTab === 'elements' && <ElementsTab />}
-        {activeTab === 'materials' && <MaterialsTab />}
-        {activeTab === 'lighting' && <LightingTab />}
-        {activeTab === 'blueprint' && <BlueprintMcpTab />}
+        {searchQuery.trim() ? (
+          <ParamSearchResults query={searchQuery} onClear={() => setSearchQuery('')} />
+        ) : (
+          <>
+            {activeTab === 'elements' && <ElementsTab />}
+            {activeTab === 'materials' && <MaterialsTab />}
+            {activeTab === 'lighting' && <LightingTab />}
+            {activeTab === 'blueprint' && <BlueprintMcpTab />}
+          </>
+        )}
       </div>
     </aside>
   );
