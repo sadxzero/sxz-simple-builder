@@ -1,18 +1,35 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Upload, Trash2, RefreshCw } from 'lucide-react';
+import { Upload, Trash2, RefreshCw, Lock } from 'lucide-react';
 import {
   DEFAULT_CUSTOM_TEXTURE_CONFIG,
+  applyCustomTextureParamPatch,
   type CustomTextureConfig,
+  type CustomTextureParamPatch,
+  type MaterialPbrBlendMode,
 } from '../types/blueprint';
 import { useStudioStore, type PBRPreviewMaps } from '../store/studioStore';
 import { ParamResetButton, isParamModified } from './ParamResetButton';
-import { EditableHexColor, EditableNumber } from './EditableNumber';
+import { EditableNumber } from './EditableNumber';
 
 interface TexturePBRPanelProps {
   targetKey: string;
   altKeys?: string[];
   texture?: CustomTextureConfig;
+  blendMode?: MaterialPbrBlendMode;
+  tintStrength?: number;
+  defaultBlendMode?: MaterialPbrBlendMode;
+  defaultTintStrength?: number;
+  colorLayerEnabled?: boolean;
+  embedded?: boolean;
+  /** Locks texture file upload/replace/delete (e.g. whole-scene mode) while keeping UV & Auto-PBR sliders active. */
+  lockTextureFile?: boolean;
+  texturedTargetCount?: number;
   onChangeTexture: (next: CustomTextureConfig | undefined) => void;
+  onPatchTextureParams?: (patch: CustomTextureParamPatch) => void;
+  onChangeBlendMode?: (mode: MaterialPbrBlendMode) => void;
+  onResetBlendMode?: () => void;
+  onChangeTintStrength?: (strength: number) => void;
+  onResetTintStrength?: () => void;
   onUploadFile: (file: File) => Promise<{ filename: string; url: string }>;
   onBeginBatch?: () => void;
   onEndBatch?: () => void;
@@ -244,7 +261,20 @@ export const TexturePBRPanel: React.FC<TexturePBRPanelProps> = React.memo(({
   targetKey,
   altKeys = [],
   texture,
+  blendMode = 'multiply',
+  tintStrength = 0.35,
+  defaultBlendMode = 'multiply',
+  defaultTintStrength = 0.35,
+  colorLayerEnabled = true,
+  embedded = false,
+  lockTextureFile = false,
+  texturedTargetCount,
   onChangeTexture,
+  onPatchTextureParams,
+  onChangeBlendMode,
+  onResetBlendMode,
+  onChangeTintStrength,
+  onResetTintStrength,
   onUploadFile,
   onBeginBatch,
   onEndBatch,
@@ -334,114 +364,148 @@ export const TexturePBRPanel: React.FC<TexturePBRPanelProps> = React.memo(({
     }
   };
 
-  const patchTexture = (patch: Partial<CustomTextureConfig>) => {
+  const patchTextureParam = (patch: CustomTextureParamPatch) => {
     if (!texture) return;
-    onChangeTexture({ ...texture, ...patch });
+    if (onPatchTextureParams) {
+      onPatchTextureParams(patch);
+      return;
+    }
+    onChangeTexture(applyCustomTextureParamPatch(texture, patch));
   };
 
-  return (
-    <section className="p-3 space-y-3">
-      <div className="flex items-center justify-between">
-        <span className="text-[12px] font-medium text-[#f2f3f5]">Текстура и авто-PBR</span>
-        {texture && (
-          <div className="flex items-center gap-0.5">
-            <button
-              type="button"
-              onClick={() => fileInputRef.current?.click()}
-              className="h-6 w-6 rounded flex items-center justify-center text-[#9ea2ad] hover:text-[#f2f3f5] hover:bg-white/[0.06] cursor-pointer"
-              title="Заменить текстуру"
-              aria-label="Заменить текстуру"
-            >
-              <RefreshCw className="w-3.5 h-3.5" strokeWidth={1.5} />
-            </button>
-            <button
-              type="button"
-              onClick={() => onChangeTexture(undefined)}
-              className="h-6 w-6 rounded flex items-center justify-center text-[#9ea2ad] hover:text-[#e06c75] hover:bg-white/[0.06] cursor-pointer"
-              title="Удалить текстуру"
-              aria-label="Удалить текстуру"
-            >
-              <Trash2 className="w-3.5 h-3.5" strokeWidth={1.5} />
-            </button>
-          </div>
-        )}
-      </div>
-
-      <input
-        ref={fileInputRef}
-        type="file"
-        accept="image/png,image/jpeg,image/webp"
-        className="hidden"
-        onChange={(e) => {
-          void handleFile(e.target.files?.[0]);
-          e.target.value = '';
-        }}
-      />
-
-      {/* Drag & Drop Upload Zone */}
-      <div
-        onClick={() => fileInputRef.current?.click()}
-        onDragOver={(e) => {
-          e.preventDefault();
-          setDragging(true);
-        }}
-        onDragLeave={() => setDragging(false)}
-        onDrop={(e) => {
-          e.preventDefault();
-          setDragging(false);
-          void handleFile(e.dataTransfer.files?.[0]);
-        }}
-        className={`rounded-lg border border-dashed px-3 py-3 text-center cursor-pointer transition-colors ${
-          dragging
-            ? 'bg-[#262932] border-[#5b8ef0] text-[#f2f3f5]'
-            : 'bg-[#111215] border-white/[0.12] hover:border-white/[0.22] text-[#9ea2ad]'
-        }`}
-      >
-        <div className="flex flex-col items-center gap-1">
-          <Upload className="w-4 h-4 text-[#9ea2ad]" strokeWidth={1.5} />
-          <div className="text-[12px] font-medium text-[#f2f3f5]">
-            {uploading
-              ? 'Генерация PBR-карт...'
-              : texture
-                ? 'Заменить текстуру'
-                : 'Загрузить PNG / JPEG'}
-          </div>
-          <div className="text-[11px] text-[#686c77]">
-            Автогенерация Normal, Rough, AO и Height
+  const inner = (
+    <div className={embedded ? 'space-y-3' : 'p-3 space-y-3'}>
+      {lockTextureFile ? (
+        <div className="rounded-lg bg-[#111215] border border-white/[0.08] px-2.5 py-2 flex items-start gap-2">
+          <Lock className="w-3.5 h-3.5 text-[#9ea2ad] shrink-0 mt-0.5" strokeWidth={1.5} />
+          <div className="text-[10.5px] leading-relaxed text-[#9ea2ad]">
+            {texture ? (
+              <>
+                <span className="text-[#f2f3f5] font-medium">
+                  Текстуры закреплены за своими материалами
+                  {texturedTargetCount !== undefined && texturedTargetCount > 0
+                    ? ` (${texturedTargetCount})`
+                    : ''}
+                  .
+                </span>{' '}
+                Ползунки ниже меняют UV и авто-PBR для всех элементов с текстурой без замены файлов.
+              </>
+            ) : (
+              <span>
+                В сцене нет назначенных PBR-текстур. Выберите конкретный материал в палитре или элемент во вьюпорте, чтобы загрузить файл.
+              </span>
+            )}
           </div>
         </div>
-      </div>
+      ) : (
+        <>
+          <div className="flex items-center justify-between">
+            <span className={embedded ? 'text-[11px] font-medium text-[#9ea2ad]' : 'text-[12px] font-medium text-[#f2f3f5]'}>
+              {embedded ? 'Файл текстуры' : 'Текстура и авто-PBR'}
+            </span>
+            {texture && (
+              <div className="flex items-center gap-0.5">
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="h-6 w-6 rounded flex items-center justify-center text-[#9ea2ad] hover:text-[#f2f3f5] hover:bg-white/[0.06] cursor-pointer"
+                  title="Заменить текстуру"
+                  aria-label="Заменить текстуру"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" strokeWidth={1.5} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onChangeTexture(undefined)}
+                  className="h-6 w-6 rounded flex items-center justify-center text-[#9ea2ad] hover:text-[#e06c75] hover:bg-white/[0.06] cursor-pointer"
+                  title="Удалить текстуру"
+                  aria-label="Удалить текстуру"
+                >
+                  <Trash2 className="w-3.5 h-3.5" strokeWidth={1.5} />
+                </button>
+              </div>
+            )}
+          </div>
+
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/png,image/jpeg,image/webp"
+            className="hidden"
+            onChange={(e) => {
+              void handleFile(e.target.files?.[0]);
+              e.target.value = '';
+            }}
+          />
+
+          {/* Drag & Drop Upload Zone */}
+          <div
+            onClick={() => fileInputRef.current?.click()}
+            onDragOver={(e) => {
+              e.preventDefault();
+              setDragging(true);
+            }}
+            onDragLeave={() => setDragging(false)}
+            onDrop={(e) => {
+              e.preventDefault();
+              setDragging(false);
+              void handleFile(e.dataTransfer.files?.[0]);
+            }}
+            className={`rounded-lg border border-dashed px-3 py-3 text-center cursor-pointer transition-colors ${
+              dragging
+                ? 'bg-[#262932] border-[#5b8ef0] text-[#f2f3f5]'
+                : 'bg-[#111215] border-white/[0.12] hover:border-white/[0.22] text-[#9ea2ad]'
+            }`}
+          >
+            <div className="flex flex-col items-center gap-1">
+              <Upload className="w-4 h-4 text-[#9ea2ad]" strokeWidth={1.5} />
+              <div className="text-[12px] font-medium text-[#f2f3f5]">
+                {uploading
+                  ? 'Генерация PBR-карт...'
+                  : texture
+                    ? 'Заменить текстуру'
+                    : 'Загрузить PNG / JPEG'}
+              </div>
+              <div className="text-[11px] text-[#686c77]">
+                Автогенерация Normal, Rough, AO и Height
+              </div>
+            </div>
+          </div>
+        </>
+      )}
 
       {texture && (
         <div className="space-y-4 pt-1">
-          {/* 5-Tile PBR Map Strip */}
-          <div className="grid grid-cols-5 gap-1.5">
-            {[
-              { label: 'Albedo', src: texture.url },
-              { label: 'Normal', src: activePreviews?.normal },
-              { label: 'Rough', src: activePreviews?.roughness },
-              { label: 'AO', src: activePreviews?.ao },
-              { label: 'Height', src: activePreviews?.height },
-            ].map((item) => (
-              <div key={item.label} className="space-y-1 text-center">
-                <div className="aspect-square rounded-md overflow-hidden bg-[#111215] border border-white/[0.08]">
-                  {item.src ? (
-                    <img
-                      src={item.src}
-                      alt={item.label}
-                      className="w-full h-full object-cover block"
-                    />
-                  ) : (
-                    <div className="w-full h-full bg-[#1d1f25]" />
-                  )}
+          {/* 5-Tile PBR Map Strip (hidden when texture files are locked across multiple materials) */}
+          {!lockTextureFile && (
+            <div className="grid grid-cols-5 gap-1.5">
+              {[
+                { label: 'Albedo', src: texture.url },
+                { label: 'Normal', src: activePreviews?.normal },
+                { label: 'Rough', src: activePreviews?.roughness },
+                { label: 'AO', src: activePreviews?.ao },
+                { label: 'Height', src: activePreviews?.height },
+              ].map((item) => (
+                <div key={item.label} className="space-y-1 text-center">
+                  <div className="aspect-square rounded-md overflow-hidden bg-[#111215] border border-white/[0.08]">
+                    {item.src ? (
+                      <img
+                        src={item.src}
+                        alt={item.label}
+                        className="w-full h-full object-cover block"
+                      />
+                    ) : (
+                      <div className="w-full h-full bg-[#1d1f25]" />
+                    )}
+                  </div>
+                  <div className="text-[10px] text-[#686c77] truncate">{item.label}</div>
                 </div>
-                <div className="text-[10px] text-[#686c77] truncate">{item.label}</div>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
 
           {/* UV Mapping */}
-          <div className="space-y-2.5 pt-3 border-t border-white/[0.08]">
+          <div className={`space-y-2.5 ${lockTextureFile ? '' : 'pt-3 border-t border-white/[0.08]'}`}>
             <div className="text-[11px] font-medium text-[#9ea2ad]">UV-развёртка</div>
             <div className="grid grid-cols-2 gap-x-3 gap-y-2.5">
               <CompactSlider
@@ -456,11 +520,9 @@ export const TexturePBRPanel: React.FC<TexturePBRPanelProps> = React.memo(({
                 decimals={1}
                 onBeginBatch={onBeginBatch}
                 onEndBatch={onEndBatch}
-                onChange={(v) => patchTexture({ repeat: [v, texture.repeat[1]] })}
+                onChange={(v) => patchTextureParam({ repeatX: v })}
                 onReset={() =>
-                  patchTexture({
-                    repeat: [DEFAULT_CUSTOM_TEXTURE_CONFIG.repeat[0], texture.repeat[1]],
-                  })
+                  patchTextureParam({ repeatX: DEFAULT_CUSTOM_TEXTURE_CONFIG.repeat[0] })
                 }
               />
               <CompactSlider
@@ -475,11 +537,9 @@ export const TexturePBRPanel: React.FC<TexturePBRPanelProps> = React.memo(({
                 decimals={1}
                 onBeginBatch={onBeginBatch}
                 onEndBatch={onEndBatch}
-                onChange={(v) => patchTexture({ repeat: [texture.repeat[0], v] })}
+                onChange={(v) => patchTextureParam({ repeatY: v })}
                 onReset={() =>
-                  patchTexture({
-                    repeat: [texture.repeat[0], DEFAULT_CUSTOM_TEXTURE_CONFIG.repeat[1]],
-                  })
+                  patchTextureParam({ repeatY: DEFAULT_CUSTOM_TEXTURE_CONFIG.repeat[1] })
                 }
               />
               <CompactSlider
@@ -492,11 +552,9 @@ export const TexturePBRPanel: React.FC<TexturePBRPanelProps> = React.memo(({
                 step={0.02}
                 onBeginBatch={onBeginBatch}
                 onEndBatch={onEndBatch}
-                onChange={(v) => patchTexture({ offset: [v, texture.offset[1]] })}
+                onChange={(v) => patchTextureParam({ offsetX: v })}
                 onReset={() =>
-                  patchTexture({
-                    offset: [DEFAULT_CUSTOM_TEXTURE_CONFIG.offset[0], texture.offset[1]],
-                  })
+                  patchTextureParam({ offsetX: DEFAULT_CUSTOM_TEXTURE_CONFIG.offset[0] })
                 }
               />
               <CompactSlider
@@ -509,11 +567,9 @@ export const TexturePBRPanel: React.FC<TexturePBRPanelProps> = React.memo(({
                 step={0.02}
                 onBeginBatch={onBeginBatch}
                 onEndBatch={onEndBatch}
-                onChange={(v) => patchTexture({ offset: [texture.offset[0], v] })}
+                onChange={(v) => patchTextureParam({ offsetY: v })}
                 onReset={() =>
-                  patchTexture({
-                    offset: [texture.offset[0], DEFAULT_CUSTOM_TEXTURE_CONFIG.offset[1]],
-                  })
+                  patchTextureParam({ offsetY: DEFAULT_CUSTOM_TEXTURE_CONFIG.offset[1] })
                 }
               />
             </div>
@@ -531,8 +587,8 @@ export const TexturePBRPanel: React.FC<TexturePBRPanelProps> = React.memo(({
               suffix="°"
               onBeginBatch={onBeginBatch}
               onEndBatch={onEndBatch}
-              onChange={(deg) => patchTexture({ rotation: (deg * Math.PI) / 180 })}
-              onReset={() => patchTexture({ rotation: DEFAULT_CUSTOM_TEXTURE_CONFIG.rotation })}
+              onChange={(deg) => patchTextureParam({ rotation: (deg * Math.PI) / 180 })}
+              onReset={() => patchTextureParam({ rotation: DEFAULT_CUSTOM_TEXTURE_CONFIG.rotation })}
             />
           </div>
 
@@ -554,9 +610,11 @@ export const TexturePBRPanel: React.FC<TexturePBRPanelProps> = React.memo(({
                   decimals={1}
                   onBeginBatch={onBeginBatch}
                   onEndBatch={onEndBatch}
-                  onChange={(v) => patchTexture({ normalStrength: v })}
+                  onChange={(v) => patchTextureParam({ normalStrength: v })}
                   onReset={() =>
-                    patchTexture({ normalStrength: DEFAULT_CUSTOM_TEXTURE_CONFIG.normalStrength })
+                    patchTextureParam({
+                      normalStrength: DEFAULT_CUSTOM_TEXTURE_CONFIG.normalStrength,
+                    })
                   }
                 />
               </div>
@@ -564,7 +622,7 @@ export const TexturePBRPanel: React.FC<TexturePBRPanelProps> = React.memo(({
                 <input
                   type="checkbox"
                   checked={texture.normalInvertY}
-                  onChange={(e) => patchTexture({ normalInvertY: e.target.checked })}
+                  onChange={(e) => patchTextureParam({ normalInvertY: e.target.checked })}
                   className="studio-check"
                 />
                 <span>Инв. Y</span>
@@ -574,7 +632,9 @@ export const TexturePBRPanel: React.FC<TexturePBRPanelProps> = React.memo(({
                     DEFAULT_CUSTOM_TEXTURE_CONFIG.normalInvertY,
                   )}
                   onReset={() =>
-                    patchTexture({ normalInvertY: DEFAULT_CUSTOM_TEXTURE_CONFIG.normalInvertY })
+                    patchTextureParam({
+                      normalInvertY: DEFAULT_CUSTOM_TEXTURE_CONFIG.normalInvertY,
+                    })
                   }
                   label="Инверсия Y"
                   defaultLabel="Выкл"
@@ -594,9 +654,11 @@ export const TexturePBRPanel: React.FC<TexturePBRPanelProps> = React.memo(({
                 step={0.02}
                 onBeginBatch={onBeginBatch}
                 onEndBatch={onEndBatch}
-                onChange={(v) => patchTexture({ roughnessLevel: v })}
+                onChange={(v) => patchTextureParam({ roughnessLevel: v })}
                 onReset={() =>
-                  patchTexture({ roughnessLevel: DEFAULT_CUSTOM_TEXTURE_CONFIG.roughnessLevel })
+                  patchTextureParam({
+                    roughnessLevel: DEFAULT_CUSTOM_TEXTURE_CONFIG.roughnessLevel,
+                  })
                 }
               />
               <CompactSlider
@@ -609,9 +671,9 @@ export const TexturePBRPanel: React.FC<TexturePBRPanelProps> = React.memo(({
                 step={0.05}
                 onBeginBatch={onBeginBatch}
                 onEndBatch={onEndBatch}
-                onChange={(v) => patchTexture({ roughnessContrast: v })}
+                onChange={(v) => patchTextureParam({ roughnessContrast: v })}
                 onReset={() =>
-                  patchTexture({
+                  patchTextureParam({
                     roughnessContrast: DEFAULT_CUSTOM_TEXTURE_CONFIG.roughnessContrast,
                   })
                 }
@@ -626,9 +688,9 @@ export const TexturePBRPanel: React.FC<TexturePBRPanelProps> = React.memo(({
                 step={0.05}
                 onBeginBatch={onBeginBatch}
                 onEndBatch={onEndBatch}
-                onChange={(v) => patchTexture({ aoStrength: v })}
+                onChange={(v) => patchTextureParam({ aoStrength: v })}
                 onReset={() =>
-                  patchTexture({ aoStrength: DEFAULT_CUSTOM_TEXTURE_CONFIG.aoStrength })
+                  patchTextureParam({ aoStrength: DEFAULT_CUSTOM_TEXTURE_CONFIG.aoStrength })
                 }
               />
               <CompactSlider
@@ -642,35 +704,89 @@ export const TexturePBRPanel: React.FC<TexturePBRPanelProps> = React.memo(({
                 step={0.005}
                 onBeginBatch={onBeginBatch}
                 onEndBatch={onEndBatch}
-                onChange={(v) => patchTexture({ bumpScale: v })}
+                onChange={(v) => patchTextureParam({ bumpScale: v })}
                 onReset={() =>
-                  patchTexture({ bumpScale: DEFAULT_CUSTOM_TEXTURE_CONFIG.bumpScale })
+                  patchTextureParam({ bumpScale: DEFAULT_CUSTOM_TEXTURE_CONFIG.bumpScale })
                 }
               />
             </div>
 
-            <div className="pt-1 flex items-center justify-between gap-2">
-              <span className="text-[11px] text-[#9ea2ad] truncate">Оттенок текстуры</span>
-              <div className="flex items-center gap-1.5 shrink-0">
-                <ParamResetButton
-                  modified={isParamModified(texture.tint, DEFAULT_CUSTOM_TEXTURE_CONFIG.tint)}
-                  onReset={() => patchTexture({ tint: DEFAULT_CUSTOM_TEXTURE_CONFIG.tint })}
-                  label="Оттенок"
-                  defaultLabel={DEFAULT_CUSTOM_TEXTURE_CONFIG.tint}
-                  paramId="texture.tint"
-                />
-                <EditableHexColor
-                  value={texture.tint}
-                  fallback="#ffffff"
-                  compact
-                  onChange={(tint) => patchTexture({ tint })}
-                  ariaLabel="Оттенок текстуры"
-                />
+            {onChangeBlendMode && (
+              <div className="pt-2 border-t border-white/[0.08] space-y-2.5">
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="text-[#9ea2ad]">Режим смешивания</span>
+                    <ParamResetButton
+                      modified={blendMode !== defaultBlendMode}
+                      onReset={() =>
+                        onResetBlendMode ? onResetBlendMode() : onChangeBlendMode(defaultBlendMode)
+                      }
+                      label="Режим смешивания"
+                      defaultLabel={defaultBlendMode === 'replace' ? 'Замена' : 'Умножение'}
+                      paramId="pbrLayer.blendMode"
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-1 p-0.5 rounded-lg bg-[#111215] border border-white/[0.08]">
+                    {([
+                      { id: 'replace' as const, label: 'Замена' },
+                      { id: 'multiply' as const, label: 'Умножение' },
+                    ]).map((opt) => {
+                      const active = blendMode === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => onChangeBlendMode(opt.id)}
+                          className={`h-6 rounded-md text-[10.5px] font-medium transition-colors cursor-pointer ${
+                            active
+                              ? 'bg-[#262932] text-[#f2f3f5]'
+                              : 'text-[#9ea2ad] hover:text-[#f2f3f5]'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {blendMode === 'multiply' && onChangeTintStrength && (
+                  <div className="space-y-1">
+                    <CompactSlider
+                      label="Сила тонировки"
+                      value={tintStrength}
+                      defaultValue={defaultTintStrength}
+                      defaultLabel={`${Math.round(defaultTintStrength * 100)}%`}
+                      paramId="pbrLayer.tintStrength"
+                      min={0}
+                      max={1}
+                      step={0.05}
+                      decimals={0}
+                      displayScale={100}
+                      suffix="%"
+                      onBeginBatch={onBeginBatch}
+                      onEndBatch={onEndBatch}
+                      onChange={onChangeTintStrength}
+                      onReset={() =>
+                        onResetTintStrength
+                          ? onResetTintStrength()
+                          : onChangeTintStrength(defaultTintStrength)
+                      }
+                    />
+                    {!colorLayerEnabled && (
+                      <div className="text-[10px] text-[#686c77]">
+                        Слой «Цвет и градиент» выключен — текстура показана без тонировки.
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
-            </div>
+            )}
           </div>
         </div>
       )}
-    </section>
+    </div>
   );
+
+  return embedded ? inner : <section>{inner}</section>;
 });

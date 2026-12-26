@@ -17,6 +17,7 @@ import {
 } from './bevelUtils';
 import {
   getPaletteHex,
+  hasMaterialColorOverrideOrDisabled,
   resolveElementMaterial,
   type BuildableElement,
   type GeometryBuildContext,
@@ -142,6 +143,7 @@ function appendLeafDabCard(
   normOut: number[],
   uvOut: number[],
   colOut: number[],
+  seedOut: number[],
   origin: THREE.Vector3,
   quat: THREE.Quaternion,
   width: number,
@@ -149,6 +151,9 @@ function appendLeafDabCard(
   centroid: THREE.Vector3,
   baseColor: THREE.Color,
   tipColor: THREE.Color,
+  leafSeedX: number,
+  lobeSeedY: number,
+  crownHeightZ: number,
   minVertexY: number = 0.005,
 ): void {
   const hw = width * 0.5;
@@ -205,6 +210,8 @@ function appendLeafDabCard(
         Math.max(0, Math.min(1, tmpCol.g)),
         Math.max(0, Math.min(1, tmpCol.b)),
       );
+      const localCrownZ = Math.max(0, Math.min(1, crownHeightZ + (c.tipW - 0.5) * 0.08));
+      seedOut.push(leafSeedX, lobeSeedY, localCrownZ);
     }
   }
 }
@@ -237,6 +244,10 @@ export function createLeafClusterParticlesGeometry(
   const normOut: number[] = [];
   const uvOut: number[] = [];
   const colOut: number[] = [];
+  const seedOut: number[] = [];
+  const seedRng = mulberry32(
+    Math.abs(Math.round(centroid.x * 97 + centroid.y * 193 + centroid.z * 389 + lobes.length * 71)) + 17,
+  );
 
   const targetTotal = Math.round(
     (shape === 'cypress'
@@ -268,6 +279,7 @@ export function createLeafClusterParticlesGeometry(
     const count = perLobe;
     const phase = rng() * Math.PI * 2;
     const lobeScale = (lobe.rx + lobe.ry + lobe.rz) / 3;
+    const lobeSeedY = seedRng();
 
     for (let i = 0; i < count; i++) {
       const u = (i + 0.5) / count;
@@ -354,12 +366,15 @@ export function createLeafClusterParticlesGeometry(
         leafTip.g = Math.min(1, leafTip.g * 1.06);
       }
 
+      const leafSeedX = seedRng();
+
       // Primary tangential painterly card
       appendLeafDabCard(
         posOut,
         normOut,
         uvOut,
         colOut,
+        seedOut,
         origin,
         quat,
         cardW,
@@ -367,6 +382,9 @@ export function createLeafClusterParticlesGeometry(
         centroid,
         leafBase,
         leafTip,
+        leafSeedX,
+        lobeSeedY,
+        hFrac,
       );
 
       // Add a crossed depth card on ~55% of outer tufts so top & oblique views stay dense and volumetric!
@@ -378,6 +396,7 @@ export function createLeafClusterParticlesGeometry(
           normOut,
           uvOut,
           colOut,
+          seedOut,
           origin,
           quat2,
           cardW * 0.92,
@@ -385,6 +404,9 @@ export function createLeafClusterParticlesGeometry(
           centroid,
           leafBase,
           leafTip,
+          leafSeedX,
+          lobeSeedY,
+          hFrac,
         );
       }
     }
@@ -395,6 +417,7 @@ export function createLeafClusterParticlesGeometry(
   geo.setAttribute('normal', new THREE.Float32BufferAttribute(normOut, 3));
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvOut, 2));
   geo.setAttribute('color', new THREE.Float32BufferAttribute(colOut, 3));
+  geo.setAttribute('aLeafSeed', new THREE.Float32BufferAttribute(seedOut, 3));
   return sanitizeGeometry(geo);
 }
 
@@ -418,6 +441,8 @@ function createHangingVinesGeometry(
   const normOut: number[] = [];
   const uvOut: number[] = [];
   const colOut: number[] = [];
+  const seedOut: number[] = [];
+  const seedRng = mulberry32(Math.abs(Math.round(trunkH * 503 + lobes.length * 97)) + 43);
 
   if (lobes.length === 0) {
     const empty = new THREE.BufferGeometry();
@@ -425,6 +450,7 @@ function createHangingVinesGeometry(
     empty.setAttribute('normal', new THREE.Float32BufferAttribute([], 3));
     empty.setAttribute('uv', new THREE.Float32BufferAttribute([], 2));
     empty.setAttribute('color', new THREE.Float32BufferAttribute([], 3));
+    empty.setAttribute('aLeafSeed', new THREE.Float32BufferAttribute([], 3));
     return empty;
   }
 
@@ -438,6 +464,7 @@ function createHangingVinesGeometry(
 
   for (let v = 0; v < vineCount; v++) {
     const lobe = lobes[v % lobes.length];
+    const vineSeedY = seedRng();
     const ang = rng() * Math.PI * 2;
     const startX = lobe.cx + Math.cos(ang) * lobe.rx * (0.68 + rng() * 0.28);
     const startZ = lobe.cz + Math.sin(ang) * lobe.rz * (0.68 + rng() * 0.28);
@@ -475,11 +502,15 @@ function createHangingVinesGeometry(
         tipC.g = Math.min(1, tipC.g * 1.08);
       }
 
+      const vineLeafX = seedRng();
+      const vineCrownZ = Math.max(0, Math.min(1, (1 - f) * 0.65));
+
       appendLeafDabCard(
         posOut,
         normOut,
         uvOut,
         colOut,
+        seedOut,
         origin,
         quat,
         cardS,
@@ -487,6 +518,9 @@ function createHangingVinesGeometry(
         centroid,
         baseC,
         tipC,
+        vineLeafX,
+        vineSeedY,
+        vineCrownZ,
       );
       crossQ.setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI * 0.5);
       appendLeafDabCard(
@@ -494,6 +528,7 @@ function createHangingVinesGeometry(
         normOut,
         uvOut,
         colOut,
+        seedOut,
         origin,
         quat.clone().multiply(crossQ),
         cardS * 0.92,
@@ -501,6 +536,9 @@ function createHangingVinesGeometry(
         centroid,
         baseC,
         tipC,
+        vineLeafX,
+        vineSeedY,
+        vineCrownZ,
       );
     }
   }
@@ -510,6 +548,7 @@ function createHangingVinesGeometry(
   geo.setAttribute('normal', new THREE.Float32BufferAttribute(normOut, 3));
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvOut, 2));
   geo.setAttribute('color', new THREE.Float32BufferAttribute(colOut, 3));
+  geo.setAttribute('aLeafSeed', new THREE.Float32BufferAttribute(seedOut, 3));
   return sanitizeGeometry(geo);
 }
 
@@ -544,6 +583,8 @@ export function createGrassTuftsGeometry(
   const normOut: number[] = [];
   const uvOut: number[] = [];
   const colOut: number[] = [];
+  const seedOut: number[] = [];
+  const seedRng = mulberry32(placements.length * 1013 + 59);
 
   const ab = new THREE.Vector3();
   const ac = new THREE.Vector3();
@@ -557,8 +598,10 @@ export function createGrassTuftsGeometry(
     const nBlades = minBlades + Math.floor(rng() * (maxBlades - minBlades + 1));
     const startAng = rng() * Math.PI * 2;
     const tuftShade = 0.92 + rng() * 0.16;
+    const tuftSeedY = seedRng();
 
     for (let b = 0; b < nBlades; b++) {
+      const bladeSeedX = seedRng();
       const ang = startAng + (b / nBlades) * Math.PI * 2 + (rng() - 0.5) * 0.55;
       const h = baseH * scale * (0.72 + rng() * 0.58);
       const w = baseW * scale * (0.8 + rng() * 0.35);
@@ -603,6 +646,7 @@ export function createGrassTuftsGeometry(
         [tx, ty, tz], // 6: sharp sunlit blade tip
       ];
       const vCols = [rootCol, rootCol, rootCol, midCol, midCol, midCol, tipCol];
+      const vCrownHeights = [0.0, 0.0, 0.0, 0.55, 0.55, 0.55, 1.0];
 
       // 9 outward triangles covering lower prism + upper pointed tip pyramid
       const tris: [number, number, number][] = [
@@ -647,6 +691,7 @@ export function createGrassTuftsGeometry(
             Math.max(0, Math.min(1, c.g * tuftShade)),
             Math.max(0, Math.min(1, c.b * tuftShade)),
           );
+          seedOut.push(bladeSeedX, tuftSeedY, vCrownHeights[idx]);
         }
       }
     }
@@ -657,6 +702,7 @@ export function createGrassTuftsGeometry(
   geo.setAttribute('normal', new THREE.Float32BufferAttribute(normOut, 3));
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvOut, 2));
   geo.setAttribute('color', new THREE.Float32BufferAttribute(colOut, 3));
+  geo.setAttribute('aLeafSeed', new THREE.Float32BufferAttribute(seedOut, 3));
   return sanitizeGeometry(geo);
 }
 
@@ -1108,8 +1154,9 @@ export function buildStylizedTree(
           : totalH * 0.48;
 
   // 1. Curved Tapered Trunk with Flared Roots (or full branching bough skeleton)
+  const hasUserWoodColor = hasMaterialColorOverrideOrDisabled(ctx.materialOverrides?.wood);
   const woodMat = ctx.materials.getMaterial('wood', {
-    colorOverride: p.trunkColor,
+    colorOverride: hasUserWoodColor ? undefined : p.trunkColor,
     customMaterial: ctx.materialOverrides?.wood,
     vertexColors: true,
   });
@@ -1151,6 +1198,7 @@ export function buildStylizedTree(
 
   const lobeSpecs: CanopyLobeSpec[] = [];
   const lobeGeos: THREE.BufferGeometry[] = [];
+  const lobeSeedRng = mulberry32((p.seed ?? 1) * 31337 + 19);
   const wSegs = ctx.detailLevel >= 50 ? 16 : 12;
   const hSegs = ctx.detailLevel >= 50 ? 12 : 9;
 
@@ -1167,6 +1215,16 @@ export function buildStylizedTree(
     geo.scale(rx * coreShrink, ry * coreShrink, rz * coreShrink);
     geo.translate(cx, cy, cz);
     applyWorldBoxUVs(geo, 1.5);
+    const lSeedX = lobeSeedRng();
+    const lSeedY = lobeSeedRng();
+    const vCount = geo.getAttribute('position').count;
+    const seeds = new Float32Array(vCount * 3);
+    for (let vi = 0; vi < vCount; vi++) {
+      seeds[vi * 3] = lSeedX;
+      seeds[vi * 3 + 1] = lSeedY;
+      seeds[vi * 3 + 2] = 0.5;
+    }
+    geo.setAttribute('aLeafSeed', new THREE.Float32BufferAttribute(seeds, 3));
     lobeGeos.push(geo);
   };
 
@@ -1293,6 +1351,16 @@ export function buildStylizedTree(
   const canopyGeo = mergeGeometriesSafe(lobeGeos);
   canopyGeo.computeBoundingBox();
   const bbox = canopyGeo.boundingBox!;
+  const canopySeedAttr = canopyGeo.getAttribute('aLeafSeed') as THREE.BufferAttribute | undefined;
+  if (canopySeedAttr) {
+    const cPos = canopyGeo.getAttribute('position');
+    const cSpanY = Math.max(1e-5, bbox.max.y - bbox.min.y);
+    for (let vi = 0; vi < cPos.count; vi++) {
+      const hNorm = Math.max(0, Math.min(1, (cPos.getY(vi) - bbox.min.y) / cSpanY));
+      canopySeedAttr.setZ(vi, hNorm);
+    }
+    canopySeedAttr.needsUpdate = true;
+  }
   const centroid = new THREE.Vector3();
   bbox.getCenter(centroid);
   centroid.y = THREE.MathUtils.lerp(bbox.min.y, canopyCenterY, 0.78);
@@ -1300,9 +1368,9 @@ export function buildStylizedTree(
   applyRadialOutwardNormals(canopyGeo, centroid, 0.68, 0.14);
 
   const effectiveFoliageSlot = element.materialSlot ?? 'foliage';
-  const hasUserFoliageColor = Boolean(
-    element.customMaterial?.color || ctx.materialOverrides?.[effectiveFoliageSlot]?.color,
-  );
+  const hasUserFoliageColor =
+    hasMaterialColorOverrideOrDisabled(element.customMaterial) ||
+    hasMaterialColorOverrideOrDisabled(ctx.materialOverrides?.[effectiveFoliageSlot]);
   const hasExplicitRamp =
     Boolean(p.canopyTipColor || p.canopyShadowColor) && !hasUserFoliageColor;
 
@@ -1328,14 +1396,14 @@ export function buildStylizedTree(
       vertexColors: true,
     });
   } else if (hasUserFoliageColor) {
-    // Pure neutral luminance gradient when user overrides foliage color so custom hues tint faithfully
+    // Pure neutral luminance gradient when user overrides or disables Layer 1 foliage color so custom hues / white clay render faithfully
     botCol = new THREE.Color(0.52, 0.52, 0.52);
     midCol = new THREE.Color(0.86, 0.86, 0.86);
     topCol = new THREE.Color(1.0, 1.0, 1.0);
     applyVerticalVertexGradient(canopyGeo, botCol, midCol, topCol, bbox.min.y, bbox.max.y);
     canopyMat = resolveElementMaterial(element, ctx, 'foliage', {
       isPrimary: true,
-      colorOverride: p.canopyColor ?? element.colorOverride,
+      colorOverride: undefined,
       vertexColors: true,
     });
   } else {
@@ -1355,7 +1423,11 @@ export function buildStylizedTree(
 
   const leafCardMat = resolveElementMaterial(element, ctx, 'foliage', {
     isPrimary: true,
-    colorOverride: hasExplicitRamp ? '#ffffff' : (p.canopyColor ?? element.colorOverride),
+    colorOverride: hasExplicitRamp
+      ? '#ffffff'
+      : hasUserFoliageColor
+        ? undefined
+        : (p.canopyColor ?? element.colorOverride),
     vertexColors: true,
     alphaMap: getSharedLeafDabAlphaMap(),
     alphaTest: 0.42,
@@ -1430,10 +1502,18 @@ export function buildStylizedTree(
         leanOutZ: Math.sin(ang) * 0.6,
       });
     }
+    const hasUserGrassColor = hasMaterialColorOverrideOrDisabled(ctx.materialOverrides?.grass);
     const grassGeo = createGrassTuftsGeometry(placements, rng, {
       bladeHeight: Math.min(0.13, totalH * 0.11),
       bladeWidth: 0.028,
       bladesPerTuft: 4,
+      ...(hasUserGrassColor
+        ? {
+            rootColor: new THREE.Color(0.56, 0.56, 0.56),
+            midColor: new THREE.Color(0.88, 0.88, 0.88),
+            tipColor: new THREE.Color(1.0, 1.0, 1.0),
+          }
+        : {}),
     });
     const grassMesh = createStyledMesh(grassGeo, grassMat, 'base_grass_tufts');
     grassMesh.userData.subMinDetail = 35;
@@ -1471,6 +1551,7 @@ export function buildStylizedBush(
   const hSegs = ctx.detailLevel >= 50 ? 11 : 8;
   const lobeSpecs: CanopyLobeSpec[] = [];
   const lobeGeos: THREE.BufferGeometry[] = [];
+  const bushSeedRng = mulberry32((p.seed ?? 1) * 41231 + 29);
 
   const pushLobe = (
     cx: number,
@@ -1485,6 +1566,16 @@ export function buildStylizedBush(
     geo.scale(rx * coreShrink, ry * coreShrink, rz * coreShrink);
     geo.translate(cx, cy, cz);
     applyWorldBoxUVs(geo, 1.8);
+    const lSeedX = bushSeedRng();
+    const lSeedY = bushSeedRng();
+    const vCount = geo.getAttribute('position').count;
+    const seeds = new Float32Array(vCount * 3);
+    for (let vi = 0; vi < vCount; vi++) {
+      seeds[vi * 3] = lSeedX;
+      seeds[vi * 3 + 1] = lSeedY;
+      seeds[vi * 3 + 2] = 0.5;
+    }
+    geo.setAttribute('aLeafSeed', new THREE.Float32BufferAttribute(seeds, 3));
     lobeGeos.push(geo);
   };
 
@@ -1519,14 +1610,24 @@ export function buildStylizedBush(
     canopyGeo.computeBoundingBox();
   }
   const finalBox = canopyGeo.boundingBox!;
+  const bushSeedAttr = canopyGeo.getAttribute('aLeafSeed') as THREE.BufferAttribute | undefined;
+  if (bushSeedAttr) {
+    const bPos = canopyGeo.getAttribute('position');
+    const bSpanY = Math.max(1e-5, finalBox.max.y - finalBox.min.y);
+    for (let vi = 0; vi < bPos.count; vi++) {
+      const hNorm = Math.max(0, Math.min(1, (bPos.getY(vi) - finalBox.min.y) / bSpanY));
+      bushSeedAttr.setZ(vi, hNorm);
+    }
+    bushSeedAttr.needsUpdate = true;
+  }
   const centroid = new THREE.Vector3();
   finalBox.getCenter(centroid);
   centroid.y = THREE.MathUtils.lerp(finalBox.min.y, finalBox.max.y, 0.32);
 
   const effectiveBushSlot = element.materialSlot ?? 'grass';
-  const hasUserFoliageColor = Boolean(
-    element.customMaterial?.color || ctx.materialOverrides?.[effectiveBushSlot]?.color,
-  );
+  const hasUserFoliageColor =
+    hasMaterialColorOverrideOrDisabled(element.customMaterial) ||
+    hasMaterialColorOverrideOrDisabled(ctx.materialOverrides?.[effectiveBushSlot]);
   const botCol = hasUserFoliageColor
     ? new THREE.Color(0.52, 0.52, 0.52)
     : new THREE.Color(0.48, 0.44, 0.58);
@@ -1542,14 +1643,14 @@ export function buildStylizedBush(
 
   const bushMat = resolveElementMaterial(element, ctx, 'grass', {
     isPrimary: true,
-    colorOverride: p.color ?? element.colorOverride,
+    colorOverride: hasUserFoliageColor ? undefined : (p.color ?? element.colorOverride),
     vertexColors: true,
   });
   group.add(createStyledMesh(canopyGeo, bushMat, 'canopy'));
 
   const bushLeafMat = resolveElementMaterial(element, ctx, 'grass', {
     isPrimary: true,
-    colorOverride: p.color ?? element.colorOverride,
+    colorOverride: hasUserFoliageColor ? undefined : (p.color ?? element.colorOverride),
     vertexColors: true,
     alphaMap: getSharedLeafDabAlphaMap(),
     alphaTest: 0.42,
@@ -1629,10 +1730,18 @@ export function buildStylizedBush(
         leanOutZ: Math.sin(ang) * 0.7,
       });
     }
+    const hasUserGrassColor = hasMaterialColorOverrideOrDisabled(ctx.materialOverrides?.grass);
     const grassGeo = createGrassTuftsGeometry(placements, rng, {
       bladeHeight: Math.min(0.11, r * 0.35),
       bladeWidth: 0.026,
       bladesPerTuft: 3,
+      ...(hasUserGrassColor
+        ? {
+            rootColor: new THREE.Color(0.56, 0.56, 0.56),
+            midColor: new THREE.Color(0.88, 0.88, 0.88),
+            tipColor: new THREE.Color(1.0, 1.0, 1.0),
+          }
+        : {}),
     });
     const grassMesh = createStyledMesh(grassGeo, grassMat, 'base_grass_tufts');
     grassMesh.userData.subMinDetail = 40;

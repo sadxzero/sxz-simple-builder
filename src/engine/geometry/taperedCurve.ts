@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { TaperedCurveParams } from '../../types/blueprint';
 import { createStyledMesh, sanitizeGeometry } from './bevelUtils';
 import {
+  hasMaterialColorOverrideOrDisabled,
   resolveElementMaterial,
   type BuildableElement,
   type GeometryBuildContext,
@@ -52,9 +53,9 @@ export function buildTaperedCurve(
   const frames = curve.computeFrenetFrames(tubularSegs, false);
 
   const effectiveSlot = element.materialSlot ?? 'trim';
-  const hasUserColorOverride = Boolean(
-    element.customMaterial?.color || ctx.materialOverrides?.[effectiveSlot]?.color,
-  );
+  const hasUserColorOverride =
+    hasMaterialColorOverrideOrDisabled(element.customMaterial) ||
+    hasMaterialColorOverrideOrDisabled(ctx.materialOverrides?.[effectiveSlot]);
   const hasColorGradient = Boolean(p.baseColor && p.tipColor);
   let cBase: THREE.Color | null = null;
   let cTip: THREE.Color | null = null;

@@ -69,6 +69,99 @@ const imageBaseCache = new WeakMap<object, Map<number, CachedImagePBRBase>>();
 const urlBaseCache = new Map<string, CachedImagePBRBase>();
 const MAX_URL_CACHE_ENTRIES = 32;
 
+let pbrWorkerInstance: Worker | null = null;
+let pbrWorkerFailed = false;
+let pbrWorkerReqSeq = 1;
+const pendingPbrRequests = new Map<
+  number,
+  {
+    resolve: (base: CachedImagePBRBase) => void;
+    reject: (err: Error) => void;
+  }
+>();
+
+function getPbrWorker(): Worker | null {
+  if (pbrWorkerFailed || typeof Worker === 'undefined') return null;
+  if (pbrWorkerInstance) return pbrWorkerInstance;
+  try {
+    const worker = new Worker(new URL('./workers/pbrWorker.ts', import.meta.url), {
+      type: 'module',
+    });
+    worker.onmessage = (event: MessageEvent<{
+      id: number;
+      ok: boolean;
+      result?: CachedImagePBRBase;
+      error?: string;
+    }>) => {
+      const { id, ok, result, error } = event.data;
+      const pending = pendingPbrRequests.get(id);
+      if (!pending) return;
+      pendingPbrRequests.delete(id);
+      if (ok && result) {
+        lumMeanCache.set(result.lum, result.meanLum);
+        pending.resolve(result);
+      } else {
+        pending.reject(new Error(error || 'PBR worker failed'));
+      }
+    };
+    worker.onerror = () => {
+      pbrWorkerFailed = true;
+      for (const [id, pending] of pendingPbrRequests.entries()) {
+        pendingPbrRequests.delete(id);
+        pending.reject(new Error('PBR worker error'));
+      }
+      worker.terminate();
+      if (pbrWorkerInstance === worker) pbrWorkerInstance = null;
+    };
+    pbrWorkerInstance = worker;
+    return worker;
+  } catch {
+    pbrWorkerFailed = true;
+    return null;
+  }
+}
+
+/**
+ * Computes base PBR buffers off the main thread using a lightweight Web Worker
+ * when available, falling back seamlessly to synchronous execution in Node/Vitest
+ * or single-file portable HTML builds.
+ */
+export async function computeBasePBRAsync(
+  input: RawImageBuffer,
+  maxResolution: number = DEFAULT_PBR_MAX_RESOLUTION,
+): Promise<CachedImagePBRBase> {
+  const maxRes = Math.max(
+    16,
+    Math.min(2048, Math.round(maxResolution || DEFAULT_PBR_MAX_RESOLUTION)),
+  );
+  const worker = getPbrWorker();
+  if (!worker) {
+    return computeBasePBRFromRGBA(input, maxRes);
+  }
+
+  const copy = new Uint8ClampedArray(input.data);
+  const id = pbrWorkerReqSeq++;
+  try {
+    return await new Promise<CachedImagePBRBase>((resolve, reject) => {
+      pendingPbrRequests.set(id, { resolve, reject });
+      worker.postMessage(
+        {
+          id,
+          width: input.width,
+          height: input.height,
+          data: copy,
+          maxResolution: maxRes,
+        },
+        [copy.buffer],
+      );
+    });
+  } catch {
+    pendingPbrRequests.delete(id);
+    // Graceful main-thread fallback if worker is blocked by CSP or singlefile bundling
+    return computeBasePBRFromRGBA(input, maxRes);
+  }
+}
+
 function clamp01(v: number): number {
   if (!Number.isFinite(v)) return 0;
   return v < 0 ? 0 : v > 1 ? 1 : v;
@@ -602,24 +695,10 @@ function bufferToCanvasTexture(
   return { canvas, ctx, imageData, texture, previewDataUrl };
 }
 
-/**
- * Browser helper: extracts RGBA pixels from an uploaded PNG/JPEG image (cached ONCE
- * per image/URL at `maxResolution = 512`), builds Normal / Roughness / AO / Height
- * Three.js CanvasTextures, and returns an in-place `updateRoughness` fast updater.
- */
-export function generatePBRTexturesFromImage(
-  image: HTMLImageElement | ImageBitmap | HTMLCanvasElement,
+function buildGeneratedPBRTexturesFromBase(
+  cachedBase: CachedImagePBRBase,
   options: PBRGenOptions,
 ): GeneratedPBRTextures {
-  const maxRes = Math.max(
-    16,
-    Math.min(2048, Math.round(options.maxResolution ?? DEFAULT_PBR_MAX_RESOLUTION)),
-  );
-  const cachedBase = getOrComputeCachedImagePBRBase(image, {
-    cacheKey: options.cacheKey,
-    maxResolution: maxRes,
-  });
-
   const { width, height, lum, cavity } = cachedBase;
   const useCanonical = options.canonicalForGPU !== false;
 
@@ -691,4 +770,93 @@ export function generatePBRTexturesFromImage(
       heightBuilt.texture.dispose();
     },
   };
+}
+
+/**
+ * Browser helper: extracts RGBA pixels from an uploaded PNG/JPEG image (cached ONCE
+ * per image/URL at `maxResolution = 512`), builds Normal / Roughness / AO / Height
+ * Three.js CanvasTextures, and returns an in-place `updateRoughness` fast updater.
+ */
+export function generatePBRTexturesFromImage(
+  image: HTMLImageElement | ImageBitmap | HTMLCanvasElement,
+  options: PBRGenOptions,
+): GeneratedPBRTextures {
+  const maxRes = Math.max(
+    16,
+    Math.min(2048, Math.round(options.maxResolution ?? DEFAULT_PBR_MAX_RESOLUTION)),
+  );
+  const cachedBase = getOrComputeCachedImagePBRBase(image, {
+    cacheKey: options.cacheKey,
+    maxResolution: maxRes,
+  });
+  return buildGeneratedPBRTexturesFromBase(cachedBase, options);
+}
+
+/**
+ * Non-blocking async variant of `generatePBRTexturesFromImage` that offloads
+ * base PBR synthesis to the shared Web Worker on cache miss.
+ */
+export async function generatePBRTexturesFromImageAsync(
+  image: HTMLImageElement | ImageBitmap | HTMLCanvasElement,
+  options: PBRGenOptions,
+): Promise<GeneratedPBRTextures> {
+  const maxRes = Math.max(
+    16,
+    Math.min(2048, Math.round(options.maxResolution ?? DEFAULT_PBR_MAX_RESOLUTION)),
+  );
+  const urlKey = options.cacheKey ? `${options.cacheKey}@${maxRes}` : undefined;
+  if (urlKey) {
+    const hit = urlBaseCache.get(urlKey);
+    if (hit) return buildGeneratedPBRTexturesFromBase(hit, options);
+  }
+  const byRes = imageBaseCache.get(image);
+  const weakHit = byRes?.get(maxRes);
+  if (weakHit) {
+    return buildGeneratedPBRTexturesFromBase(weakHit, options);
+  }
+
+  const srcW =
+    'naturalWidth' in image && image.naturalWidth > 0
+      ? image.naturalWidth
+      : image.width;
+  const srcH =
+    'naturalHeight' in image && image.naturalHeight > 0
+      ? image.naturalHeight
+      : image.height;
+  const maxDim = Math.max(1, srcW, srcH);
+  const scale = maxDim > maxRes ? maxRes / maxDim : 1;
+  const targetW = Math.max(1, Math.round(srcW * scale));
+  const targetH = Math.max(1, Math.round(srcH * scale));
+
+  const workCanvas = document.createElement('canvas');
+  workCanvas.width = targetW;
+  workCanvas.height = targetH;
+  const ctx = workCanvas.getContext('2d', { willReadFrequently: true });
+  if (!ctx) {
+    throw new Error('Failed to acquire 2D canvas context for source image extraction');
+  }
+  ctx.drawImage(image, 0, 0, targetW, targetH);
+  const imgData = ctx.getImageData(0, 0, targetW, targetH);
+
+  const base = await computeBasePBRAsync(
+    { width: targetW, height: targetH, data: imgData.data },
+    maxRes,
+  );
+
+  let nextByRes = imageBaseCache.get(image);
+  if (!nextByRes) {
+    nextByRes = new Map<number, CachedImagePBRBase>();
+    imageBaseCache.set(image, nextByRes);
+  }
+  nextByRes.set(maxRes, base);
+
+  if (urlKey) {
+    if (urlBaseCache.size >= MAX_URL_CACHE_ENTRIES) {
+      const oldest = urlBaseCache.keys().next().value;
+      if (oldest !== undefined) urlBaseCache.delete(oldest);
+    }
+    urlBaseCache.set(urlKey, base);
+  }
+
+  return buildGeneratedPBRTexturesFromBase(base, options);
 }

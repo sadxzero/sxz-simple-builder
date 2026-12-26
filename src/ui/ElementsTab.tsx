@@ -17,18 +17,43 @@ import {
   Ungroup,
   Pencil,
   Check,
+  Pentagon,
+  Plus,
+  ArrowUpFromLine,
+  Trees,
 } from 'lucide-react';
 import {
+  ARCH_DETAIL_VARIANTS,
   DEFAULT_DEFORM,
+  DEFAULT_PALETTE,
   ELEMENT_CATEGORIES,
+  FOLIAGE_EXCLUSION_SHAPES,
+  FOLIAGE_SCATTER_TREE_SHAPES,
+  MATERIAL_SLOT_LABELS,
+  MATERIAL_SLOT_NAMES,
+  PROFILE_SWEEP_PRESETS,
+  type ArchDetailParams,
+  type ArchDetailVariant,
   type BlueprintElement,
+  type ChamferBlockParams,
   type DeformConfig,
   type ElementCategory,
   type ElementGroup,
   type ElementOverride,
+  type FlowerBedParams,
+  type FoliageExclusionShape,
+  type FoliageScatterParams,
+  type FoliageScatterTreeShape,
+  type MaterialSlotName,
+  type PolygonMeshParams,
+  type ProfileSweepParams,
+  type ProfileSweepPreset,
+  type StylizedBushParams,
+  type StylizedTreeParams,
   type Vec3,
 } from '../types/blueprint';
 import { isElementVisibleAtDetail } from '../engine/DetailResolver';
+import { extrudePolygonTopFace } from '../engine/geometry/polygonMesh';
 import {
   collectAllGroupMemberIds,
   findLowestCommonAncestorGroup,
@@ -36,8 +61,9 @@ import {
   isCategoryGroupId,
   resolveEffectiveGroups,
 } from '../engine/groupTransform';
-import { useStudioStore } from '../store/studioStore';
+import { getPrimaryMaterialSlot, useStudioStore } from '../store/studioStore';
 import { QuickAddMenu } from './QuickAddMenu';
+import { PolygonEditorPanel } from './PolygonEditorPanel';
 import { ParamResetButton, isParamModified } from './ParamResetButton';
 import { EditableNumber } from './EditableNumber';
 
@@ -75,6 +101,11 @@ interface OutlinerElementItem {
   type: BlueprintElement['type'];
   category: ElementCategory;
   baseCategory: ElementCategory;
+  materialSlot: MaterialSlotName | null;
+  baseMaterialSlot: MaterialSlotName | null;
+  hasMaterialSlotOverride: boolean;
+  materialLabel: string;
+  materialSwatch: string;
   groupId?: string;
   minDetail: number;
   baseMinDetail: number;
@@ -91,7 +122,60 @@ interface OutlinerElementItem {
   effectiveScale: Vec3;
   baseDeform?: Partial<DeformConfig>;
   deformOverride?: Partial<DeformConfig>;
+  baseParams: Record<string, unknown>;
+  effectiveParams: Record<string, unknown>;
+  paramsPatch?: Record<string, unknown>;
 }
+
+const ARCH_DETAIL_VARIANT_LABELS: Record<ArchDetailVariant, string> = {
+  corbel: 'Кронштейн',
+  shutter: 'Ставни',
+  awning: 'Навес',
+  wall_lantern: 'Настенный фонарь',
+  quoin_column: 'Угловая кладка',
+  roof_crest: 'Коньковый гребень',
+  catenary_chain: 'Цепь / гирлянда',
+  ivy_vine: 'Вьющийся плющ',
+};
+
+const PROFILE_SWEEP_PRESET_LABELS: Record<ProfileSweepPreset, string> = {
+  bevel_rect: 'Прямоугольник с фаской',
+  cornice: 'Карниз',
+  arch_rib: 'Ребро арки',
+  molding: 'Молдинг',
+  octagon: 'Восьмиугольник',
+  custom: 'Свой контур',
+};
+
+const FOLIAGE_SCATTER_SHAPE_LABELS: Record<FoliageScatterTreeShape, string> = {
+  round: 'Округлые',
+  layered: 'Ярусные',
+  cypress: 'Кипарис',
+  branching: 'Ветвистые',
+};
+
+const FOLIAGE_EXCLUSION_SHAPE_LABELS: Record<FoliageExclusionShape, string> = {
+  circle: 'Круг',
+  ellipse: 'Овал',
+  box: 'Контур',
+};
+
+const STYLIZED_TREE_SHAPE_LABELS: Record<StylizedTreeParams['shape'], string> = {
+  round: 'Круглая',
+  layered: 'Ярусная',
+  cypress: 'Кипарис',
+  branching: 'Ветвистая',
+};
+
+const NON_CONVERTIBLE_TO_POLYGON = new Set<BlueprintElement['type']>([
+  'polygon_mesh',
+  'glb_mesh',
+  'energy_vfx',
+  'water_surface',
+  'light_glow',
+  'particle_vfx',
+  'foliage_scatter',
+]);
 
 const STYLIZED_SILHOUETTE_VALUES: Partial<DeformConfig> = {
   taper: 0.14,
@@ -473,6 +557,8 @@ interface OutlinerRowProps {
   id: string;
   name: string;
   category: ElementCategory;
+  materialLabel: string;
+  materialSwatch: string;
   minDetail: number;
   isSelected: boolean;
   isGroupHighlighted?: boolean;
@@ -492,6 +578,8 @@ const OutlinerRow: React.FC<OutlinerRowProps> = React.memo(
     id,
     name,
     category,
+    materialLabel,
+    materialSwatch,
     minDetail,
     isSelected,
     isGroupHighlighted = false,
@@ -528,9 +616,9 @@ const OutlinerRow: React.FC<OutlinerRowProps> = React.memo(
         } ${isHidden || !visibleByDetail ? 'opacity-50' : ''}`}
       >
         <span
-          className="w-1.5 h-1.5 rounded-full shrink-0"
-          style={{ backgroundColor: isSelected ? '#5b8ef0' : catMeta.dot }}
-          title={catMeta.full}
+          className="w-2.5 h-2.5 rounded-[3px] ring-1 ring-inset ring-white/20 shrink-0"
+          style={{ backgroundColor: materialSwatch }}
+          title={`Материал: ${materialLabel} · ${catMeta.full}`}
         />
 
         <span className="flex-1 truncate leading-none">{name}</span>
@@ -570,7 +658,7 @@ const OutlinerRow: React.FC<OutlinerRowProps> = React.memo(
                 onDuplicate(id);
               }}
               className="h-6 w-6 rounded flex items-center justify-center text-[#9ea2ad] hover:text-[#f2f3f5] hover:bg-white/[0.06] cursor-pointer"
-              title="Дублировать (Ctrl+D)"
+              title="Дублировать (Ctrl+J / Ctrl+D)"
               aria-label="Дублировать элемент"
             >
               <Copy className="w-3.5 h-3.5" strokeWidth={1.5} />
@@ -598,11 +686,14 @@ const SelectedGroupPanel: React.FC<{
   group: ElementGroup;
   totalMemberCount: number;
   parentGroup?: ElementGroup | null;
-}> = React.memo(({ group, totalMemberCount, parentGroup }) => {
+  primaryMaterial: { slot: MaterialSlotName | null; label: string; swatch: string; mixed: boolean };
+  getSlotLabel: (slot: MaterialSlotName) => string;
+}> = React.memo(({ group, totalMemberCount, parentGroup, primaryMaterial, getSlotLabel }) => {
   const renameGroup = useStudioStore((s) => s.renameGroup);
   const setGroupEffectiveTransform = useStudioStore((s) => s.setGroupEffectiveTransform);
   const resetGroupTransform = useStudioStore((s) => s.resetGroupTransform);
   const resetGroupTransformAxis = useStudioStore((s) => s.resetGroupTransformAxis);
+  const setGroupMaterialSlot = useStudioStore((s) => s.setGroupMaterialSlot);
   const ungroup = useStudioStore((s) => s.ungroup);
   const setActiveTab = useStudioStore((s) => s.setActiveTab);
   const setSelectedGroup = useStudioStore((s) => s.setSelectedGroup);
@@ -701,6 +792,14 @@ const SelectedGroupPanel: React.FC<{
             <span className="text-[#9ea2ad]">{kindLabel}</span>
             <span>·</span>
             <span>{totalMemberCount} эл.</span>
+            <span>·</span>
+            <span className="inline-flex items-center gap-1 text-[#c5c9d4] font-sans truncate">
+              <span
+                className="w-2 h-2 rounded-full ring-1 ring-inset ring-white/25 shrink-0"
+                style={{ backgroundColor: primaryMaterial.swatch }}
+              />
+              <span className="truncate">{primaryMaterial.label}</span>
+            </span>
           </div>
         </div>
         <div className="flex items-center gap-1 shrink-0">
@@ -726,6 +825,37 @@ const SelectedGroupPanel: React.FC<{
           )}
         </div>
       </div>
+
+      {/* Group material slot badge + reassignment */}
+      <label className="flex items-center justify-between gap-2 text-[11px]">
+        <span className="flex items-center gap-1.5 text-[#9ea2ad] shrink-0">
+          <span
+            className="w-2.5 h-2.5 rounded-[3px] ring-1 ring-inset ring-white/25 shrink-0"
+            style={{ backgroundColor: primaryMaterial.swatch }}
+          />
+          <span>Материал группы</span>
+        </span>
+        <select
+          value={primaryMaterial.mixed ? '' : (primaryMaterial.slot ?? '')}
+          onChange={(e) => {
+            const next = e.target.value as MaterialSlotName;
+            if (next) setGroupMaterialSlot(group.id, next);
+          }}
+          className="h-7 px-2 rounded-md bg-[#111215] border border-white/[0.08] text-[11.5px] text-[#f2f3f5] outline-none focus:border-[#5b8ef0] max-w-[160px]"
+          aria-label="Назначить материал группе"
+        >
+          {primaryMaterial.mixed && (
+            <option value="" className="bg-[#16171b] text-[#9ea2ad]">
+              Смешанные…
+            </option>
+          )}
+          {MATERIAL_SLOT_NAMES.map((slot) => (
+            <option key={slot} value={slot} className="bg-[#16171b] text-[#f2f3f5]">
+              {getSlotLabel(slot)}
+            </option>
+          ))}
+        </select>
+      </label>
 
       <div className="space-y-2.5 pt-2.5 border-t border-white/[0.08]">
         <div className="flex items-center justify-between">
@@ -800,19 +930,50 @@ const SelectedGroupPanel: React.FC<{
 const SelectedElementPanel: React.FC<{
   selectedElement: OutlinerElementItem | null;
   parentGroup?: ElementGroup | null;
+  getSlotLabel: (slot: MaterialSlotName) => string;
 }> = React.memo(
-  ({ selectedElement, parentGroup }) => {
+  ({ selectedElement, parentGroup, getSlotLabel }) => {
     const applyElementOverride = useStudioStore((s) => s.applyElementOverride);
     const setElementEffectiveTransform = useStudioStore((s) => s.setElementEffectiveTransform);
     const resetElementTransform = useStudioStore((s) => s.resetElementTransform);
     const resetElementTransformAxis = useStudioStore((s) => s.resetElementTransformAxis);
     const resetElementOverrideField = useStudioStore((s) => s.resetElementOverrideField);
+    const setElementMaterialSlot = useStudioStore((s) => s.setElementMaterialSlot);
     const updateElementDeform = useStudioStore((s) => s.updateElementDeform);
     const beginHistoryBatch = useStudioStore((s) => s.beginHistoryBatch);
     const endHistoryBatch = useStudioStore((s) => s.endHistoryBatch);
     const setActiveTab = useStudioStore((s) => s.setActiveTab);
     const setSelectedGroup = useStudioStore((s) => s.setSelectedGroup);
+    const convertElementToPolygonMesh = useStudioStore((s) => s.convertElementToPolygonMesh);
+    const bakeFoliageScatterToElements = useStudioStore((s) => s.bakeFoliageScatterToElements);
     const [deformOpen, setDeformOpen] = useState(false);
+    const [vertsExpanded, setVertsExpanded] = useState(false);
+
+    const patchElementParams = useCallback(
+      (patch: Record<string, unknown>, opts?: { recordHistory?: boolean }) => {
+        if (!selectedElement) return;
+        const nextPatch: Record<string, unknown> = {
+          ...(selectedElement.paramsPatch ?? {}),
+          ...patch,
+        };
+        applyElementOverride(selectedElement.id, { paramsPatch: nextPatch }, opts);
+      },
+      [selectedElement, applyElementOverride],
+    );
+
+    const resetElementParamKey = useCallback(
+      (key: string) => {
+        if (!selectedElement) return;
+        const nextPatch: Record<string, unknown> = {
+          ...(selectedElement.paramsPatch ?? {}),
+        };
+        delete nextPatch[key];
+        applyElementOverride(selectedElement.id, {
+          paramsPatch: Object.keys(nextPatch).length > 0 ? nextPatch : undefined,
+        });
+      },
+      [selectedElement, applyElementOverride],
+    );
 
     const nameModified = selectedElement
       ? selectedElement.name !== selectedElement.baseName
@@ -851,7 +1012,7 @@ const SelectedElementPanel: React.FC<{
         {!selectedElement ? (
           <div className="flex items-center gap-2 py-2 text-[11.5px] text-[#686c77]">
             <Box className="w-4 h-4 shrink-0" strokeWidth={1.5} />
-            <span>Клик — выбрать · Ctrl+Клик — точечно · Shift+Клик — диапазон · Ctrl+G — группа</span>
+            <span>Клик — выбрать · Ctrl+Клик — мультивыбор · Shift+Клик — диапазон · Ctrl+G — группа</span>
           </div>
         ) : (
           <>
@@ -906,7 +1067,13 @@ const SelectedElementPanel: React.FC<{
                 <div className="flex items-center gap-1.5 mt-0.5 text-[10px] font-mono text-[#686c77]">
                   <span className="text-[#9ea2ad]">{selectedElement.type}</span>
                   <span>·</span>
-                  <span className="truncate">{selectedElement.id}</span>
+                  <span className="inline-flex items-center gap-1 text-[#c5c9d4] font-sans shrink-0">
+                    <span
+                      className="w-2 h-2 rounded-full ring-1 ring-inset ring-white/25 shrink-0"
+                      style={{ backgroundColor: selectedElement.materialSwatch }}
+                    />
+                    <span>{selectedElement.materialLabel}</span>
+                  </span>
                 </div>
               </div>
               <button
@@ -919,6 +1086,51 @@ const SelectedElementPanel: React.FC<{
                 <span>Материал</span>
               </button>
             </div>
+
+            {/* Direct material slot badge + reassignment */}
+            {selectedElement.type !== 'energy_vfx' &&
+              selectedElement.type !== 'water_surface' &&
+              selectedElement.type !== 'light_glow' &&
+              selectedElement.type !== 'particle_vfx' &&
+              selectedElement.materialSlot && (
+                <label className="flex items-center justify-between gap-2 text-[11px]">
+                  <span className="flex items-center gap-1.5 text-[#9ea2ad] shrink-0">
+                    <span
+                      className="w-2.5 h-2.5 rounded-[3px] ring-1 ring-inset ring-white/25 shrink-0"
+                      style={{ backgroundColor: selectedElement.materialSwatch }}
+                    />
+                    <span>Материал</span>
+                    <ParamResetButton
+                      modified={selectedElement.hasMaterialSlotOverride}
+                      onReset={() => setElementMaterialSlot(selectedElement.id, null)}
+                      label="Слот материала"
+                      defaultLabel={
+                        selectedElement.baseMaterialSlot
+                          ? getSlotLabel(selectedElement.baseMaterialSlot)
+                          : undefined
+                      }
+                      paramId="element.materialSlot"
+                    />
+                  </span>
+                  <select
+                    value={selectedElement.materialSlot}
+                    onChange={(e) =>
+                      setElementMaterialSlot(
+                        selectedElement.id,
+                        e.target.value as MaterialSlotName,
+                      )
+                    }
+                    className="h-7 px-2 rounded-md bg-[#111215] border border-white/[0.08] text-[11.5px] text-[#f2f3f5] outline-none focus:border-[#5b8ef0] max-w-[160px]"
+                    aria-label="Слот материала элемента"
+                  >
+                    {MATERIAL_SLOT_NAMES.map((slot) => (
+                      <option key={slot} value={slot} className="bg-[#16171b] text-[#f2f3f5]">
+                        {getSlotLabel(slot)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
 
             <div className="grid grid-cols-2 gap-3">
               <label className="space-y-1.5">
@@ -1087,7 +1299,10 @@ const SelectedElementPanel: React.FC<{
               />
             </div>
 
-            {selectedElement.type !== 'energy_vfx' && selectedElement.type !== 'water_surface' && (
+            {selectedElement.type !== 'energy_vfx' &&
+              selectedElement.type !== 'water_surface' &&
+              selectedElement.type !== 'light_glow' &&
+              selectedElement.type !== 'particle_vfx' && (
               <div className="pt-2.5 border-t border-white/[0.08] space-y-2">
                 <button
                   type="button"
@@ -1183,6 +1398,2015 @@ const SelectedElementPanel: React.FC<{
                 )}
               </div>
             )}
+
+            {/* Direct Sculpt Controls: chamfer_block */}
+            {selectedElement.type === 'chamfer_block' && (() => {
+              const ep = selectedElement.effectiveParams as unknown as ChamferBlockParams;
+              const bp = selectedElement.baseParams as unknown as ChamferBlockParams;
+              const sliders: Array<{
+                key: keyof ChamferBlockParams;
+                label: string;
+                min: number;
+                max: number;
+                step: number;
+                decimals: number;
+                scale?: number;
+                suffix?: string;
+                defFallback: number;
+              }> = [
+                { key: 'width', label: 'Ширина', min: 0.1, max: 4.0, step: 0.05, decimals: 2, defFallback: 1.0 },
+                { key: 'height', label: 'Высота', min: 0.1, max: 4.0, step: 0.05, decimals: 2, defFallback: 0.6 },
+                { key: 'depth', label: 'Глубина', min: 0.1, max: 4.0, step: 0.05, decimals: 2, defFallback: 0.8 },
+                { key: 'taperTopX', label: 'Сужение X', min: 0.1, max: 2.0, step: 0.05, decimals: 2, suffix: '×', defFallback: 1.0 },
+                { key: 'taperTopZ', label: 'Сужение Z', min: 0.1, max: 2.0, step: 0.05, decimals: 2, suffix: '×', defFallback: 1.0 },
+                { key: 'slopeTopX', label: 'Наклон X', min: -1, max: 1, step: 0.05, decimals: 2, defFallback: 0 },
+                { key: 'slopeTopZ', label: 'Наклон Z', min: -1, max: 1, step: 0.05, decimals: 2, defFallback: 0 },
+                { key: 'bevelSize', label: 'Фаска', min: 0, max: 0.35, step: 0.01, decimals: 2, defFallback: 0.06 },
+                { key: 'bendAngle', label: 'Изгиб', min: -Math.PI, max: Math.PI, step: 0.05, decimals: 0, scale: RAD_TO_DEG, suffix: '°', defFallback: 0 },
+              ];
+              return (
+                <div className="pt-2.5 border-t border-white/[0.08] space-y-2">
+                  <div className="text-[11.5px] font-medium text-[#f2f3f5]">
+                    Параметры блока со скосом
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <label className="space-y-1 text-[10.5px]">
+                      <span className="text-[#9ea2ad]">Стиль фаски</span>
+                      <select
+                        value={ep.bevelStyle ?? 'chamfer'}
+                        onChange={(e) =>
+                          patchElementParams({ bevelStyle: e.target.value })
+                        }
+                        className="w-full h-7 px-2 rounded-md bg-[#111215] border border-white/[0.08] text-[11px] text-[#f2f3f5] outline-none focus:border-[#5b8ef0]"
+                      >
+                        <option value="chamfer" className="bg-[#16171b]">Гранёная (фаска)</option>
+                        <option value="smooth" className="bg-[#16171b]">Плавная</option>
+                      </select>
+                    </label>
+                    <label className="space-y-1 text-[10.5px]">
+                      <span className="text-[#9ea2ad]">Ось изгиба</span>
+                      <select
+                        value={ep.bendAxis ?? 'x'}
+                        onChange={(e) =>
+                          patchElementParams({ bendAxis: e.target.value })
+                        }
+                        className="w-full h-7 px-2 rounded-md bg-[#111215] border border-white/[0.08] text-[11px] text-[#f2f3f5] outline-none focus:border-[#5b8ef0]"
+                      >
+                        <option value="x" className="bg-[#16171b]">Ось X (арка)</option>
+                        <option value="y" className="bg-[#16171b]">Ось Y (верт.)</option>
+                        <option value="z" className="bg-[#16171b]">Ось Z (проф.)</option>
+                      </select>
+                    </label>
+                  </div>
+                  <div className="grid grid-cols-2 gap-x-3 gap-y-2">
+                    {sliders.map((s) => {
+                      const val = (ep[s.key] as number | undefined) ?? s.defFallback;
+                      const def = (bp[s.key] as number | undefined) ?? s.defFallback;
+                      const mod = isParamModified(val, def, 0.002);
+                      const pct = ((val - s.min) / (s.max - s.min)) * 100;
+                      return (
+                        <div key={s.key} className="space-y-1">
+                          <div className="flex items-center justify-between text-[10.5px]">
+                            <span className="text-[#9ea2ad] truncate">{s.label}</span>
+                            <div className="flex items-center gap-0.5 shrink-0">
+                              <EditableNumber
+                                value={val}
+                                min={s.min}
+                                max={s.max}
+                                step={s.step}
+                                decimals={s.decimals}
+                                displayScale={s.scale ?? 1}
+                                suffix={s.suffix ?? ''}
+                                onChange={(nv) => patchElementParams({ [s.key]: nv })}
+                                ariaLabel={s.label}
+                                widthClass="w-11"
+                                textClassName="text-[10.5px] text-[#f2f3f5]"
+                              />
+                              <ParamResetButton
+                                modified={mod}
+                                onReset={() => patchElementParams({ [s.key]: def })}
+                                label={s.label}
+                                defaultLabel={formatNum(def * (s.scale ?? 1), s.decimals)}
+                              />
+                            </div>
+                          </div>
+                          <input
+                            type="range"
+                            min={s.min}
+                            max={s.max}
+                            step={s.step}
+                            value={val}
+                            style={{ '--slider-pct': `${Math.max(0, Math.min(100, pct))}%` } as React.CSSProperties}
+                            onPointerDown={beginHistoryBatch}
+                            onPointerUp={endHistoryBatch}
+                            onBlur={endHistoryBatch}
+                            onChange={(e) =>
+                              patchElementParams({ [s.key]: parseFloat(e.target.value) })
+                            }
+                            className="studio-slider w-full"
+                          />
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })()}
+
+            {/* Direct Sculpt Controls: profile_sweep */}
+            {selectedElement.type === 'profile_sweep' && (() => {
+              const ep = selectedElement.effectiveParams as unknown as ProfileSweepParams;
+              const bp = selectedElement.baseParams as unknown as ProfileSweepParams;
+              const sliders: Array<{
+                key: keyof ProfileSweepParams;
+                label: string;
+                min: number;
+                max: number;
+                step: number;
+                decimals: number;
+                scale?: number;
+                suffix?: string;
+                defFallback: number;
+              }> = [
+                { key: 'profileWidth', label: 'Ширина профиля', min: 0.03, max: 1.0, step: 0.01, decimals: 2, defFallback: 0.18 },
+                { key: 'profileHeight', label: 'Высота профиля', min: 0.03, max: 1.0, step: 0.01, decimals: 2, defFallback: 0.22 },
+                { key: 'scaleStart', label: 'Масштаб нач.', min: 0.1, max: 2.5, step: 0.05, decimals: 2, suffix: '×', defFallback: 1.0 },
+                { key: 'scaleEnd', label: 'Масштаб кон.', min: 0.1, max: 2.5, step: 0.05, decimals: 2, suffix: '×', defFallback: 1.0 },
+                { key: 'twist', label: 'Скручивание', min: -Math.PI * 2, max: Math.PI * 2, step: 0.1, decimals: 0, scale: RAD_TO_DEG, suffix: '°', defFallback: 0 },
+                { key: 'tubularSegments', label: 'Сегменты', min: 4, max: 64, step: 2, decimals: 0, defFallback: 24 },
+              ];
+              return (
+                <div className="pt-2.5 border-t border-white/[0.08] space-y-2">
+                  <div className="text-[11.5px] font-medium text-[#f2f3f5]">
+                    Профиль по кривой
+                  </div>
+                  <label className="flex items-center justify-between gap-2 text-[10.5px]">
+                    <span className="text-[#9ea2ad]">Сечение</span>
+                    <select
+                      value={ep.profilePreset ?? 'bevel_rect'}
+                      onChange={(e) =>
+                        patchElementParams({ profilePreset: e.target.value })
+                      }
+                      className="h-7 px-2 rounded-md bg-[#111215] border border-white/[0.08] text-[11px] text-[#f2f3f5] outline-none focus:border-[#5b8ef0] max-w-[165px]"
+                    >
+                      {PROFILE_SWEEP_PRESETS.map((pr) => (
+                        <option key={pr} value={pr} className="bg-[#16171b]">
+                          {PROFILE_SWEEP_PRESET_LABELS[pr]}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <div className="grid grid-cols-2 gap-x-3 gap-y-2">
+                    {sliders.map((s) => {
+                      const val = (ep[s.key] as number | undefined) ?? s.defFallback;
+                      const def = (bp[s.key] as number | undefined) ?? s.defFallback;
+                      const mod = isParamModified(val, def, 0.002);
+                      const pct = ((val - s.min) / (s.max - s.min)) * 100;
+                      return (
+                        <div key={s.key} className="space-y-1">
+                          <div className="flex items-center justify-between text-[10.5px]">
+                            <span className="text-[#9ea2ad] truncate">{s.label}</span>
+                            <div className="flex items-center gap-0.5 shrink-0">
+                              <EditableNumber
+                                value={val}
+                                min={s.min}
+                                max={s.max}
+                                step={s.step}
+                                decimals={s.decimals}
+                                displayScale={s.scale ?? 1}
+                                suffix={s.suffix ?? ''}
+                                onChange={(nv) =>
+                                  patchElementParams({
+                                    [s.key]: s.key === 'tubularSegments' ? Math.round(nv) : nv,
+                                  })
+                                }
+                                ariaLabel={s.label}
+                                widthClass="w-11"
+                                textClassName="text-[10.5px] text-[#f2f3f5]"
+                              />
+                              <ParamResetButton
+                                modified={mod}
+                                onReset={() => patchElementParams({ [s.key]: def })}
+                                label={s.label}
+                                defaultLabel={formatNum(def * (s.scale ?? 1), s.decimals)}
+                              />
+                            </div>
+                          </div>
+                          <input
+                            type="range"
+                            min={s.min}
+                            max={s.max}
+                            step={s.step}
+                            value={val}
+                            style={{ '--slider-pct': `${Math.max(0, Math.min(100, pct))}%` } as React.CSSProperties}
+                            onPointerDown={beginHistoryBatch}
+                            onPointerUp={endHistoryBatch}
+                            onBlur={endHistoryBatch}
+                            onChange={(e) =>
+                              patchElementParams({
+                                [s.key]:
+                                  s.key === 'tubularSegments'
+                                    ? Math.round(parseFloat(e.target.value))
+                                    : parseFloat(e.target.value),
+                              })
+                            }
+                            className="studio-slider w-full"
+                          />
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })()}
+
+            {/* Direct Sculpt Controls: arch_detail */}
+            {selectedElement.type === 'arch_detail' && (() => {
+              const ep = selectedElement.effectiveParams as unknown as ArchDetailParams;
+              const bp = selectedElement.baseParams as unknown as ArchDetailParams;
+              const variant = (ep.variant ?? 'corbel') as ArchDetailVariant;
+              const sliders: Array<{
+                key: keyof ArchDetailParams;
+                label: string;
+                min: number;
+                max: number;
+                step: number;
+                decimals: number;
+                defFallback: number;
+              }> = [
+                { key: 'width', label: 'Ширина', min: 0.1, max: 3.5, step: 0.05, decimals: 2, defFallback: 0.5 },
+                { key: 'height', label: 'Высота', min: 0.1, max: 3.5, step: 0.05, decimals: 2, defFallback: 0.6 },
+                { key: 'depth', label: 'Глубина', min: 0.05, max: 2.0, step: 0.05, decimals: 2, defFallback: 0.35 },
+                { key: 'count', label: 'Количество', min: 1, max: 24, step: 1, decimals: 0, defFallback: 6 },
+                ...(variant === 'catenary_chain'
+                  ? [{ key: 'sag' as const, label: 'Провисание', min: 0, max: 1.5, step: 0.05, decimals: 2, defFallback: 0.25 }]
+                  : []),
+                { key: 'seed', label: 'Вариация', min: 1, max: 99, step: 1, decimals: 0, defFallback: 1 },
+              ];
+              return (
+                <div className="pt-2.5 border-t border-white/[0.08] space-y-2">
+                  <div className="text-[11.5px] font-medium text-[#f2f3f5]">
+                    Архитектурная деталь
+                  </div>
+                  <label className="flex items-center justify-between gap-2 text-[10.5px]">
+                    <span className="text-[#9ea2ad]">Вариант</span>
+                    <select
+                      value={variant}
+                      onChange={(e) =>
+                        patchElementParams({ variant: e.target.value })
+                      }
+                      className="h-7 px-2 rounded-md bg-[#111215] border border-white/[0.08] text-[11px] text-[#f2f3f5] outline-none focus:border-[#5b8ef0] max-w-[165px]"
+                    >
+                      {ARCH_DETAIL_VARIANTS.map((v) => (
+                        <option key={v} value={v} className="bg-[#16171b]">
+                          {ARCH_DETAIL_VARIANT_LABELS[v]}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  {variant === 'wall_lantern' && (
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={ep.glowing !== false}
+                      onClick={() => patchElementParams({ glowing: !(ep.glowing !== false) })}
+                      className="w-full flex items-center justify-between h-7 px-2 rounded-md bg-[#111215] border border-white/[0.08] text-[11px] text-[#f2f3f5] cursor-pointer"
+                    >
+                      <span>Свечение фонаря (Bloom)</span>
+                      <span
+                        className={`w-7 h-4 rounded-full p-0.5 transition-colors flex items-center ${
+                          ep.glowing !== false ? 'bg-[#5b8ef0] justify-end' : 'bg-[#2a2d36] justify-start'
+                        }`}
+                      >
+                        <span className="w-3 h-3 rounded-full bg-white" />
+                      </span>
+                    </button>
+                  )}
+                  <div className="grid grid-cols-2 gap-x-3 gap-y-2">
+                    {sliders.map((s) => {
+                      const val = (ep[s.key] as number | undefined) ?? s.defFallback;
+                      const def = (bp[s.key] as number | undefined) ?? s.defFallback;
+                      const mod = isParamModified(val, def, 0.002);
+                      const pct = ((val - s.min) / (s.max - s.min)) * 100;
+                      return (
+                        <div key={s.key} className="space-y-1">
+                          <div className="flex items-center justify-between text-[10.5px]">
+                            <span className="text-[#9ea2ad] truncate">{s.label}</span>
+                            <div className="flex items-center gap-0.5 shrink-0">
+                              <EditableNumber
+                                value={val}
+                                min={s.min}
+                                max={s.max}
+                                step={s.step}
+                                decimals={s.decimals}
+                                onChange={(nv) =>
+                                  patchElementParams({
+                                    [s.key]: s.key === 'count' || s.key === 'seed' ? Math.round(nv) : nv,
+                                  })
+                                }
+                                ariaLabel={s.label}
+                                widthClass="w-11"
+                                textClassName="text-[10.5px] text-[#f2f3f5]"
+                              />
+                              <ParamResetButton
+                                modified={mod}
+                                onReset={() => patchElementParams({ [s.key]: def })}
+                                label={s.label}
+                                defaultLabel={formatNum(def, s.decimals)}
+                              />
+                            </div>
+                          </div>
+                          <input
+                            type="range"
+                            min={s.min}
+                            max={s.max}
+                            step={s.step}
+                            value={val}
+                            style={{ '--slider-pct': `${Math.max(0, Math.min(100, pct))}%` } as React.CSSProperties}
+                            onPointerDown={beginHistoryBatch}
+                            onPointerUp={endHistoryBatch}
+                            onBlur={endHistoryBatch}
+                            onChange={(e) =>
+                              patchElementParams({
+                                [s.key]:
+                                  s.key === 'count' || s.key === 'seed'
+                                    ? Math.round(parseFloat(e.target.value))
+                                    : parseFloat(e.target.value),
+                              })
+                            }
+                            className="studio-slider w-full"
+                          />
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })()}
+
+            {/* Direct Polygon & Vertex Editing: polygon_mesh */}
+            {selectedElement.type === 'polygon_mesh' && (() => {
+              const ep = selectedElement.effectiveParams as unknown as PolygonMeshParams;
+              const bp = selectedElement.baseParams as unknown as PolygonMeshParams;
+              const verts = Array.isArray(ep.vertices) ? ep.vertices : [];
+              const faces = Array.isArray(ep.faces) ? ep.faces : [];
+              const creaseVal = ep.creaseAngle ?? 35;
+              const creaseDef = bp.creaseAngle ?? 35;
+              const bevelVal = ep.edgeBevel ?? 0;
+              const bevelDef = bp.edgeBevel ?? 0;
+
+              const handleExtrudeTop = () => {
+                const next = extrudePolygonTopFace(ep, 0.35, 0.92);
+                patchElementParams({
+                  vertices: next.vertices,
+                  faces: next.faces,
+                  ...(next.faceSlots ? { faceSlots: next.faceSlots } : {}),
+                });
+              };
+
+              const handleAddApexVertexAndFaces = () => {
+                if (verts.length < 3 || faces.length < 1) return;
+                // Find highest face and cap it with a new peak vertex + triangular faces
+                let topIdx = 0;
+                let maxAvgY = -Infinity;
+                for (let f = 0; f < faces.length; f++) {
+                  const fl = faces[f];
+                  if (fl.length < 3) continue;
+                  const avgY = fl.reduce((s, vi) => s + (verts[vi]?.[1] ?? 0), 0) / fl.length;
+                  if (avgY > maxAvgY) {
+                    maxAvgY = avgY;
+                    topIdx = f;
+                  }
+                }
+                const topFace = faces[topIdx];
+                const cx = topFace.reduce((s, vi) => s + (verts[vi]?.[0] ?? 0), 0) / topFace.length;
+                const cz = topFace.reduce((s, vi) => s + (verts[vi]?.[2] ?? 0), 0) / topFace.length;
+                const apexIdx = verts.length;
+                const nextVerts: Vec3[] = [
+                  ...verts.map((v) => [v[0], v[1], v[2]] as Vec3),
+                  [Number(cx.toFixed(4)), Number((maxAvgY + 0.35).toFixed(4)), Number(cz.toFixed(4))],
+                ];
+                const nextFaces = faces.filter((_, idx) => idx !== topIdx).map((f) => [...f]);
+                let nextFaceSlots: MaterialSlotName[] | undefined;
+                if (Array.isArray(ep.faceSlots)) {
+                  const apexSlot =
+                    ep.faceSlots[topIdx] ?? selectedElement.materialSlot ?? 'wall';
+                  nextFaceSlots = ep.faceSlots.filter((_, idx) => idx !== topIdx);
+                  for (let i = 0; i < topFace.length; i++) {
+                    nextFaceSlots.push(apexSlot);
+                  }
+                }
+                for (let i = 0; i < topFace.length; i++) {
+                  const j = (i + 1) % topFace.length;
+                  nextFaces.push([topFace[i], topFace[j], apexIdx]);
+                }
+                patchElementParams({
+                  vertices: nextVerts,
+                  faces: nextFaces,
+                  ...(nextFaceSlots ? { faceSlots: nextFaceSlots } : {}),
+                });
+              };
+
+              const updateVertexCoord = (vIdx: number, axis: 0 | 1 | 2, val: number) => {
+                const nextVerts = verts.map((v, idx) => {
+                  if (idx !== vIdx) return [v[0], v[1], v[2]] as Vec3;
+                  const copy: Vec3 = [v[0], v[1], v[2]];
+                  copy[axis] = val;
+                  return copy;
+                });
+                patchElementParams({ vertices: nextVerts });
+              };
+
+              return (
+                <div className="pt-2.5 border-t border-white/[0.08] space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11.5px] font-medium text-[#f2f3f5]">
+                      Полигоны и вершины
+                    </span>
+                    <span className="text-[10px] font-mono text-[#686c77]">
+                      {verts.length} верш. · {faces.length} гран.
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-x-3 gap-y-2">
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between text-[10.5px]">
+                        <span className="text-[#9ea2ad] truncate">Сглаживание</span>
+                        <div className="flex items-center gap-0.5 shrink-0">
+                          <EditableNumber
+                            value={creaseVal}
+                            min={0}
+                            max={180}
+                            step={5}
+                            decimals={0}
+                            suffix="°"
+                            onChange={(nv) => patchElementParams({ creaseAngle: nv })}
+                            ariaLabel="Угол сглаживания"
+                            widthClass="w-11"
+                            textClassName="text-[10.5px] text-[#f2f3f5]"
+                          />
+                          <ParamResetButton
+                            modified={isParamModified(creaseVal, creaseDef, 0.5)}
+                            onReset={() => patchElementParams({ creaseAngle: creaseDef })}
+                            label="Угол сглаживания"
+                            defaultLabel={`${creaseDef}°`}
+                          />
+                        </div>
+                      </div>
+                      <input
+                        type="range"
+                        min={0}
+                        max={180}
+                        step={5}
+                        value={creaseVal}
+                        style={{ '--slider-pct': `${(creaseVal / 180) * 100}%` } as React.CSSProperties}
+                        onPointerDown={beginHistoryBatch}
+                        onPointerUp={endHistoryBatch}
+                        onBlur={endHistoryBatch}
+                        onChange={(e) =>
+                          patchElementParams({ creaseAngle: parseFloat(e.target.value) })
+                        }
+                        className="studio-slider w-full"
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between text-[10.5px]">
+                        <span className="text-[#9ea2ad] truncate">Фаска рёбер</span>
+                        <div className="flex items-center gap-0.5 shrink-0">
+                          <EditableNumber
+                            value={bevelVal}
+                            min={0}
+                            max={0.2}
+                            step={0.01}
+                            decimals={2}
+                            onChange={(nv) => patchElementParams({ edgeBevel: nv })}
+                            ariaLabel="Фаска рёбер"
+                            widthClass="w-11"
+                            textClassName="text-[10.5px] text-[#f2f3f5]"
+                          />
+                          <ParamResetButton
+                            modified={isParamModified(bevelVal, bevelDef, 0.002)}
+                            onReset={() => patchElementParams({ edgeBevel: bevelDef })}
+                            label="Фаска рёбер"
+                            defaultLabel={bevelDef.toFixed(2)}
+                          />
+                        </div>
+                      </div>
+                      <input
+                        type="range"
+                        min={0}
+                        max={0.2}
+                        step={0.01}
+                        value={bevelVal}
+                        style={{ '--slider-pct': `${(bevelVal / 0.2) * 100}%` } as React.CSSProperties}
+                        onPointerDown={beginHistoryBatch}
+                        onPointerUp={endHistoryBatch}
+                        onBlur={endHistoryBatch}
+                        onChange={(e) =>
+                          patchElementParams({ edgeBevel: parseFloat(e.target.value) })
+                        }
+                        className="studio-slider w-full"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Direct topology actions */}
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <button
+                      type="button"
+                      onClick={handleExtrudeTop}
+                      className="h-7 px-2 rounded-md bg-[#1d1f25] hover:bg-[#262932] border border-white/[0.08] text-[10.5px] font-medium text-[#dce4f5] flex items-center justify-center gap-1 transition-colors cursor-pointer"
+                      title="Выдавить верхнюю грань вверх"
+                    >
+                      <ArrowUpFromLine className="w-3 h-3 text-[#5b8ef0] shrink-0" strokeWidth={1.6} />
+                      <span className="truncate">Экструд верха</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleAddApexVertexAndFaces}
+                      className="h-7 px-2 rounded-md bg-[#1d1f25] hover:bg-[#262932] border border-white/[0.08] text-[10.5px] font-medium text-[#dce4f5] flex items-center justify-center gap-1 transition-colors cursor-pointer"
+                      title="Добавить вершину-пик и грани над верхней гранью"
+                    >
+                      <Plus className="w-3 h-3 text-[#5b8ef0] shrink-0" strokeWidth={1.8} />
+                      <span className="truncate">Вершина / грань</span>
+                    </button>
+                  </div>
+
+                  {/* Collapsible vertex coordinate table */}
+                  <div className="space-y-1">
+                    <button
+                      type="button"
+                      onClick={() => setVertsExpanded((v) => !v)}
+                      className="w-full flex items-center justify-between text-[10.5px] text-[#9ea2ad] hover:text-[#f2f3f5] cursor-pointer"
+                    >
+                      <span className="flex items-center gap-1">
+                        {vertsExpanded ? (
+                          <ChevronDown className="w-3 h-3" strokeWidth={1.6} />
+                        ) : (
+                          <ChevronRight className="w-3 h-3" strokeWidth={1.6} />
+                        )}
+                        <span>Координаты вершин ({verts.length})</span>
+                      </span>
+                    </button>
+                    {vertsExpanded && (
+                      <div className="max-h-[150px] overflow-y-auto space-y-1 pr-0.5">
+                        {verts.slice(0, 48).map((v, idx) => (
+                          <div
+                            key={idx}
+                            className="flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#111215] border border-white/[0.06] text-[10px]"
+                          >
+                            <span className="w-6 font-mono text-[#686c77] shrink-0">V{idx}</span>
+                            <span className="text-[#c97078] font-mono">X</span>
+                            <EditableNumber
+                              value={v[0]}
+                              min={-12}
+                              max={12}
+                              step={0.05}
+                              decimals={2}
+                              onChange={(nx) => updateVertexCoord(idx, 0, nx)}
+                              ariaLabel={`Вершина ${idx} X`}
+                              widthClass="w-11"
+                              textClassName="text-[10px] text-[#f2f3f5]"
+                            />
+                            <span className="text-[#62a87c] font-mono">Y</span>
+                            <EditableNumber
+                              value={v[1]}
+                              min={-12}
+                              max={12}
+                              step={0.05}
+                              decimals={2}
+                              onChange={(ny) => updateVertexCoord(idx, 1, ny)}
+                              ariaLabel={`Вершина ${idx} Y`}
+                              widthClass="w-11"
+                              textClassName="text-[10px] text-[#f2f3f5]"
+                            />
+                            <span className="text-[#6694d4] font-mono">Z</span>
+                            <EditableNumber
+                              value={v[2]}
+                              min={-12}
+                              max={12}
+                              step={0.05}
+                              decimals={2}
+                              onChange={(nz) => updateVertexCoord(idx, 2, nz)}
+                              ariaLabel={`Вершина ${idx} Z`}
+                              widthClass="w-11"
+                              textClassName="text-[10px] text-[#f2f3f5]"
+                            />
+                          </div>
+                        ))}
+                        {verts.length > 48 && (
+                          <div className="text-[10px] text-[#686c77] text-center py-0.5">
+                            Показаны первые 48 из {verts.length} вершин
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            })()}
+
+            {/* Procedural Foliage Scatter Around Building: foliage_scatter */}
+            {selectedElement.type === 'foliage_scatter' && (() => {
+              const ep = selectedElement.effectiveParams as unknown as FoliageScatterParams;
+              const bp = selectedElement.baseParams as unknown as FoliageScatterParams;
+              const seedVal = Math.round(ep.seed ?? 42);
+              const seedDef = Math.round(bp.seed ?? 42);
+              const densityVal = ep.density ?? 1.0;
+              const densityDef = bp.density ?? 1.0;
+              const exclusionShapeVal: FoliageExclusionShape = ep.exclusionShape ?? 'circle';
+              const exclusionShapeDef: FoliageExclusionShape = bp.exclusionShape ?? 'circle';
+              const bpFootprint = useStudioStore.getState().blueprint?.footprint;
+              const autoCircleRadius = Math.max(
+                0.5,
+                Math.max(
+                  ep.footprintWidth ?? bpFootprint?.width ?? 4,
+                  ep.footprintDepth ?? bpFootprint?.depth ?? 4,
+                ) * 0.5,
+              );
+              const hasCustomInnerRadius = ep.innerRadius !== undefined;
+              const innerRadiusVal = ep.innerRadius ?? autoCircleRadius;
+              const hugWallsVal = ep.hugWalls !== false;
+              const activeShapes: FoliageScatterTreeShape[] =
+                Array.isArray(ep.treeShapes) && ep.treeShapes.length > 0
+                  ? ep.treeShapes
+                  : ['round', 'layered', 'cypress'];
+
+              const layerSliders: Array<{
+                key: 'grassDensity' | 'bushDensity' | 'treeDensity' | 'flowerDensity';
+                label: string;
+                defFallback: number;
+              }> = [
+                { key: 'grassDensity', label: 'Трава', defFallback: 1.0 },
+                { key: 'bushDensity', label: 'Кусты', defFallback: 0.8 },
+                { key: 'treeDensity', label: 'Деревья', defFallback: 0.6 },
+                { key: 'flowerDensity', label: 'Цветы', defFallback: 0.7 },
+              ];
+
+              const areaSliders: Array<{
+                key: 'innerMargin' | 'outerRadius' | 'clustering' | 'groundY' | 'scaleMin' | 'scaleMax';
+                label: string;
+                min: number;
+                max: number;
+                step: number;
+                decimals: number;
+                displayScale?: number;
+                suffix?: string;
+                defFallback: number;
+              }> = [
+                { key: 'innerMargin', label: 'Отступ от края', min: -2.0, max: 3.0, step: 0.05, decimals: 2, defFallback: 0.12 },
+                { key: 'outerRadius', label: 'Радиус поляны', min: 0.4, max: 12, step: 0.1, decimals: 1, defFallback: 2.6 },
+                { key: 'clustering', label: 'Кучкование', min: 0, max: 1, step: 0.05, decimals: 0, displayScale: 100, suffix: '%', defFallback: 0.55 },
+                { key: 'groundY', label: 'Уровень земли Y', min: -2, max: 4, step: 0.05, decimals: 2, defFallback: 0 },
+                { key: 'scaleMin', label: 'Мин. масштаб', min: 0.25, max: 2.5, step: 0.05, decimals: 2, suffix: '×', defFallback: 0.7 },
+                { key: 'scaleMax', label: 'Макс. масштаб', min: 0.25, max: 3.0, step: 0.05, decimals: 2, suffix: '×', defFallback: 1.35 },
+              ];
+
+              const toggleTreeShape = (shape: FoliageScatterTreeShape) => {
+                const exists = activeShapes.includes(shape);
+                if (exists && activeShapes.length <= 1) return;
+                const next = exists
+                  ? activeShapes.filter((s) => s !== shape)
+                  : [...activeShapes, shape];
+                patchElementParams({ treeShapes: next });
+              };
+
+              return (
+                <div className="pt-2.5 border-t border-white/[0.08] space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11.5px] font-medium text-[#f2f3f5] flex items-center gap-1.5">
+                      <Trees className="w-3.5 h-3.5 text-[#74c69d]" strokeWidth={1.6} />
+                      <span>Авто-озеленение</span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        patchElementParams({
+                          seed: Math.floor(Math.random() * 99999) + 1,
+                        })
+                      }
+                      className="h-6 px-2 rounded-md bg-[#1d1f25] hover:bg-[#262932] border border-white/[0.08] text-[10.5px] font-medium text-[#dce4f5] transition-colors cursor-pointer"
+                      title="Сгенерировать новую случайную раскладку растений"
+                    >
+                      🎲 Новый сид
+                    </button>
+                  </div>
+
+                  {/* Seed row */}
+                  <div className="flex items-center justify-between gap-2 text-[10.5px]">
+                    <span className="text-[#9ea2ad]">Сид раскладки</span>
+                    <div className="flex items-center gap-1">
+                      <EditableNumber
+                        value={seedVal}
+                        min={1}
+                        max={999999}
+                        step={1}
+                        decimals={0}
+                        onChange={(nv) => patchElementParams({ seed: Math.round(nv) })}
+                        ariaLabel="Сид раскладки"
+                        widthClass="w-16"
+                        textClassName="text-[11px] text-[#f2f3f5]"
+                      />
+                      <ParamResetButton
+                        modified={isParamModified(seedVal, seedDef, 0.5)}
+                        onReset={() => patchElementParams({ seed: seedDef })}
+                        label="Сид раскладки"
+                        defaultLabel={String(seedDef)}
+                      />
+                    </div>
+                  </div>
+
+                  {/* Global density slider (0..200%) */}
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between text-[10.5px]">
+                      <span className="text-[#c5c9d4] font-medium">Общая плотность</span>
+                      <div className="flex items-center gap-0.5 shrink-0">
+                        <EditableNumber
+                          value={densityVal}
+                          min={0}
+                          max={2}
+                          step={0.05}
+                          decimals={0}
+                          displayScale={100}
+                          suffix="%"
+                          onChange={(nv) => patchElementParams({ density: nv })}
+                          ariaLabel="Общая плотность"
+                          widthClass="w-12"
+                          textClassName="text-[10.5px] text-[#f2f3f5]"
+                        />
+                        <ParamResetButton
+                          modified={isParamModified(densityVal, densityDef, 0.005)}
+                          onReset={() => patchElementParams({ density: densityDef })}
+                          label="Общая плотность"
+                          defaultLabel={`${Math.round(densityDef * 100)}%`}
+                        />
+                      </div>
+                    </div>
+                    <input
+                      type="range"
+                      min={0}
+                      max={2}
+                      step={0.05}
+                      value={densityVal}
+                      style={{ '--slider-pct': `${Math.max(0, Math.min(100, (densityVal / 2) * 100))}%` } as React.CSSProperties}
+                      onPointerDown={beginHistoryBatch}
+                      onPointerUp={endHistoryBatch}
+                      onBlur={endHistoryBatch}
+                      onChange={(e) =>
+                        patchElementParams({ density: parseFloat(e.target.value) })
+                      }
+                      className="studio-slider w-full"
+                    />
+                  </div>
+
+                  {/* 4 per-layer density sliders */}
+                  <div className="grid grid-cols-2 gap-x-3 gap-y-2">
+                    {layerSliders.map((s) => {
+                      const val = (ep[s.key] as number | undefined) ?? s.defFallback;
+                      const def = (bp[s.key] as number | undefined) ?? s.defFallback;
+                      const mod = isParamModified(val, def, 0.005);
+                      const pct = (val / 2) * 100;
+                      return (
+                        <div key={s.key} className="space-y-1">
+                          <div className="flex items-center justify-between text-[10.5px]">
+                            <span className="text-[#9ea2ad] truncate">{s.label}</span>
+                            <div className="flex items-center gap-0.5 shrink-0">
+                              <EditableNumber
+                                value={val}
+                                min={0}
+                                max={2}
+                                step={0.05}
+                                decimals={0}
+                                displayScale={100}
+                                suffix="%"
+                                onChange={(nv) => patchElementParams({ [s.key]: nv })}
+                                ariaLabel={s.label}
+                                widthClass="w-11"
+                                textClassName="text-[10.5px] text-[#f2f3f5]"
+                              />
+                              <ParamResetButton
+                                modified={mod}
+                                onReset={() => patchElementParams({ [s.key]: def })}
+                                label={s.label}
+                                defaultLabel={`${Math.round(def * 100)}%`}
+                              />
+                            </div>
+                          </div>
+                          <input
+                            type="range"
+                            min={0}
+                            max={2}
+                            step={0.05}
+                            value={val}
+                            style={{ '--slider-pct': `${Math.max(0, Math.min(100, pct))}%` } as React.CSSProperties}
+                            onPointerDown={beginHistoryBatch}
+                            onPointerUp={endHistoryBatch}
+                            onBlur={endHistoryBatch}
+                            onChange={(e) =>
+                              patchElementParams({ [s.key]: parseFloat(e.target.value) })
+                            }
+                            className="studio-slider w-full"
+                          />
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {/* Exclusion shape selector + radial innerRadius slider */}
+                  <div className="space-y-2 pt-1 border-t border-white/[0.06]">
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between text-[10.5px]">
+                        <span className="text-[#9ea2ad]">Форма выреза вокруг здания</span>
+                        <ParamResetButton
+                          modified={exclusionShapeVal !== exclusionShapeDef}
+                          onReset={() => patchElementParams({ exclusionShape: exclusionShapeDef })}
+                          label="Форма выреза"
+                          defaultLabel={FOLIAGE_EXCLUSION_SHAPE_LABELS[exclusionShapeDef]}
+                        />
+                      </div>
+                      <div className="grid grid-cols-3 gap-1 p-0.5 rounded-lg bg-[#111215] border border-white/[0.08]">
+                        {FOLIAGE_EXCLUSION_SHAPES.map((mode) => {
+                          const active = exclusionShapeVal === mode;
+                          return (
+                            <button
+                              key={mode}
+                              type="button"
+                              onClick={() => patchElementParams({ exclusionShape: mode })}
+                              className={`h-6 rounded-md text-[10.5px] font-medium transition-colors cursor-pointer ${
+                                active
+                                  ? 'bg-[#5d9e77]/25 text-[#dceee3] border border-[#5d9e77]/40'
+                                  : 'text-[#9ea2ad] hover:text-[#f2f3f5]'
+                              }`}
+                            >
+                              {FOLIAGE_EXCLUSION_SHAPE_LABELS[mode]}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {exclusionShapeVal === 'circle' && (
+                      <div className="space-y-1">
+                        <div className="flex items-center justify-between text-[10.5px]">
+                          <span className="text-[#9ea2ad] truncate">
+                            Радиус выреза{!hasCustomInnerRadius ? ' (авто)' : ''}
+                          </span>
+                          <div className="flex items-center gap-0.5 shrink-0">
+                            <EditableNumber
+                              value={innerRadiusVal}
+                              min={0}
+                              max={10}
+                              step={0.1}
+                              decimals={2}
+                              onChange={(nv) => patchElementParams({ innerRadius: nv })}
+                              ariaLabel="Радиус выреза"
+                              widthClass="w-12"
+                              textClassName="text-[10.5px] text-[#f2f3f5]"
+                            />
+                            <ParamResetButton
+                              modified={hasCustomInnerRadius}
+                              onReset={() => {
+                                const nextPatch = { ...(selectedElement.paramsPatch ?? {}) };
+                                delete nextPatch.innerRadius;
+                                applyElementOverride(selectedElement.id, {
+                                  paramsPatch:
+                                    Object.keys(nextPatch).length > 0 ? nextPatch : undefined,
+                                });
+                              }}
+                              label="Радиус выреза"
+                              defaultLabel={`Авто (${autoCircleRadius.toFixed(1)})`}
+                            />
+                          </div>
+                        </div>
+                        <input
+                          type="range"
+                          min={0}
+                          max={10}
+                          step={0.1}
+                          value={innerRadiusVal}
+                          style={{ '--slider-pct': `${Math.max(0, Math.min(100, (innerRadiusVal / 10) * 100))}%` } as React.CSSProperties}
+                          onPointerDown={beginHistoryBatch}
+                          onPointerUp={endHistoryBatch}
+                          onBlur={endHistoryBatch}
+                          onChange={(e) =>
+                            patchElementParams({ innerRadius: parseFloat(e.target.value) })
+                          }
+                          className="studio-slider w-full"
+                        />
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Meadow bounds, clustering & scale */}
+                  <div className="grid grid-cols-2 gap-x-3 gap-y-2 pt-1">
+                    {areaSliders.map((s) => {
+                      const val = (ep[s.key] as number | undefined) ?? s.defFallback;
+                      const def = (bp[s.key] as number | undefined) ?? s.defFallback;
+                      const mod = isParamModified(val, def, 0.004);
+                      const pct = ((val - s.min) / (s.max - s.min)) * 100;
+                      return (
+                        <div key={s.key} className="space-y-1">
+                          <div className="flex items-center justify-between text-[10.5px]">
+                            <span className="text-[#9ea2ad] truncate">{s.label}</span>
+                            <div className="flex items-center gap-0.5 shrink-0">
+                              <EditableNumber
+                                value={val}
+                                min={s.min}
+                                max={s.max}
+                                step={s.step}
+                                decimals={s.decimals}
+                                displayScale={s.displayScale ?? 1}
+                                suffix={s.suffix ?? ''}
+                                onChange={(nv) => patchElementParams({ [s.key]: nv })}
+                                ariaLabel={s.label}
+                                widthClass="w-11"
+                                textClassName="text-[10.5px] text-[#f2f3f5]"
+                              />
+                              <ParamResetButton
+                                modified={mod}
+                                onReset={() => patchElementParams({ [s.key]: def })}
+                                label={s.label}
+                                defaultLabel={`${formatNum(def * (s.displayScale ?? 1), s.decimals)}${s.suffix ?? ''}`}
+                              />
+                            </div>
+                          </div>
+                          <input
+                            type="range"
+                            min={s.min}
+                            max={s.max}
+                            step={s.step}
+                            value={val}
+                            style={{ '--slider-pct': `${Math.max(0, Math.min(100, pct))}%` } as React.CSSProperties}
+                            onPointerDown={beginHistoryBatch}
+                            onPointerUp={endHistoryBatch}
+                            onBlur={endHistoryBatch}
+                            onChange={(e) =>
+                              patchElementParams({ [s.key]: parseFloat(e.target.value) })
+                            }
+                            className="studio-slider w-full"
+                          />
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {/* Tree shapes filter */}
+                  <div className="space-y-1">
+                    <span className="text-[10.5px] text-[#9ea2ad]">Формы деревьев</span>
+                    <div className="grid grid-cols-2 gap-1">
+                      {FOLIAGE_SCATTER_TREE_SHAPES.map((shape) => {
+                        const on = activeShapes.includes(shape);
+                        return (
+                          <button
+                            key={shape}
+                            type="button"
+                            onClick={() => toggleTreeShape(shape)}
+                            className={`h-6 px-2 rounded-md text-[10.5px] font-medium border transition-colors cursor-pointer ${
+                              on
+                                ? 'bg-[#5d9e77]/18 border-[#5d9e77]/40 text-[#dceee3]'
+                                : 'bg-[#111215] border-white/[0.06] text-[#686c77] hover:text-[#9ea2ad]'
+                            }`}
+                          >
+                            {FOLIAGE_SCATTER_SHAPE_LABELS[shape]}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Hug walls switch */}
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={hugWallsVal}
+                    onClick={() => patchElementParams({ hugWalls: !hugWallsVal })}
+                    className="w-full flex items-center justify-between h-7 px-2 rounded-md bg-[#111215] border border-white/[0.08] text-[11px] text-[#f2f3f5] cursor-pointer"
+                  >
+                    <span>Обнимать фундамент</span>
+                    <span
+                      className={`w-7 h-4 rounded-full p-0.5 transition-colors flex items-center ${
+                        hugWallsVal ? 'bg-[#5d9e77] justify-end' : 'bg-[#2a2d36] justify-start'
+                      }`}
+                    >
+                      <span className="w-3 h-3 rounded-full bg-white" />
+                    </span>
+                  </button>
+
+                  {/* Bake trees & bushes into editable elements */}
+                  <button
+                    type="button"
+                    onClick={() => bakeFoliageScatterToElements(selectedElement.id)}
+                    className="w-full h-7.5 px-2.5 rounded-md bg-[#1d1f25] hover:bg-[#262932] border border-[#5d9e77]/35 text-[11px] font-medium text-[#dceee3] hover:text-white flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                    title="Преобразовать деревья и кусты в отдельные редактируемые элементы внутри группы (отменяется через Ctrl+Z)"
+                  >
+                    <Layers className="w-3.5 h-3.5 text-[#74c69d]" strokeWidth={1.6} />
+                    <span>Запечь в отдельные элементы</span>
+                  </button>
+                </div>
+              );
+            })()}
+
+            {/* Procedural Stylized Tree Controls: stylized_tree */}
+            {selectedElement.type === 'stylized_tree' && (() => {
+              const ep = selectedElement.effectiveParams as unknown as StylizedTreeParams;
+              const bp = selectedElement.baseParams as unknown as StylizedTreeParams;
+              const shapeVal: StylizedTreeParams['shape'] = ep.shape ?? 'round';
+              const shapeDef: StylizedTreeParams['shape'] = bp.shape ?? 'round';
+              const heightVal = ep.height ?? 1.5;
+              const heightDef = bp.height ?? 1.5;
+              const autoCanopyR = (h: number, sh: StylizedTreeParams['shape']) =>
+                Number(
+                  (
+                    sh === 'cypress'
+                      ? h * 0.22
+                      : sh === 'branching'
+                        ? h * 0.42
+                        : sh === 'layered'
+                          ? h * 0.36
+                          : h * 0.34
+                  ).toFixed(2),
+                );
+              const canopyRVal = ep.canopyRadius ?? autoCanopyR(heightVal, shapeVal);
+              const canopyRDef = bp.canopyRadius ?? autoCanopyR(heightDef, shapeDef);
+              const lobesVal = Math.round(ep.lobes ?? 7);
+              const lobesDef = Math.round(bp.lobes ?? 7);
+              const leafParticlesVal = ep.leafParticles !== false;
+              const leafParticlesDef = bp.leafParticles !== false;
+              const leafDensityVal = ep.leafDensity ?? 1.0;
+              const leafDensityDef = bp.leafDensity ?? 1.0;
+              const grassTuftsVal = ep.grassTufts !== false;
+              const grassTuftsDef = bp.grassTufts !== false;
+              const seedVal = Math.round(ep.seed ?? 1);
+              const seedDef = Math.round(bp.seed ?? 1);
+
+              const branchCountVal = Math.round(ep.branchCount ?? 5);
+              const branchCountDef = Math.round(bp.branchCount ?? 5);
+              const branchSpreadVal = ep.branchSpread ?? 0.72;
+              const branchSpreadDef = bp.branchSpread ?? 0.72;
+              const rootCountVal = Math.round(ep.rootCount ?? 5);
+              const rootCountDef = Math.round(bp.rootCount ?? 5);
+              const hangingVinesVal = ep.hangingVines ?? (shapeVal === 'branching');
+              const hangingVinesDef = bp.hangingVines ?? (shapeDef === 'branching');
+
+              return (
+                <div className="pt-2.5 border-t border-white/[0.08] space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11.5px] font-medium text-[#f2f3f5] flex items-center gap-1.5">
+                      <Trees className="w-3.5 h-3.5 text-[#74c69d]" strokeWidth={1.6} />
+                      <span>Параметры дерева</span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        patchElementParams({
+                          seed: Math.floor(Math.random() * 99999) + 1,
+                        })
+                      }
+                      className="h-6 px-2 rounded-md bg-[#1d1f25] hover:bg-[#262932] border border-white/[0.08] text-[10.5px] font-medium text-[#dce4f5] transition-colors cursor-pointer"
+                      title="Сгенерировать новую вариацию формы дерева"
+                    >
+                      🎲 Новый сид
+                    </button>
+                  </div>
+
+                  {/* Crown shape pills */}
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between text-[10.5px]">
+                      <span className="text-[#9ea2ad]">Форма кроны</span>
+                      <ParamResetButton
+                        modified={isParamModified(shapeVal, shapeDef)}
+                        onReset={() => resetElementParamKey('shape')}
+                        label="Форма кроны"
+                        defaultLabel={STYLIZED_TREE_SHAPE_LABELS[shapeDef]}
+                      />
+                    </div>
+                    <div className="grid grid-cols-2 gap-1">
+                      {FOLIAGE_SCATTER_TREE_SHAPES.map((shape) => {
+                        const active = shapeVal === shape;
+                        return (
+                          <button
+                            key={shape}
+                            type="button"
+                            onClick={() => patchElementParams({ shape })}
+                            className={`h-6 px-2 rounded-md text-[10.5px] font-medium border transition-colors cursor-pointer ${
+                              active
+                                ? 'bg-[#5d9e77]/18 border-[#5d9e77]/40 text-[#dceee3]'
+                                : 'bg-[#111215] border-white/[0.06] text-[#9ea2ad] hover:text-[#f2f3f5]'
+                            }`}
+                          >
+                            {STYLIZED_TREE_SHAPE_LABELS[shape]}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Height, Canopy Radius & Lobes */}
+                  <div className="grid grid-cols-2 gap-x-3 gap-y-2">
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between text-[10.5px]">
+                        <span className="text-[#9ea2ad] truncate">Высота</span>
+                        <div className="flex items-center gap-0.5 shrink-0">
+                          <EditableNumber
+                            value={heightVal}
+                            min={0.5}
+                            max={6}
+                            step={0.05}
+                            decimals={2}
+                            onChange={(nv) => patchElementParams({ height: nv })}
+                            ariaLabel="Высота дерева"
+                            widthClass="w-11"
+                            textClassName="text-[10.5px] text-[#f2f3f5]"
+                          />
+                          <ParamResetButton
+                            modified={isParamModified(heightVal, heightDef, 0.005)}
+                            onReset={() => resetElementParamKey('height')}
+                            label="Высота"
+                            defaultLabel={formatNum(heightDef, 2)}
+                          />
+                        </div>
+                      </div>
+                      <input
+                        type="range"
+                        min={0.5}
+                        max={6}
+                        step={0.05}
+                        value={Math.max(0.5, Math.min(6, heightVal))}
+                        style={{ '--slider-pct': `${Math.max(0, Math.min(100, ((heightVal - 0.5) / 5.5) * 100))}%` } as React.CSSProperties}
+                        onPointerDown={beginHistoryBatch}
+                        onPointerUp={endHistoryBatch}
+                        onBlur={endHistoryBatch}
+                        onChange={(e) => patchElementParams({ height: parseFloat(e.target.value) })}
+                        className="studio-slider w-full"
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between text-[10.5px]">
+                        <span className="text-[#9ea2ad] truncate">Радиус кроны</span>
+                        <div className="flex items-center gap-0.5 shrink-0">
+                          <EditableNumber
+                            value={canopyRVal}
+                            min={0.15}
+                            max={3}
+                            step={0.02}
+                            decimals={2}
+                            onChange={(nv) => patchElementParams({ canopyRadius: nv })}
+                            ariaLabel="Радиус кроны"
+                            widthClass="w-11"
+                            textClassName="text-[10.5px] text-[#f2f3f5]"
+                          />
+                          <ParamResetButton
+                            modified={
+                              selectedElement.paramsPatch?.canopyRadius !== undefined &&
+                              isParamModified(canopyRVal, canopyRDef, 0.005)
+                            }
+                            onReset={() => resetElementParamKey('canopyRadius')}
+                            label="Радиус кроны"
+                            defaultLabel={formatNum(canopyRDef, 2)}
+                          />
+                        </div>
+                      </div>
+                      <input
+                        type="range"
+                        min={0.15}
+                        max={3}
+                        step={0.02}
+                        value={Math.max(0.15, Math.min(3, canopyRVal))}
+                        style={{ '--slider-pct': `${Math.max(0, Math.min(100, ((canopyRVal - 0.15) / 2.85) * 100))}%` } as React.CSSProperties}
+                        onPointerDown={beginHistoryBatch}
+                        onPointerUp={endHistoryBatch}
+                        onBlur={endHistoryBatch}
+                        onChange={(e) => patchElementParams({ canopyRadius: parseFloat(e.target.value) })}
+                        className="studio-slider w-full"
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between text-[10.5px]">
+                        <span className="text-[#9ea2ad] truncate">Лопасти кроны</span>
+                        <div className="flex items-center gap-0.5 shrink-0">
+                          <EditableNumber
+                            value={lobesVal}
+                            min={3}
+                            max={14}
+                            step={1}
+                            decimals={0}
+                            onChange={(nv) => patchElementParams({ lobes: Math.round(nv) })}
+                            ariaLabel="Лопасти кроны"
+                            widthClass="w-10"
+                            textClassName="text-[10.5px] text-[#f2f3f5]"
+                          />
+                          <ParamResetButton
+                            modified={isParamModified(lobesVal, lobesDef, 0.5)}
+                            onReset={() => resetElementParamKey('lobes')}
+                            label="Лопасти кроны"
+                            defaultLabel={String(lobesDef)}
+                          />
+                        </div>
+                      </div>
+                      <input
+                        type="range"
+                        min={3}
+                        max={14}
+                        step={1}
+                        value={Math.max(3, Math.min(14, lobesVal))}
+                        style={{ '--slider-pct': `${Math.max(0, Math.min(100, ((lobesVal - 3) / 11) * 100))}%` } as React.CSSProperties}
+                        onPointerDown={beginHistoryBatch}
+                        onPointerUp={endHistoryBatch}
+                        onBlur={endHistoryBatch}
+                        onChange={(e) => patchElementParams({ lobes: parseInt(e.target.value, 10) })}
+                        className="studio-slider w-full"
+                      />
+                    </div>
+
+                    {leafParticlesVal && (
+                      <div className="space-y-1">
+                        <div className="flex items-center justify-between text-[10.5px]">
+                          <span className="text-[#9ea2ad] truncate">Плотность листвы</span>
+                          <div className="flex items-center gap-0.5 shrink-0">
+                            <EditableNumber
+                              value={leafDensityVal}
+                              min={0.2}
+                              max={2.5}
+                              step={0.05}
+                              decimals={2}
+                              onChange={(nv) => patchElementParams({ leafDensity: nv })}
+                              ariaLabel="Плотность листвы"
+                              widthClass="w-11"
+                              textClassName="text-[10.5px] text-[#f2f3f5]"
+                            />
+                            <ParamResetButton
+                              modified={isParamModified(leafDensityVal, leafDensityDef, 0.005)}
+                              onReset={() => resetElementParamKey('leafDensity')}
+                              label="Плотность листвы"
+                              defaultLabel={formatNum(leafDensityDef, 2)}
+                            />
+                          </div>
+                        </div>
+                        <input
+                          type="range"
+                          min={0.2}
+                          max={2.5}
+                          step={0.05}
+                          value={Math.max(0.2, Math.min(2.5, leafDensityVal))}
+                          style={{ '--slider-pct': `${Math.max(0, Math.min(100, ((leafDensityVal - 0.2) / 2.3) * 100))}%` } as React.CSSProperties}
+                          onPointerDown={beginHistoryBatch}
+                          onPointerUp={endHistoryBatch}
+                          onBlur={endHistoryBatch}
+                          onChange={(e) => patchElementParams({ leafDensity: parseFloat(e.target.value) })}
+                          className="studio-slider w-full"
+                        />
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Toggles: 3D Leaves & Base Grass Tufts */}
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={leafParticlesVal}
+                      onClick={() => patchElementParams({ leafParticles: !leafParticlesVal })}
+                      className="flex items-center justify-between h-7 px-2 rounded-md bg-[#111215] border border-white/[0.08] text-[10.5px] text-[#f2f3f5] cursor-pointer"
+                      title={
+                        isParamModified(leafParticlesVal, leafParticlesDef)
+                          ? `По умолчанию: ${leafParticlesDef ? 'Вкл' : 'Выкл'}`
+                          : undefined
+                      }
+                    >
+                      <span className="truncate">3D листья</span>
+                      <span
+                        className={`w-6.5 h-3.5 rounded-full p-0.5 transition-colors flex items-center shrink-0 ${
+                          leafParticlesVal ? 'bg-[#5d9e77] justify-end' : 'bg-[#2a2d36] justify-start'
+                        }`}
+                      >
+                        <span className="w-2.5 h-2.5 rounded-full bg-white" />
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={grassTuftsVal}
+                      onClick={() => patchElementParams({ grassTufts: !grassTuftsVal })}
+                      className="flex items-center justify-between h-7 px-2 rounded-md bg-[#111215] border border-white/[0.08] text-[10.5px] text-[#f2f3f5] cursor-pointer"
+                      title={
+                        isParamModified(grassTuftsVal, grassTuftsDef)
+                          ? `По умолчанию: ${grassTuftsDef ? 'Вкл' : 'Выкл'}`
+                          : undefined
+                      }
+                    >
+                      <span className="truncate">Трава у корней</span>
+                      <span
+                        className={`w-6.5 h-3.5 rounded-full p-0.5 transition-colors flex items-center shrink-0 ${
+                          grassTuftsVal ? 'bg-[#5d9e77] justify-end' : 'bg-[#2a2d36] justify-start'
+                        }`}
+                      >
+                        <span className="w-2.5 h-2.5 rounded-full bg-white" />
+                      </span>
+                    </button>
+                  </div>
+
+                  {/* Branching-specific skeleton controls */}
+                  {shapeVal === 'branching' && (
+                    <div className="pt-1.5 border-t border-white/[0.06] space-y-2">
+                      <div className="grid grid-cols-2 gap-x-3 gap-y-2">
+                        <div className="space-y-1">
+                          <div className="flex items-center justify-between text-[10.5px]">
+                            <span className="text-[#9ea2ad] truncate">Ветви</span>
+                            <div className="flex items-center gap-0.5 shrink-0">
+                              <EditableNumber
+                                value={branchCountVal}
+                                min={2}
+                                max={8}
+                                step={1}
+                                decimals={0}
+                                onChange={(nv) => patchElementParams({ branchCount: Math.round(nv) })}
+                                ariaLabel="Количество ветвей"
+                                widthClass="w-10"
+                                textClassName="text-[10.5px] text-[#f2f3f5]"
+                              />
+                              <ParamResetButton
+                                modified={isParamModified(branchCountVal, branchCountDef, 0.5)}
+                                onReset={() => resetElementParamKey('branchCount')}
+                                label="Ветви"
+                                defaultLabel={String(branchCountDef)}
+                              />
+                            </div>
+                          </div>
+                          <input
+                            type="range"
+                            min={2}
+                            max={8}
+                            step={1}
+                            value={Math.max(2, Math.min(8, branchCountVal))}
+                            style={{ '--slider-pct': `${Math.max(0, Math.min(100, ((branchCountVal - 2) / 6) * 100))}%` } as React.CSSProperties}
+                            onPointerDown={beginHistoryBatch}
+                            onPointerUp={endHistoryBatch}
+                            onBlur={endHistoryBatch}
+                            onChange={(e) => patchElementParams({ branchCount: parseInt(e.target.value, 10) })}
+                            className="studio-slider w-full"
+                          />
+                        </div>
+
+                        <div className="space-y-1">
+                          <div className="flex items-center justify-between text-[10.5px]">
+                            <span className="text-[#9ea2ad] truncate">Разлёт</span>
+                            <div className="flex items-center gap-0.5 shrink-0">
+                              <EditableNumber
+                                value={branchSpreadVal}
+                                min={0.25}
+                                max={1.2}
+                                step={0.02}
+                                decimals={2}
+                                onChange={(nv) => patchElementParams({ branchSpread: nv })}
+                                ariaLabel="Разлёт ветвей"
+                                widthClass="w-11"
+                                textClassName="text-[10.5px] text-[#f2f3f5]"
+                              />
+                              <ParamResetButton
+                                modified={isParamModified(branchSpreadVal, branchSpreadDef, 0.005)}
+                                onReset={() => resetElementParamKey('branchSpread')}
+                                label="Разлёт"
+                                defaultLabel={formatNum(branchSpreadDef, 2)}
+                              />
+                            </div>
+                          </div>
+                          <input
+                            type="range"
+                            min={0.25}
+                            max={1.2}
+                            step={0.02}
+                            value={Math.max(0.25, Math.min(1.2, branchSpreadVal))}
+                            style={{ '--slider-pct': `${Math.max(0, Math.min(100, ((branchSpreadVal - 0.25) / 0.95) * 100))}%` } as React.CSSProperties}
+                            onPointerDown={beginHistoryBatch}
+                            onPointerUp={endHistoryBatch}
+                            onBlur={endHistoryBatch}
+                            onChange={(e) => patchElementParams({ branchSpread: parseFloat(e.target.value) })}
+                            className="studio-slider w-full"
+                          />
+                        </div>
+
+                        <div className="space-y-1">
+                          <div className="flex items-center justify-between text-[10.5px]">
+                            <span className="text-[#9ea2ad] truncate">Корни</span>
+                            <div className="flex items-center gap-0.5 shrink-0">
+                              <EditableNumber
+                                value={rootCountVal}
+                                min={0}
+                                max={8}
+                                step={1}
+                                decimals={0}
+                                onChange={(nv) => patchElementParams({ rootCount: Math.round(nv) })}
+                                ariaLabel="Количество корней"
+                                widthClass="w-10"
+                                textClassName="text-[10.5px] text-[#f2f3f5]"
+                              />
+                              <ParamResetButton
+                                modified={isParamModified(rootCountVal, rootCountDef, 0.5)}
+                                onReset={() => resetElementParamKey('rootCount')}
+                                label="Корни"
+                                defaultLabel={String(rootCountDef)}
+                              />
+                            </div>
+                          </div>
+                          <input
+                            type="range"
+                            min={0}
+                            max={8}
+                            step={1}
+                            value={Math.max(0, Math.min(8, rootCountVal))}
+                            style={{ '--slider-pct': `${Math.max(0, Math.min(100, (rootCountVal / 8) * 100))}%` } as React.CSSProperties}
+                            onPointerDown={beginHistoryBatch}
+                            onPointerUp={endHistoryBatch}
+                            onBlur={endHistoryBatch}
+                            onChange={(e) => patchElementParams({ rootCount: parseInt(e.target.value, 10) })}
+                            className="studio-slider w-full"
+                          />
+                        </div>
+
+                        <div className="flex items-end">
+                          <button
+                            type="button"
+                            role="switch"
+                            aria-checked={hangingVinesVal}
+                            onClick={() => patchElementParams({ hangingVines: !hangingVinesVal })}
+                            className="w-full flex items-center justify-between h-7 px-2 rounded-md bg-[#111215] border border-white/[0.08] text-[10.5px] text-[#f2f3f5] cursor-pointer"
+                            title={
+                              isParamModified(hangingVinesVal, hangingVinesDef)
+                                ? `По умолчанию: ${hangingVinesDef ? 'Вкл' : 'Выкл'}`
+                                : undefined
+                            }
+                          >
+                            <span className="truncate">Лианы</span>
+                            <span
+                              className={`w-6.5 h-3.5 rounded-full p-0.5 transition-colors flex items-center shrink-0 ${
+                                hangingVinesVal ? 'bg-[#5d9e77] justify-end' : 'bg-[#2a2d36] justify-start'
+                              }`}
+                            >
+                              <span className="w-2.5 h-2.5 rounded-full bg-white" />
+                            </span>
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Seed row */}
+                  <div className="flex items-center justify-between gap-2 text-[10.5px]">
+                    <span className="text-[#9ea2ad]">Сид</span>
+                    <div className="flex items-center gap-1">
+                      <EditableNumber
+                        value={seedVal}
+                        min={1}
+                        max={999999}
+                        step={1}
+                        decimals={0}
+                        onChange={(nv) => patchElementParams({ seed: Math.round(nv) })}
+                        ariaLabel="Сид дерева"
+                        widthClass="w-16"
+                        textClassName="text-[11px] text-[#f2f3f5]"
+                      />
+                      <ParamResetButton
+                        modified={isParamModified(seedVal, seedDef, 0.5)}
+                        onReset={() => resetElementParamKey('seed')}
+                        label="Сид"
+                        defaultLabel={String(seedDef)}
+                      />
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
+
+            {/* Procedural Stylized Bush Controls: stylized_bush */}
+            {selectedElement.type === 'stylized_bush' && (() => {
+              const ep = selectedElement.effectiveParams as unknown as StylizedBushParams;
+              const bp = selectedElement.baseParams as unknown as StylizedBushParams;
+              const radiusVal = ep.radius ?? 0.35;
+              const radiusDef = bp.radius ?? 0.35;
+              const heightScaleVal = ep.heightScale ?? 0.75;
+              const heightScaleDef = bp.heightScale ?? 0.75;
+              const lobesVal = Math.round(ep.lobes ?? 5);
+              const lobesDef = Math.round(bp.lobes ?? 5);
+              const leafParticlesVal = ep.leafParticles !== false;
+              const leafDensityVal = ep.leafDensity ?? 1.0;
+              const leafDensityDef = bp.leafDensity ?? 1.0;
+              const grassTuftsVal = ep.grassTufts !== false;
+              const flowersVal = Boolean(ep.flowers);
+              const seedVal = Math.round(ep.seed ?? 1);
+              const seedDef = Math.round(bp.seed ?? 1);
+
+              return (
+                <div className="pt-2.5 border-t border-white/[0.08] space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11.5px] font-medium text-[#f2f3f5] flex items-center gap-1.5">
+                      <Trees className="w-3.5 h-3.5 text-[#74c69d]" strokeWidth={1.6} />
+                      <span>Параметры куста</span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        patchElementParams({
+                          seed: Math.floor(Math.random() * 99999) + 1,
+                        })
+                      }
+                      className="h-6 px-2 rounded-md bg-[#1d1f25] hover:bg-[#262932] border border-white/[0.08] text-[10.5px] font-medium text-[#dce4f5] transition-colors cursor-pointer"
+                      title="Сгенерировать новую вариацию формы куста"
+                    >
+                      🎲 Новый сид
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-x-3 gap-y-2">
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between text-[10.5px]">
+                        <span className="text-[#9ea2ad] truncate">Радиус</span>
+                        <div className="flex items-center gap-0.5 shrink-0">
+                          <EditableNumber
+                            value={radiusVal}
+                            min={0.12}
+                            max={1.8}
+                            step={0.02}
+                            decimals={2}
+                            onChange={(nv) => patchElementParams({ radius: nv })}
+                            ariaLabel="Радиус куста"
+                            widthClass="w-11"
+                            textClassName="text-[10.5px] text-[#f2f3f5]"
+                          />
+                          <ParamResetButton
+                            modified={isParamModified(radiusVal, radiusDef, 0.005)}
+                            onReset={() => resetElementParamKey('radius')}
+                            label="Радиус"
+                            defaultLabel={formatNum(radiusDef, 2)}
+                          />
+                        </div>
+                      </div>
+                      <input
+                        type="range"
+                        min={0.12}
+                        max={1.8}
+                        step={0.02}
+                        value={Math.max(0.12, Math.min(1.8, radiusVal))}
+                        style={{ '--slider-pct': `${Math.max(0, Math.min(100, ((radiusVal - 0.12) / 1.68) * 100))}%` } as React.CSSProperties}
+                        onPointerDown={beginHistoryBatch}
+                        onPointerUp={endHistoryBatch}
+                        onBlur={endHistoryBatch}
+                        onChange={(e) => patchElementParams({ radius: parseFloat(e.target.value) })}
+                        className="studio-slider w-full"
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between text-[10.5px]">
+                        <span className="text-[#9ea2ad] truncate">Высота</span>
+                        <div className="flex items-center gap-0.5 shrink-0">
+                          <EditableNumber
+                            value={heightScaleVal}
+                            min={0.3}
+                            max={1.8}
+                            step={0.05}
+                            decimals={2}
+                            onChange={(nv) => patchElementParams({ heightScale: nv })}
+                            ariaLabel="Высота куста"
+                            widthClass="w-11"
+                            textClassName="text-[10.5px] text-[#f2f3f5]"
+                          />
+                          <ParamResetButton
+                            modified={isParamModified(heightScaleVal, heightScaleDef, 0.005)}
+                            onReset={() => resetElementParamKey('heightScale')}
+                            label="Высота"
+                            defaultLabel={formatNum(heightScaleDef, 2)}
+                          />
+                        </div>
+                      </div>
+                      <input
+                        type="range"
+                        min={0.3}
+                        max={1.8}
+                        step={0.05}
+                        value={Math.max(0.3, Math.min(1.8, heightScaleVal))}
+                        style={{ '--slider-pct': `${Math.max(0, Math.min(100, ((heightScaleVal - 0.3) / 1.5) * 100))}%` } as React.CSSProperties}
+                        onPointerDown={beginHistoryBatch}
+                        onPointerUp={endHistoryBatch}
+                        onBlur={endHistoryBatch}
+                        onChange={(e) => patchElementParams({ heightScale: parseFloat(e.target.value) })}
+                        className="studio-slider w-full"
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between text-[10.5px]">
+                        <span className="text-[#9ea2ad] truncate">Лопасти</span>
+                        <div className="flex items-center gap-0.5 shrink-0">
+                          <EditableNumber
+                            value={lobesVal}
+                            min={2}
+                            max={10}
+                            step={1}
+                            decimals={0}
+                            onChange={(nv) => patchElementParams({ lobes: Math.round(nv) })}
+                            ariaLabel="Лопасти куста"
+                            widthClass="w-10"
+                            textClassName="text-[10.5px] text-[#f2f3f5]"
+                          />
+                          <ParamResetButton
+                            modified={isParamModified(lobesVal, lobesDef, 0.5)}
+                            onReset={() => resetElementParamKey('lobes')}
+                            label="Лопасти"
+                            defaultLabel={String(lobesDef)}
+                          />
+                        </div>
+                      </div>
+                      <input
+                        type="range"
+                        min={2}
+                        max={10}
+                        step={1}
+                        value={Math.max(2, Math.min(10, lobesVal))}
+                        style={{ '--slider-pct': `${Math.max(0, Math.min(100, ((lobesVal - 2) / 8) * 100))}%` } as React.CSSProperties}
+                        onPointerDown={beginHistoryBatch}
+                        onPointerUp={endHistoryBatch}
+                        onBlur={endHistoryBatch}
+                        onChange={(e) => patchElementParams({ lobes: parseInt(e.target.value, 10) })}
+                        className="studio-slider w-full"
+                      />
+                    </div>
+
+                    {leafParticlesVal && (
+                      <div className="space-y-1">
+                        <div className="flex items-center justify-between text-[10.5px]">
+                          <span className="text-[#9ea2ad] truncate">Плотность листвы</span>
+                          <div className="flex items-center gap-0.5 shrink-0">
+                            <EditableNumber
+                              value={leafDensityVal}
+                              min={0.2}
+                              max={2.5}
+                              step={0.05}
+                              decimals={2}
+                              onChange={(nv) => patchElementParams({ leafDensity: nv })}
+                              ariaLabel="Плотность листвы куста"
+                              widthClass="w-11"
+                              textClassName="text-[10.5px] text-[#f2f3f5]"
+                            />
+                            <ParamResetButton
+                              modified={isParamModified(leafDensityVal, leafDensityDef, 0.005)}
+                              onReset={() => resetElementParamKey('leafDensity')}
+                              label="Плотность листвы"
+                              defaultLabel={formatNum(leafDensityDef, 2)}
+                            />
+                          </div>
+                        </div>
+                        <input
+                          type="range"
+                          min={0.2}
+                          max={2.5}
+                          step={0.05}
+                          value={Math.max(0.2, Math.min(2.5, leafDensityVal))}
+                          style={{ '--slider-pct': `${Math.max(0, Math.min(100, ((leafDensityVal - 0.2) / 2.3) * 100))}%` } as React.CSSProperties}
+                          onPointerDown={beginHistoryBatch}
+                          onPointerUp={endHistoryBatch}
+                          onBlur={endHistoryBatch}
+                          onChange={(e) => patchElementParams({ leafDensity: parseFloat(e.target.value) })}
+                          className="studio-slider w-full"
+                        />
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Toggles: 3D Leaves, Base Grass Tufts, Flowers */}
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={leafParticlesVal}
+                      onClick={() => patchElementParams({ leafParticles: !leafParticlesVal })}
+                      className="flex items-center justify-between h-7 px-2 rounded-md bg-[#111215] border border-white/[0.08] text-[10.5px] text-[#f2f3f5] cursor-pointer"
+                    >
+                      <span className="truncate">3D листья</span>
+                      <span
+                        className={`w-6.5 h-3.5 rounded-full p-0.5 transition-colors flex items-center shrink-0 ${
+                          leafParticlesVal ? 'bg-[#5d9e77] justify-end' : 'bg-[#2a2d36] justify-start'
+                        }`}
+                      >
+                        <span className="w-2.5 h-2.5 rounded-full bg-white" />
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={flowersVal}
+                      onClick={() => patchElementParams({ flowers: !flowersVal })}
+                      className="flex items-center justify-between h-7 px-2 rounded-md bg-[#111215] border border-white/[0.08] text-[10.5px] text-[#f2f3f5] cursor-pointer"
+                    >
+                      <span className="truncate">Цветы</span>
+                      <span
+                        className={`w-6.5 h-3.5 rounded-full p-0.5 transition-colors flex items-center shrink-0 ${
+                          flowersVal ? 'bg-[#5d9e77] justify-end' : 'bg-[#2a2d36] justify-start'
+                        }`}
+                      >
+                        <span className="w-2.5 h-2.5 rounded-full bg-white" />
+                      </span>
+                    </button>
+                  </div>
+
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={grassTuftsVal}
+                    onClick={() => patchElementParams({ grassTufts: !grassTuftsVal })}
+                    className="w-full flex items-center justify-between h-7 px-2 rounded-md bg-[#111215] border border-white/[0.08] text-[10.5px] text-[#f2f3f5] cursor-pointer"
+                  >
+                    <span>Трава у основания</span>
+                    <span
+                      className={`w-6.5 h-3.5 rounded-full p-0.5 transition-colors flex items-center shrink-0 ${
+                        grassTuftsVal ? 'bg-[#5d9e77] justify-end' : 'bg-[#2a2d36] justify-start'
+                      }`}
+                    >
+                      <span className="w-2.5 h-2.5 rounded-full bg-white" />
+                    </span>
+                  </button>
+
+                  {/* Seed row */}
+                  <div className="flex items-center justify-between gap-2 text-[10.5px]">
+                    <span className="text-[#9ea2ad]">Сид</span>
+                    <div className="flex items-center gap-1">
+                      <EditableNumber
+                        value={seedVal}
+                        min={1}
+                        max={999999}
+                        step={1}
+                        decimals={0}
+                        onChange={(nv) => patchElementParams({ seed: Math.round(nv) })}
+                        ariaLabel="Сид куста"
+                        widthClass="w-16"
+                        textClassName="text-[11px] text-[#f2f3f5]"
+                      />
+                      <ParamResetButton
+                        modified={isParamModified(seedVal, seedDef, 0.5)}
+                        onReset={() => resetElementParamKey('seed')}
+                        label="Сид"
+                        defaultLabel={String(seedDef)}
+                      />
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
+
+            {/* Procedural Flower Bed Controls: flower_bed */}
+            {selectedElement.type === 'flower_bed' && (() => {
+              const ep = selectedElement.effectiveParams as unknown as FlowerBedParams;
+              const bp = selectedElement.baseParams as unknown as FlowerBedParams;
+              const widthVal = ep.width ?? 0.9;
+              const widthDef = bp.width ?? 0.9;
+              const depthVal = ep.depth ?? 0.45;
+              const depthDef = bp.depth ?? 0.45;
+              const heightVal = ep.height ?? 0.22;
+              const heightDef = bp.height ?? 0.22;
+              const densityVal = Math.round(ep.density ?? 10);
+              const densityDef = Math.round(bp.density ?? 10);
+              const grassTuftsVal = ep.grassTufts !== false;
+              const seedVal = Math.round(ep.seed ?? 1);
+              const seedDef = Math.round(bp.seed ?? 1);
+
+              return (
+                <div className="pt-2.5 border-t border-white/[0.08] space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11.5px] font-medium text-[#f2f3f5] flex items-center gap-1.5">
+                      <Trees className="w-3.5 h-3.5 text-[#74c69d]" strokeWidth={1.6} />
+                      <span>Параметры клумбы</span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        patchElementParams({
+                          seed: Math.floor(Math.random() * 99999) + 1,
+                        })
+                      }
+                      className="h-6 px-2 rounded-md bg-[#1d1f25] hover:bg-[#262932] border border-white/[0.08] text-[10.5px] font-medium text-[#dce4f5] transition-colors cursor-pointer"
+                      title="Сгенерировать новую раскладку цветов"
+                    >
+                      🎲 Новый сид
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-x-3 gap-y-2">
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between text-[10.5px]">
+                        <span className="text-[#9ea2ad] truncate">Ширина</span>
+                        <div className="flex items-center gap-0.5 shrink-0">
+                          <EditableNumber
+                            value={widthVal}
+                            min={0.35}
+                            max={4}
+                            step={0.05}
+                            decimals={2}
+                            onChange={(nv) => patchElementParams({ width: nv })}
+                            ariaLabel="Ширина клумбы"
+                            widthClass="w-11"
+                            textClassName="text-[10.5px] text-[#f2f3f5]"
+                          />
+                          <ParamResetButton
+                            modified={isParamModified(widthVal, widthDef, 0.005)}
+                            onReset={() => resetElementParamKey('width')}
+                            label="Ширина"
+                            defaultLabel={formatNum(widthDef, 2)}
+                          />
+                        </div>
+                      </div>
+                      <input
+                        type="range"
+                        min={0.35}
+                        max={4}
+                        step={0.05}
+                        value={Math.max(0.35, Math.min(4, widthVal))}
+                        style={{ '--slider-pct': `${Math.max(0, Math.min(100, ((widthVal - 0.35) / 3.65) * 100))}%` } as React.CSSProperties}
+                        onPointerDown={beginHistoryBatch}
+                        onPointerUp={endHistoryBatch}
+                        onBlur={endHistoryBatch}
+                        onChange={(e) => patchElementParams({ width: parseFloat(e.target.value) })}
+                        className="studio-slider w-full"
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between text-[10.5px]">
+                        <span className="text-[#9ea2ad] truncate">Глубина</span>
+                        <div className="flex items-center gap-0.5 shrink-0">
+                          <EditableNumber
+                            value={depthVal}
+                            min={0.24}
+                            max={3}
+                            step={0.05}
+                            decimals={2}
+                            onChange={(nv) => patchElementParams({ depth: nv })}
+                            ariaLabel="Глубина клумбы"
+                            widthClass="w-11"
+                            textClassName="text-[10.5px] text-[#f2f3f5]"
+                          />
+                          <ParamResetButton
+                            modified={isParamModified(depthVal, depthDef, 0.005)}
+                            onReset={() => resetElementParamKey('depth')}
+                            label="Глубина"
+                            defaultLabel={formatNum(depthDef, 2)}
+                          />
+                        </div>
+                      </div>
+                      <input
+                        type="range"
+                        min={0.24}
+                        max={3}
+                        step={0.05}
+                        value={Math.max(0.24, Math.min(3, depthVal))}
+                        style={{ '--slider-pct': `${Math.max(0, Math.min(100, ((depthVal - 0.24) / 2.76) * 100))}%` } as React.CSSProperties}
+                        onPointerDown={beginHistoryBatch}
+                        onPointerUp={endHistoryBatch}
+                        onBlur={endHistoryBatch}
+                        onChange={(e) => patchElementParams({ depth: parseFloat(e.target.value) })}
+                        className="studio-slider w-full"
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between text-[10.5px]">
+                        <span className="text-[#9ea2ad] truncate">Высота</span>
+                        <div className="flex items-center gap-0.5 shrink-0">
+                          <EditableNumber
+                            value={heightVal}
+                            min={0.1}
+                            max={1.2}
+                            step={0.02}
+                            decimals={2}
+                            onChange={(nv) => patchElementParams({ height: nv })}
+                            ariaLabel="Высота клумбы"
+                            widthClass="w-11"
+                            textClassName="text-[10.5px] text-[#f2f3f5]"
+                          />
+                          <ParamResetButton
+                            modified={isParamModified(heightVal, heightDef, 0.005)}
+                            onReset={() => resetElementParamKey('height')}
+                            label="Высота"
+                            defaultLabel={formatNum(heightDef, 2)}
+                          />
+                        </div>
+                      </div>
+                      <input
+                        type="range"
+                        min={0.1}
+                        max={1.2}
+                        step={0.02}
+                        value={Math.max(0.1, Math.min(1.2, heightVal))}
+                        style={{ '--slider-pct': `${Math.max(0, Math.min(100, ((heightVal - 0.1) / 1.1) * 100))}%` } as React.CSSProperties}
+                        onPointerDown={beginHistoryBatch}
+                        onPointerUp={endHistoryBatch}
+                        onBlur={endHistoryBatch}
+                        onChange={(e) => patchElementParams({ height: parseFloat(e.target.value) })}
+                        className="studio-slider w-full"
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between text-[10.5px]">
+                        <span className="text-[#9ea2ad] truncate">Плотность цветов</span>
+                        <div className="flex items-center gap-0.5 shrink-0">
+                          <EditableNumber
+                            value={densityVal}
+                            min={3}
+                            max={30}
+                            step={1}
+                            decimals={0}
+                            onChange={(nv) => patchElementParams({ density: Math.round(nv) })}
+                            ariaLabel="Плотность цветов"
+                            widthClass="w-10"
+                            textClassName="text-[10.5px] text-[#f2f3f5]"
+                          />
+                          <ParamResetButton
+                            modified={isParamModified(densityVal, densityDef, 0.5)}
+                            onReset={() => resetElementParamKey('density')}
+                            label="Плотность цветов"
+                            defaultLabel={String(densityDef)}
+                          />
+                        </div>
+                      </div>
+                      <input
+                        type="range"
+                        min={3}
+                        max={30}
+                        step={1}
+                        value={Math.max(3, Math.min(30, densityVal))}
+                        style={{ '--slider-pct': `${Math.max(0, Math.min(100, ((densityVal - 3) / 27) * 100))}%` } as React.CSSProperties}
+                        onPointerDown={beginHistoryBatch}
+                        onPointerUp={endHistoryBatch}
+                        onBlur={endHistoryBatch}
+                        onChange={(e) => patchElementParams({ density: parseInt(e.target.value, 10) })}
+                        className="studio-slider w-full"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Grass tufts toggle */}
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={grassTuftsVal}
+                    onClick={() => patchElementParams({ grassTufts: !grassTuftsVal })}
+                    className="w-full flex items-center justify-between h-7 px-2 rounded-md bg-[#111215] border border-white/[0.08] text-[10.5px] text-[#f2f3f5] cursor-pointer"
+                  >
+                    <span>Трава</span>
+                    <span
+                      className={`w-6.5 h-3.5 rounded-full p-0.5 transition-colors flex items-center shrink-0 ${
+                        grassTuftsVal ? 'bg-[#5d9e77] justify-end' : 'bg-[#2a2d36] justify-start'
+                      }`}
+                    >
+                      <span className="w-2.5 h-2.5 rounded-full bg-white" />
+                    </span>
+                  </button>
+
+                  {/* Seed row */}
+                  <div className="flex items-center justify-between gap-2 text-[10.5px]">
+                    <span className="text-[#9ea2ad]">Сид</span>
+                    <div className="flex items-center gap-1">
+                      <EditableNumber
+                        value={seedVal}
+                        min={1}
+                        max={999999}
+                        step={1}
+                        decimals={0}
+                        onChange={(nv) => patchElementParams({ seed: Math.round(nv) })}
+                        ariaLabel="Сид клумбы"
+                        widthClass="w-16"
+                        textClassName="text-[11px] text-[#f2f3f5]"
+                      />
+                      <ParamResetButton
+                        modified={isParamModified(seedVal, seedDef, 0.5)}
+                        onReset={() => resetElementParamKey('seed')}
+                        label="Сид"
+                        defaultLabel={String(seedDef)}
+                      />
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
+
+            {/* Convert any mesh generator into editable polygon_mesh */}
+            {!NON_CONVERTIBLE_TO_POLYGON.has(selectedElement.type) && (
+              <div className="pt-2.5 border-t border-white/[0.08]">
+                <button
+                  type="button"
+                  onClick={() => convertElementToPolygonMesh(selectedElement.id)}
+                  className="w-full h-7 px-2.5 rounded-md bg-[#1d1f25] hover:bg-[#262932] border border-white/[0.08] text-[11px] font-medium text-[#c5c9d4] hover:text-[#f2f3f5] flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                  title="Извлечь текущую 3D-геометрию элемента в редактируемый polygon_mesh"
+                >
+                  <Pentagon className="w-3.5 h-3.5 text-[#5b8ef0]" strokeWidth={1.5} />
+                  <span>Конвертировать в полигоны</span>
+                </button>
+              </div>
+            )}
           </>
         )}
       </div>
@@ -1206,10 +3430,15 @@ export const ElementsTab: React.FC = React.memo(() => {
   const [renamingGroupId, setRenamingGroupId] = useState<string | null>(null);
   const [renameGroupDraft, setRenameGroupDraft] = useState('');
   const visibleOrderedIdsRef = useRef<string[]>([]);
+  const orderedGroupIdsRef = useRef<string[]>([]);
 
-  // Granular selectors: zero re-renders on buildingRotationY, materialOverrides, or lighting ticks!
+  // Granular selectors: zero re-renders on buildingRotationY or lighting ticks!
   const blueprint = useStudioStore((s) => s.blueprint);
   const blueprintElements = blueprint?.elements;
+  const blueprintPalette = blueprint?.palette;
+  const blueprintDefaultLabels = blueprint?.defaultMaterialLabels;
+  const materialOverrides = useStudioStore((s) => s.studioState?.materialOverrides);
+  const studioMaterialLabels = useStudioStore((s) => s.studioState?.materialLabels);
   const elementOverrides = useStudioStore((s) => s.studioState?.elementOverrides);
   const userGroups = useStudioStore((s) => s.studioState?.groups);
   const userAddedElements = useStudioStore((s) => s.studioState?.userAddedElements);
@@ -1217,12 +3446,15 @@ export const ElementsTab: React.FC = React.memo(() => {
   const selectedElementId = useStudioStore((s) => s.selectedElementId);
   const selectedElementIds = useStudioStore((s) => s.selectedElementIds);
   const selectedGroupId = useStudioStore((s) => s.selectedGroupId);
+  const selectedGroupIds = useStudioStore((s) => s.selectedGroupIds);
   const hoveredElementId = useStudioStore((s) => s.hoveredElementId);
 
   const setSelectedElement = useStudioStore((s) => s.setSelectedElement);
   const toggleSelectElement = useStudioStore((s) => s.toggleSelectElement);
   const selectElementRange = useStudioStore((s) => s.selectElementRange);
   const setSelectedGroup = useStudioStore((s) => s.setSelectedGroup);
+  const toggleSelectGroup = useStudioStore((s) => s.toggleSelectGroup);
+  const selectGroupRange = useStudioStore((s) => s.selectGroupRange);
   const setHoveredElement = useStudioStore((s) => s.setHoveredElement);
   const toggleElementVisibility = useStudioStore((s) => s.toggleElementVisibility);
   const duplicateElement = useStudioStore((s) => s.duplicateElement);
@@ -1234,7 +3466,19 @@ export const ElementsTab: React.FC = React.memo(() => {
   const duplicateGroup = useStudioStore((s) => s.duplicateGroup);
   const deleteGroup = useStudioStore((s) => s.deleteGroup);
   const toggleSelectionVisibility = useStudioStore((s) => s.toggleSelectionVisibility);
+  const duplicateSelection = useStudioStore((s) => s.duplicateSelection);
   const deleteSelection = useStudioStore((s) => s.deleteSelection);
+  const setPolygonBuilderOpen = useStudioStore((s) => s.setPolygonBuilderOpen);
+  const addUserElement = useStudioStore((s) => s.addUserElement);
+  const setTransformMode = useStudioStore((s) => s.setTransformMode);
+
+  const getSlotLabel = useCallback(
+    (slot: MaterialSlotName) =>
+      studioMaterialLabels?.[slot] ??
+      blueprintDefaultLabels?.[slot] ??
+      MATERIAL_SLOT_LABELS[slot],
+    [studioMaterialLabels, blueprintDefaultLabels],
+  );
 
   // List semantics: Ctrl+Click toggles individual element, Shift+Click selects contiguous visible range
   const handleSelectRow = useCallback(
@@ -1296,6 +3540,58 @@ export const ElementsTab: React.FC = React.memo(() => {
       if (ov?.deleted) return;
       const maxDetail =
         ov?.maxDetail === null ? undefined : (ov?.maxDetail ?? el.maxDetail);
+      const baseMaterialSlot = getPrimaryMaterialSlot(el);
+      const effectiveMaterialSlot = ov?.materialSlot ?? baseMaterialSlot;
+
+      let materialLabel: string;
+      let materialSwatch: string;
+      if (el.type === 'energy_vfx') {
+        const p = { ...(el.params as Record<string, unknown>), ...(ov?.paramsPatch ?? {}) };
+        materialLabel = 'VFX';
+        materialSwatch = typeof p.color === 'string' ? p.color : '#3dbbff';
+      } else if (el.type === 'water_surface') {
+        const p = { ...(el.params as Record<string, unknown>), ...(ov?.paramsPatch ?? {}) };
+        materialLabel = 'Вода';
+        materialSwatch = typeof p.shallowColor === 'string' ? p.shallowColor : '#72f2ff';
+      } else if (el.type === 'light_glow') {
+        const p = { ...(el.params as Record<string, unknown>), ...(ov?.paramsPatch ?? {}) };
+        materialLabel = 'Свет';
+        materialSwatch = typeof p.color === 'string' ? p.color : '#ffbe55';
+      } else if (el.type === 'particle_vfx') {
+        const p = { ...(el.params as Record<string, unknown>), ...(ov?.paramsPatch ?? {}) };
+        materialLabel = 'Частицы';
+        materialSwatch = typeof p.color === 'string' ? p.color : '#ffd966';
+      } else if (effectiveMaterialSlot) {
+        const chain = getElementGroupChainIds(
+          el.id,
+          effectiveGroupsInfo.elementImmediateGroup,
+          effectiveGroupsInfo.groups,
+        );
+        let groupMatColor: string | undefined;
+        for (let i = chain.length - 1; i >= 0; i--) {
+          const gm = effectiveGroupsInfo.groups[chain[i]]?.customMaterial;
+          const gc = gm?.colorLayer?.color ?? gm?.color;
+          if (gc) {
+            groupMatColor = gc;
+            break;
+          }
+        }
+        const slotOv = materialOverrides?.[effectiveMaterialSlot];
+        const ownOv = ov?.customMaterial;
+        materialLabel = getSlotLabel(effectiveMaterialSlot);
+        materialSwatch =
+          ownOv?.colorLayer?.color ??
+          ownOv?.color ??
+          groupMatColor ??
+          slotOv?.colorLayer?.color ??
+          slotOv?.color ??
+          blueprintPalette?.[effectiveMaterialSlot] ??
+          DEFAULT_PALETTE[effectiveMaterialSlot];
+      } else {
+        materialLabel = el.type;
+        materialSwatch = CATEGORY_META[ov?.category ?? el.category].dot;
+      }
+
       list.push({
         id: el.id,
         name: ov?.name ?? el.name,
@@ -1303,6 +3599,11 @@ export const ElementsTab: React.FC = React.memo(() => {
         type: el.type,
         category: ov?.category ?? el.category,
         baseCategory: el.category,
+        materialSlot: effectiveMaterialSlot,
+        baseMaterialSlot,
+        hasMaterialSlotOverride: Boolean(ov?.materialSlot),
+        materialLabel,
+        materialSwatch,
         groupId: el.groupId,
         minDetail: ov?.minDetail ?? el.minDetail,
         baseMinDetail: el.minDetail,
@@ -1319,13 +3620,27 @@ export const ElementsTab: React.FC = React.memo(() => {
         effectiveScale: mulVec3(el.scale, ov?.scaleMult),
         baseDeform: el.deform,
         deformOverride: ov?.deform,
+        baseParams: (el.params ?? {}) as Record<string, unknown>,
+        effectiveParams: {
+          ...((el.params ?? {}) as Record<string, unknown>),
+          ...(ov?.paramsPatch ?? {}),
+        },
+        paramsPatch: ov?.paramsPatch as Record<string, unknown> | undefined,
       });
     };
 
     for (const el of blueprintElements) pushEl(el);
     for (const el of userAddedElements) pushEl(el);
     return list;
-  }, [blueprintElements, elementOverrides, userAddedElements, effectiveGroupsInfo]);
+  }, [
+    blueprintElements,
+    blueprintPalette,
+    materialOverrides,
+    elementOverrides,
+    userAddedElements,
+    effectiveGroupsInfo,
+    getSlotLabel,
+  ]);
 
   const hiddenCount = useMemo(
     () => allLiveElements.reduce((acc, el) => acc + (el.isHidden ? 1 : 0), 0),
@@ -1413,24 +3728,27 @@ export const ElementsTab: React.FC = React.memo(() => {
     return { rootGroupNodes: roots, orphanElements: orphans };
   }, [effectiveGroupsInfo, liveById, allLiveElements, query, showHiddenOnly]);
 
-  // Exact rendered top-to-bottom visible element IDs for WYSIWYG Shift+Click range selection
-  const visibleOrderedIds = useMemo(() => {
-    const out: string[] = [];
+  // Exact rendered top-to-bottom visible element & group IDs for WYSIWYG Shift+Click range selection
+  const { visibleOrderedIds, orderedGroupIds } = useMemo(() => {
+    const outEls: string[] = [];
+    const outGroups: string[] = [];
     const walk = (node: GroupTreeNode) => {
+      outGroups.push(node.group.id);
       if (collapsedGroups[node.group.id]) return;
       for (const child of node.children) walk(child);
-      for (const item of node.directItems) out.push(item.id);
+      for (const item of node.directItems) outEls.push(item.id);
     };
     for (const root of rootGroupNodes) walk(root);
-    for (const item of orphanElements) out.push(item.id);
-    return out;
+    for (const item of orphanElements) outEls.push(item.id);
+    return { visibleOrderedIds: outEls, orderedGroupIds: outGroups };
   }, [rootGroupNodes, orphanElements, collapsedGroups]);
   visibleOrderedIdsRef.current = visibleOrderedIds;
+  orderedGroupIdsRef.current = orderedGroupIds;
 
   const selectedElement = useMemo(() => {
-    if (selectedGroupId || !selectedElementId) return null;
+    if (selectedGroupId || selectedGroupIds.length > 0 || !selectedElementId) return null;
     return liveById.get(selectedElementId) ?? null;
-  }, [liveById, selectedElementId, selectedGroupId]);
+  }, [liveById, selectedElementId, selectedGroupId, selectedGroupIds.length]);
 
   const selectedGroup = useMemo(() => {
     if (!selectedGroupId) return null;
@@ -1441,6 +3759,33 @@ export const ElementsTab: React.FC = React.memo(() => {
     if (!selectedGroup) return 0;
     return collectAllGroupMemberIds(selectedGroup.id, effectiveGroupsInfo.groups).length;
   }, [selectedGroup, effectiveGroupsInfo]);
+
+  const selectedGroupPrimaryMaterial = useMemo(() => {
+    if (!selectedGroup) {
+      return { slot: null as MaterialSlotName | null, label: '—', swatch: '#9ea2ad', mixed: false };
+    }
+    const memberIds = collectAllGroupMemberIds(selectedGroup.id, effectiveGroupsInfo.groups);
+    const items = memberIds
+      .map((mid) => liveById.get(mid))
+      .filter((it): it is OutlinerElementItem => Boolean(it));
+    if (items.length === 0) {
+      return { slot: null, label: '—', swatch: '#9ea2ad', mixed: false };
+    }
+    const first = items[0];
+    const distinctSlots = new Set(items.map((it) => it.materialSlot).filter(Boolean));
+    const mixed = distinctSlots.size > 1;
+    return {
+      slot: first.materialSlot,
+      label: mixed ? `Смешанные (${first.materialLabel}…)` : first.materialLabel,
+      swatch: first.materialSwatch,
+      mixed,
+    };
+  }, [selectedGroup, effectiveGroupsInfo, liveById]);
+
+  const selectedGroupIdSet = useMemo(
+    () => new Set(selectedGroupIds.length > 0 ? selectedGroupIds : selectedGroupId ? [selectedGroupId] : []),
+    [selectedGroupIds, selectedGroupId],
+  );
 
   const parentGroupOfSelectedGroup = useMemo(() => {
     if (!selectedGroup?.parentGroupId) return null;
@@ -1515,8 +3860,62 @@ export const ElementsTab: React.FC = React.memo(() => {
             </button>
           )}
         </div>
+        <button
+          type="button"
+          onClick={() => {
+            const existing = allLiveElements.find((e) => e.type === 'foliage_scatter');
+            if (existing) {
+              setSelectedElement(existing.id);
+              setTransformMode('select');
+              return;
+            }
+            addUserElement({
+              id: 'foliage-scatter',
+              name: 'Авто-озеленение вокруг здания',
+              type: 'foliage_scatter',
+              category: 'foliage',
+              minDetail: 20,
+              position: [0, 0, 0],
+              params: {
+                seed: Math.floor(Math.random() * 9999) + 1,
+                density: 1.0,
+                grassDensity: 1.0,
+                bushDensity: 0.8,
+                treeDensity: 0.6,
+                flowerDensity: 0.7,
+                exclusionShape: 'circle',
+                innerMargin: 0.12,
+                outerRadius: 2.6,
+                scaleMin: 0.7,
+                scaleMax: 1.35,
+                clustering: 0.55,
+                treeShapes: ['round', 'layered', 'cypress'],
+                hugWalls: true,
+                groundY: 0,
+              },
+            });
+            setTransformMode('select');
+          }}
+          disabled={!blueprint}
+          className="flex items-center justify-center h-8 w-8 rounded-lg border bg-[#1d1f25] hover:bg-[#262932] border-white/[0.08] text-[#9ea2ad] hover:text-[#f2f3f5] transition-colors disabled:opacity-35 cursor-pointer shrink-0"
+          title="Авто-озеленение вокруг здания (трава, цветы, кусты и деревья)"
+          aria-label="Авто-озеленение вокруг здания"
+        >
+          <Trees className="w-4 h-4 text-[#74c69d]" strokeWidth={1.6} />
+        </button>
+        <button
+          type="button"
+          onClick={() => setPolygonBuilderOpen(true)}
+          disabled={!blueprint}
+          className="flex items-center justify-center h-8 w-8 rounded-lg border bg-[#1d1f25] hover:bg-[#262932] border-white/[0.08] text-[#9ea2ad] hover:text-[#f2f3f5] transition-colors disabled:opacity-35 cursor-pointer shrink-0"
+          title="Сборка полигона (2D-контур → 3D меш)"
+          aria-label="Сборка полигона"
+        >
+          <Pentagon className="w-4 h-4 text-[#5b8ef0]" strokeWidth={1.6} />
+        </button>
         <QuickAddMenu />
       </div>
+      <PolygonEditorPanel />
 
       {/* Filter toggle: show ONLY hidden elements */}
       <div className="px-3 py-1.5 border-b border-white/[0.08] shrink-0">
@@ -1584,7 +3983,7 @@ export const ElementsTab: React.FC = React.memo(() => {
               ): React.ReactNode => {
                 const { group, isCategory, children, directItems, totalMatchingElements, effectivelyHidden } = node;
                 const isCollapsed = Boolean(collapsedGroups[group.id]);
-                const isGroupSelected = selectedGroupId === group.id;
+                const isGroupSelected = selectedGroupIdSet.has(group.id);
                 const highlightChildren = ancestorSelected || isGroupSelected;
                 const isRenaming = renamingGroupId === group.id;
                 const isNested = depth > 0;
@@ -1603,7 +4002,17 @@ export const ElementsTab: React.FC = React.memo(() => {
                     }`}
                   >
                     <div
-                      onClick={() => setSelectedGroup(group.id)}
+                      onClick={(e) => {
+                        const ctrlKey = e.ctrlKey || e.metaKey;
+                        if (e.shiftKey || ctrlKey) e.preventDefault();
+                        if (e.shiftKey) {
+                          selectGroupRange(group.id, orderedGroupIdsRef.current);
+                        } else if (ctrlKey) {
+                          toggleSelectGroup(group.id);
+                        } else {
+                          setSelectedGroup(group.id);
+                        }
+                      }}
                       className={`group/hdr flex items-center gap-1.5 h-8 px-1.5 rounded-lg text-[12px] cursor-pointer select-none transition-colors ${
                         isGroupSelected
                           ? 'bg-[#262932] text-[#f2f3f5]'
@@ -1747,7 +4156,7 @@ export const ElementsTab: React.FC = React.memo(() => {
                             duplicateGroup(group.id);
                           }}
                           className="h-6 w-6 rounded flex items-center justify-center text-[#9ea2ad] hover:text-[#f2f3f5] hover:bg-white/[0.06] cursor-pointer"
-                          title="Дублировать группу (Ctrl+D)"
+                          title="Дублировать группу (Ctrl+J / Ctrl+D)"
                           aria-label="Дублировать группу"
                         >
                           <Copy className="w-3 h-3" strokeWidth={1.5} />
@@ -1794,8 +4203,10 @@ export const ElementsTab: React.FC = React.memo(() => {
                                 id={el.id}
                                 name={el.name}
                                 category={el.category}
+                                materialLabel={el.materialLabel}
+                                materialSwatch={el.materialSwatch}
                                 minDetail={el.minDetail}
-                                isSelected={!selectedGroupId && selectedIdSet.has(el.id)}
+                                isSelected={selectedGroupIdSet.size === 0 && selectedIdSet.has(el.id)}
                                 isGroupHighlighted={highlightChildren}
                                 isHovered={el.id === hoveredElementId}
                                 isHidden={el.isHidden}
@@ -1827,8 +4238,10 @@ export const ElementsTab: React.FC = React.memo(() => {
                     id={el.id}
                     name={el.name}
                     category={el.category}
+                    materialLabel={el.materialLabel}
+                    materialSwatch={el.materialSwatch}
                     minDetail={el.minDetail}
-                    isSelected={!selectedGroupId && selectedIdSet.has(el.id)}
+                    isSelected={selectedGroupIdSet.size === 0 && selectedIdSet.has(el.id)}
                     isHovered={el.id === hoveredElementId}
                     isHidden={el.isHidden}
                     visibleByDetail={isElementVisibleAtDetail(el, detailLevel)}
@@ -1845,8 +4258,54 @@ export const ElementsTab: React.FC = React.memo(() => {
         )}
       </div>
 
-      {/* Multi-Select Batch Action Bar */}
-      {!selectedGroup && selectedElementIds.length >= 2 && (
+      {/* Multi-Group Batch Action Bar */}
+      {selectedGroupIds.length >= 2 && (
+        <div className="px-3 py-2 border-t border-white/[0.08] bg-[#161922] flex items-center justify-between gap-2 shrink-0">
+          <span className="text-[11.5px] font-medium text-[#dce4f5] shrink-0">
+            Выбрано групп:{' '}
+            <span className="font-mono tabular-nums">{selectedGroupIds.length}</span>
+          </span>
+          <div className="flex items-center gap-1 min-w-0">
+            <button
+              type="button"
+              onClick={() => createGroupFromSelection()}
+              className="h-7 px-2 rounded-md bg-[#5b8ef0] hover:bg-[#6d9bf3] text-[#0f1012] text-[11px] font-semibold flex items-center gap-1 transition-colors cursor-pointer truncate"
+              title="Объединить выбранные группы в супер-группу (Ctrl+G)"
+            >
+              <Layers className="w-3 h-3 shrink-0" strokeWidth={2} />
+              <span className="truncate">Объединить в группу</span>
+              <span className="text-[9.5px] opacity-75 font-mono shrink-0">Ctrl+G</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => toggleSelectionVisibility()}
+              className="h-7 w-7 rounded-md bg-[#1d1f25] hover:bg-[#262932] border border-white/[0.08] flex items-center justify-center text-[#9ea2ad] hover:text-[#f2f3f5] cursor-pointer shrink-0"
+              title="Скрыть / показать выбранные группы (H)"
+            >
+              <EyeOff className="w-3.5 h-3.5" strokeWidth={1.5} />
+            </button>
+            <button
+              type="button"
+              onClick={() => duplicateSelection()}
+              className="h-7 w-7 rounded-md bg-[#1d1f25] hover:bg-[#262932] border border-white/[0.08] flex items-center justify-center text-[#9ea2ad] hover:text-[#f2f3f5] cursor-pointer shrink-0"
+              title="Дублировать выбранные группы (Ctrl+J / Ctrl+D)"
+            >
+              <Copy className="w-3.5 h-3.5" strokeWidth={1.5} />
+            </button>
+            <button
+              type="button"
+              onClick={() => deleteSelection()}
+              className="h-7 w-7 rounded-md bg-[#1d1f25] hover:bg-[#262932] border border-white/[0.08] flex items-center justify-center text-[#9ea2ad] hover:text-[#e06c75] cursor-pointer shrink-0"
+              title="Удалить выбранные группы (Del)"
+            >
+              <Trash2 className="w-3.5 h-3.5" strokeWidth={1.5} />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Multi-Select Element Batch Action Bar */}
+      {selectedGroupIds.length === 0 && !selectedGroup && selectedElementIds.length >= 2 && (
         <div className="px-3 py-2 border-t border-white/[0.08] bg-[#161922] flex items-center justify-between gap-2 shrink-0">
           <span className="text-[11.5px] font-medium text-[#dce4f5]">
             Выбрано: <span className="font-mono tabular-nums">{selectedElementIds.length}</span>
@@ -1876,6 +4335,14 @@ export const ElementsTab: React.FC = React.memo(() => {
             </button>
             <button
               type="button"
+              onClick={() => duplicateSelection()}
+              className="h-7 w-7 rounded-md bg-[#1d1f25] hover:bg-[#262932] border border-white/[0.08] flex items-center justify-center text-[#9ea2ad] hover:text-[#f2f3f5] cursor-pointer"
+              title="Дублировать выбранные (Ctrl+J / Ctrl+D)"
+            >
+              <Copy className="w-3.5 h-3.5" strokeWidth={1.5} />
+            </button>
+            <button
+              type="button"
               onClick={() => deleteSelection()}
               className="h-7 w-7 rounded-md bg-[#1d1f25] hover:bg-[#262932] border border-white/[0.08] flex items-center justify-center text-[#9ea2ad] hover:text-[#e06c75] cursor-pointer"
               title="Удалить выбранные (Del)"
@@ -1892,11 +4359,14 @@ export const ElementsTab: React.FC = React.memo(() => {
           group={selectedGroup}
           totalMemberCount={selectedGroupMemberCount}
           parentGroup={parentGroupOfSelectedGroup}
+          primaryMaterial={selectedGroupPrimaryMaterial}
+          getSlotLabel={getSlotLabel}
         />
       ) : (
         <SelectedElementPanel
           selectedElement={selectedElement}
           parentGroup={parentGroupOfSelectedElement}
+          getSlotLabel={getSlotLabel}
         />
       )}
     </div>

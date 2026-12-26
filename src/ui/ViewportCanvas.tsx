@@ -1,6 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Lock, Unlock, AlertTriangle, Crosshair } from 'lucide-react';
-import type { BackdropMode, CameraPreset, ExportOptions } from '../types/blueprint';
+import {
+  DEFAULT_PALETTE,
+  MATERIAL_SLOT_LABELS,
+  type BackdropMode,
+  type CameraPreset,
+  type ExportOptions,
+} from '../types/blueprint';
 import {
   SceneManager,
   resolveViewportClickAction,
@@ -12,7 +18,11 @@ import {
   isCategoryGroupId,
   resolveEffectiveGroups,
 } from '../engine/groupTransform';
-import { normalizeAngleDeg, useStudioStore } from '../store/studioStore';
+import {
+  getPrimaryMaterialSlot,
+  normalizeAngleDeg,
+  useStudioStore,
+} from '../store/studioStore';
 import { ToolDock } from './ToolDock';
 import { ReferencePreview } from './ReferencePreview';
 import { ViewfinderOverlay } from './ViewfinderOverlay';
@@ -96,6 +106,7 @@ const ViewportElementHint: React.FC = React.memo(() => {
   const selectedElementId = useStudioStore((s) => s.selectedElementId);
   const selectedElementIds = useStudioStore((s) => s.selectedElementIds);
   const selectedGroupId = useStudioStore((s) => s.selectedGroupId);
+  const selectedGroupIds = useStudioStore((s) => s.selectedGroupIds);
   const hoveredElementId = useStudioStore((s) => s.hoveredElementId);
   const blueprint = useStudioStore((s) => (selectedGroupId ? s.blueprint : null));
   const studioState = useStudioStore((s) => (selectedGroupId ? s.studioState : null));
@@ -112,11 +123,12 @@ const ViewportElementHint: React.FC = React.memo(() => {
       count: collectAllGroupMemberIds(grp.id, eff.groups).length,
     };
   }, [selectedGroupId, blueprint, studioState]);
-  const targetId = selectedGroupId
-    ? null
-    : selectedElementIds.length > 1
+  const targetId =
+    selectedGroupIds.length > 0
       ? null
-      : (selectedElementId ?? hoveredElementId);
+      : selectedElementIds.length > 1
+        ? null
+        : (selectedElementId ?? hoveredElementId);
 
   const blueprintElements = useStudioStore((s) => (targetId ? s.blueprint?.elements : undefined));
   const userAddedElements = useStudioStore((s) =>
@@ -127,6 +139,13 @@ const ViewportElementHint: React.FC = React.memo(() => {
   );
 
   const activeHint = useMemo(() => {
+    if (selectedGroupIds.length > 1) {
+      return {
+        name: `Выбрано групп: ${selectedGroupIds.length}`,
+        badge: 'Ctrl+G',
+        active: true,
+      };
+    }
     if (selectedGroupInfo) {
       return {
         name: selectedGroupInfo.name,
@@ -152,6 +171,7 @@ const ViewportElementHint: React.FC = React.memo(() => {
       active: Boolean(selectedElementId),
     };
   }, [
+    selectedGroupIds.length,
     selectedGroupInfo,
     selectedElementIds.length,
     targetId,
@@ -211,7 +231,240 @@ const BackdropSwitcher: React.FC = React.memo(() => {
   );
 });
 
+interface HoverCursorTooltipProps {
+  viewportRef: React.RefObject<HTMLDivElement | null>;
+}
+
+/**
+ * Floating cursor tooltip updated directly via DOM transform ref on `pointermove`
+ * (zero React re-renders per pixel!). Shows hovered element name, optional parent
+ * group, material swatch + label, and `+ мультивыбор` hint badge when Ctrl is held.
+ */
+const HoverCursorTooltip: React.FC<HoverCursorTooltipProps> = React.memo(({ viewportRef }) => {
+  const hoveredElementId = useStudioStore((s) => s.hoveredElementId);
+  const polygonBuilderOpen = useStudioStore((s) => s.polygonBuilderOpen);
+  const blueprint = useStudioStore((s) => (hoveredElementId && !polygonBuilderOpen ? s.blueprint : null));
+  const studioState = useStudioStore((s) => (hoveredElementId && !polygonBuilderOpen ? s.studioState : null));
+
+  const tooltipRef = useRef<HTMLDivElement>(null);
+  const ctrlBadgeRef = useRef<HTMLSpanElement>(null);
+  const pointerPosRef = useRef<{ x: number; y: number } | null>(null);
+  const insideRef = useRef(false);
+  const draggingRef = useRef(false);
+  const ctrlHeldRef = useRef(false);
+
+  const info = useMemo(() => {
+    if (!hoveredElementId || !blueprint || !studioState) return null;
+    const ov = studioState.elementOverrides[hoveredElementId];
+    if (ov?.deleted) return null;
+    const base =
+      blueprint.elements.find((e) => e.id === hoveredElementId) ??
+      studioState.userAddedElements.find((e) => e.id === hoveredElementId);
+    if (!base) return null;
+
+    const eff = resolveEffectiveGroups(blueprint, studioState);
+    const immGid = eff.elementImmediateGroup.get(hoveredElementId);
+    const parentGroupName = immGid ? eff.groups[immGid]?.name ?? null : null;
+
+    const effectiveSlot =
+      ov?.materialSlot ??
+      base.materialSlot ??
+      getPrimaryMaterialSlot({
+        type: base.type,
+        materialSlot: base.materialSlot,
+        params: base.params,
+      });
+
+    let materialLabel: string;
+    let swatch: string;
+    if (base.type === 'energy_vfx') {
+      const p = { ...(base.params as Record<string, unknown>), ...(ov?.paramsPatch ?? {}) };
+      materialLabel = 'VFX';
+      swatch = typeof p.color === 'string' ? p.color : '#3dbbff';
+    } else if (base.type === 'water_surface') {
+      const p = { ...(base.params as Record<string, unknown>), ...(ov?.paramsPatch ?? {}) };
+      materialLabel = 'Вода';
+      swatch = typeof p.shallowColor === 'string' ? p.shallowColor : '#72f2ff';
+    } else if (base.type === 'light_glow') {
+      const p = { ...(base.params as Record<string, unknown>), ...(ov?.paramsPatch ?? {}) };
+      materialLabel = 'Свет';
+      swatch = typeof p.color === 'string' ? p.color : '#ffbe55';
+    } else if (base.type === 'particle_vfx') {
+      const p = { ...(base.params as Record<string, unknown>), ...(ov?.paramsPatch ?? {}) };
+      materialLabel = 'Частицы';
+      swatch = typeof p.color === 'string' ? p.color : '#ffd966';
+    } else if (effectiveSlot) {
+      const slotOv = studioState.materialOverrides[effectiveSlot];
+      const ownOv = ov?.customMaterial;
+      materialLabel =
+        studioState.materialLabels?.[effectiveSlot] ??
+        blueprint.defaultMaterialLabels?.[effectiveSlot] ??
+        MATERIAL_SLOT_LABELS[effectiveSlot];
+      swatch =
+        ownOv?.colorLayer?.color ??
+        ownOv?.color ??
+        slotOv?.colorLayer?.color ??
+        slotOv?.color ??
+        blueprint.palette[effectiveSlot] ??
+        DEFAULT_PALETTE[effectiveSlot];
+    } else {
+      materialLabel = base.type;
+      swatch = '#9ea2ad';
+    }
+
+    return {
+      name: ov?.name ?? base.name,
+      parentGroupName,
+      materialLabel,
+      swatch,
+    };
+  }, [hoveredElementId, blueprint, studioState]);
+
+  const applyDomPosition = useCallback(() => {
+    const el = tooltipRef.current;
+    const container = viewportRef.current;
+    if (!el || !container) return;
+
+    const shouldShow = Boolean(
+      info &&
+        !polygonBuilderOpen &&
+        insideRef.current &&
+        !draggingRef.current &&
+        pointerPosRef.current,
+    );
+    if (!shouldShow || !pointerPosRef.current) {
+      el.style.opacity = '0';
+      return;
+    }
+
+    const rect = container.getBoundingClientRect();
+    const tipW = el.offsetWidth || 160;
+    const tipH = el.offsetHeight || 40;
+    let tx = pointerPosRef.current.x + 14;
+    let ty = pointerPosRef.current.y + 18;
+    if (tx + tipW + 8 > rect.width) {
+      tx = Math.max(8, pointerPosRef.current.x - tipW - 12);
+    }
+    if (ty + tipH + 8 > rect.height) {
+      ty = Math.max(8, pointerPosRef.current.y - tipH - 12);
+    }
+    el.style.transform = `translate3d(${Math.round(tx)}px, ${Math.round(ty)}px, 0)`;
+    el.style.opacity = '1';
+
+    if (ctrlBadgeRef.current) {
+      ctrlBadgeRef.current.style.display = ctrlHeldRef.current ? 'inline-flex' : 'none';
+    }
+  }, [info, polygonBuilderOpen, viewportRef]);
+
+  useEffect(() => {
+    const container = viewportRef.current;
+    if (!container) return;
+
+    const onPointerEnter = (e: PointerEvent) => {
+      insideRef.current = true;
+      const rect = container.getBoundingClientRect();
+      pointerPosRef.current = { x: e.clientX - rect.left, y: e.clientY - rect.top };
+      ctrlHeldRef.current = e.ctrlKey || e.metaKey;
+      applyDomPosition();
+    };
+    const onPointerMove = (e: PointerEvent) => {
+      insideRef.current = true;
+      const rect = container.getBoundingClientRect();
+      pointerPosRef.current = { x: e.clientX - rect.left, y: e.clientY - rect.top };
+      ctrlHeldRef.current = e.ctrlKey || e.metaKey;
+      applyDomPosition();
+    };
+    const onPointerLeave = () => {
+      insideRef.current = false;
+      applyDomPosition();
+    };
+    const onPointerDown = () => {
+      draggingRef.current = true;
+      applyDomPosition();
+    };
+    const onPointerUp = () => {
+      draggingRef.current = false;
+      applyDomPosition();
+    };
+    const onKeyChange = (e: KeyboardEvent) => {
+      ctrlHeldRef.current = e.ctrlKey || e.metaKey;
+      if (ctrlBadgeRef.current) {
+        ctrlBadgeRef.current.style.display = ctrlHeldRef.current ? 'inline-flex' : 'none';
+      }
+    };
+    const onWindowBlur = () => {
+      ctrlHeldRef.current = false;
+      draggingRef.current = false;
+      applyDomPosition();
+    };
+
+    container.addEventListener('pointerenter', onPointerEnter);
+    container.addEventListener('pointermove', onPointerMove);
+    container.addEventListener('pointerleave', onPointerLeave);
+    container.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('pointerup', onPointerUp);
+    window.addEventListener('pointercancel', onPointerUp);
+    window.addEventListener('keydown', onKeyChange);
+    window.addEventListener('keyup', onKeyChange);
+    window.addEventListener('blur', onWindowBlur);
+    return () => {
+      container.removeEventListener('pointerenter', onPointerEnter);
+      container.removeEventListener('pointermove', onPointerMove);
+      container.removeEventListener('pointerleave', onPointerLeave);
+      container.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('pointerup', onPointerUp);
+      window.removeEventListener('pointercancel', onPointerUp);
+      window.removeEventListener('keydown', onKeyChange);
+      window.removeEventListener('keyup', onKeyChange);
+      window.removeEventListener('blur', onWindowBlur);
+    };
+  }, [viewportRef, applyDomPosition]);
+
+  useEffect(() => {
+    applyDomPosition();
+  }, [info, applyDomPosition]);
+
+  return (
+    <div
+      ref={tooltipRef}
+      aria-hidden="true"
+      style={{ opacity: 0, transform: 'translate3d(-9999px, -9999px, 0)' }}
+      className="pointer-events-none absolute top-0 left-0 z-30 flex flex-col gap-0.5 px-2.5 py-1.5 rounded-lg bg-[#16171b]/[0.95] border border-white/[0.12] shadow-xl shadow-black/50 backdrop-blur-xs text-[11px] max-w-[240px] transition-opacity duration-75 will-change-transform"
+    >
+      {info && (
+        <>
+          <div className="flex items-center gap-1.5 min-w-0">
+            <span className="font-medium text-[#f2f3f5] truncate">{info.name}</span>
+            {info.parentGroupName && (
+              <span className="text-[10px] text-[#7a8294] truncate shrink-0">
+                · {info.parentGroupName}
+              </span>
+            )}
+          </div>
+          <div className="flex items-center gap-2 text-[10.5px]">
+            <span className="flex items-center gap-1.5 text-[#c5c9d4] truncate">
+              <span
+                className="w-2.5 h-2.5 rounded-[3px] ring-1 ring-inset ring-white/25 shrink-0"
+                style={{ backgroundColor: info.swatch }}
+              />
+              <span className="truncate">{info.materialLabel}</span>
+            </span>
+            <span
+              ref={ctrlBadgeRef}
+              style={{ display: 'none' }}
+              className="items-center px-1.5 py-px rounded bg-[#5b8ef0]/20 text-[#9ec0ff] text-[9.5px] font-medium shrink-0"
+            >
+              + мультивыбор
+            </span>
+          </div>
+        </>
+      )}
+    </div>
+  );
+});
+
 export const ViewportCanvas: React.FC = React.memo(() => {
+  const viewportRef = useRef<HTMLDivElement>(null);
   const hostRef = useRef<HTMLDivElement>(null);
   const managerRef = useRef<SceneManager | null>(null);
   const viewfinderSyncRef = useRef<(() => void) | null>(null);
@@ -220,7 +473,15 @@ export const ViewportCanvas: React.FC = React.memo(() => {
   // Only subscribe to coarse visual shell states — never full `studioState`!
   const backdrop: BackdropMode = useStudioStore((s) => s.studioState?.backdrop ?? 'white');
   const isLoading = useStudioStore((s) => s.isLoading);
+  const polygonBuilderOpen = useStudioStore((s) => s.polygonBuilderOpen);
   const registerSceneController = useStudioStore((s) => s.registerSceneController);
+
+  useEffect(() => {
+    if (polygonBuilderOpen) {
+      managerRef.current?.setHoveredElement(null);
+      useStudioStore.getState().setHoveredElement(null);
+    }
+  }, [polygonBuilderOpen]);
 
   const getFrameRect = useCallback((options: ExportOptions): ViewfinderFrameRect | null => {
     const mgr = managerRef.current;
@@ -256,6 +517,7 @@ export const ViewportCanvas: React.FC = React.memo(() => {
             currentGroupId: st.selectedGroupId,
             currentSelectedIds: st.selectedElementIds,
             currentMemberGroupId,
+            ctrlKey: Boolean(modifiers?.ctrlKey),
             shiftKey: Boolean(modifiers?.shiftKey),
             altKey: Boolean(modifiers?.altKey),
           });
@@ -303,6 +565,9 @@ export const ViewportCanvas: React.FC = React.memo(() => {
         onPBRPreviewsGenerated: (targetKey, previews) => {
           useStudioStore.getState().setPBRPreviews(targetKey, previews);
         },
+        onUsedMaterialsChange: (slots, counts) => {
+          useStudioStore.getState().setUsedMaterials(slots, counts);
+        },
       });
     } catch (err) {
       setWebglError(err instanceof Error ? err.message : 'Не удалось инициализировать WebGL2');
@@ -333,6 +598,7 @@ export const ViewportCanvas: React.FC = React.memo(() => {
       capturePreview: (resolution, view, transparent) =>
         manager.capturePreview(resolution, view, transparent),
       getExportFrameRect: (options) => manager.getExportFrameRect(options),
+      getGroundExclusionBoxes: () => manager.getGroundExclusionBoxes(),
       waitUntilReady: (timeoutMs) => manager.waitUntilReady(timeoutMs),
     });
 
@@ -342,21 +608,26 @@ export const ViewportCanvas: React.FC = React.memo(() => {
     let prevStudioState = snap.studioState;
     let prevSelectedIds = snap.selectedElementIds;
     let prevSelectedGroup = snap.selectedGroupId;
+    let prevSelectedGroupIds = snap.selectedGroupIds;
+    let prevHoveredElementId = snap.hoveredElementId;
     let prevTransformMode = snap.transformMode;
     let prevSnapEnabled = snap.snapEnabled;
     let prevSnapStep = snap.snapStep;
     let prevRotateSnapDeg = snap.rotateSnapDeg;
     let prevSunGizmo = snap.sunGizmoVisible;
     let prevAoDebug = snap.aoDebugMode;
+    let prevHoveredMaterialSlot = snap.hoveredMaterialSlot;
 
     if (prevBlueprint && prevStudioState) {
       manager.setSceneData(prevBlueprint, prevStudioState);
     }
-    manager.setSelection(prevSelectedIds, prevSelectedGroup);
+    manager.setSelection(prevSelectedIds, prevSelectedGroup, prevSelectedGroupIds);
+    manager.setHoveredElement(prevHoveredElementId);
     manager.setTransformMode(prevTransformMode);
     manager.setSnapSettings(prevSnapEnabled, prevSnapStep, prevRotateSnapDeg);
     manager.setSunGizmoVisible(prevSunGizmo);
     manager.setAoDebugMode(prevAoDebug);
+    manager.setHoveredMaterialSlot(prevHoveredMaterialSlot);
     viewfinderSyncRef.current?.();
 
     // Direct imperative Zustand subscription bypasses React reconciliation for 3D scene ticks
@@ -371,11 +642,21 @@ export const ViewportCanvas: React.FC = React.memo(() => {
       }
       if (
         state.selectedElementIds !== prevSelectedIds ||
-        state.selectedGroupId !== prevSelectedGroup
+        state.selectedGroupId !== prevSelectedGroup ||
+        state.selectedGroupIds !== prevSelectedGroupIds
       ) {
         prevSelectedIds = state.selectedElementIds;
         prevSelectedGroup = state.selectedGroupId;
-        manager.setSelection(state.selectedElementIds, state.selectedGroupId);
+        prevSelectedGroupIds = state.selectedGroupIds;
+        manager.setSelection(
+          state.selectedElementIds,
+          state.selectedGroupId,
+          state.selectedGroupIds,
+        );
+      }
+      if (state.hoveredElementId !== prevHoveredElementId) {
+        prevHoveredElementId = state.hoveredElementId;
+        manager.setHoveredElement(state.hoveredElementId);
       }
       if (state.transformMode !== prevTransformMode) {
         prevTransformMode = state.transformMode;
@@ -399,6 +680,10 @@ export const ViewportCanvas: React.FC = React.memo(() => {
         prevAoDebug = state.aoDebugMode;
         manager.setAoDebugMode(state.aoDebugMode);
       }
+      if (state.hoveredMaterialSlot !== prevHoveredMaterialSlot) {
+        prevHoveredMaterialSlot = state.hoveredMaterialSlot;
+        manager.setHoveredMaterialSlot(state.hoveredMaterialSlot);
+      }
     });
 
     return () => {
@@ -411,10 +696,18 @@ export const ViewportCanvas: React.FC = React.memo(() => {
 
   return (
     <div
+      ref={viewportRef}
+      onPointerLeave={() => {
+        managerRef.current?.setHoveredElement(null);
+        useStudioStore.getState().setHoveredElement(null);
+      }}
       className={`relative flex-1 min-w-0 h-full overflow-hidden transition-colors duration-200 ${getBackdropBgClass(backdrop)}`}
     >
       {/* Three.js WebGL2 Canvas Mount */}
       <div ref={hostRef} className="w-full h-full" />
+
+      {/* Floating DOM-ref cursor tooltip (0 React re-renders per pixel) */}
+      <HoverCursorTooltip viewportRef={viewportRef} />
 
       {/* Toggleable 1:1 Export Viewfinder Overlay (Tab) — imperative 60fps SVG/DOM sync */}
       <ViewfinderOverlay

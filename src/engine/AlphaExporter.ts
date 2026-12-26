@@ -1,6 +1,11 @@
 import * as THREE from 'three';
 import type { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
-import type { CameraPreset, CaptureView, ExportOptions, ExportResolution } from '../types/blueprint';
+import type { CameraPreset, CaptureView, DeformConfig, ExportOptions, ExportResolution } from '../types/blueprint';
+import {
+  evaluateDeformPoint,
+  isMeshGpuBuildingDeformed,
+  type DeformBounds,
+} from './geometry/deformers';
 import {
   applyCaptureViewPose,
   CameraRig,
@@ -10,6 +15,7 @@ import {
   restoreLockedCameraPose,
 } from './CameraRig';
 import type { LightingRig } from './LightingRig';
+import type { SelectiveBloomPass } from './SelectiveBloomPass';
 
 const VALID_RESOLUTIONS: readonly ExportResolution[] = [512, 1024, 2048] as const;
 
@@ -96,6 +102,148 @@ export function compositeCleanAlphaBuffer(
 }
 
 /**
+ * Alpha-safe additive HDR bloom compositing onto a straight-alpha RGBA buffer.
+ * Guarantees empty sky pixels (`baseAlpha === 0 && bloom === 0`) stay strictly
+ * `alpha === 0` with zero halo fringe, while luminous bloom extending past opaque
+ * silhouettes acquires smooth premultiplied-free straight color and clean alpha.
+ */
+export function compositeBloomIntoStraightAlpha(
+  baseStraightAlpha: Uint8ClampedArray,
+  bloomOnBlack: Uint8ClampedArray,
+  width: number,
+  height: number,
+): Uint8ClampedArray<ArrayBuffer> {
+  const pixelCount = Math.max(0, Math.floor(width) * Math.floor(height));
+  const out = new Uint8ClampedArray(pixelCount * 4);
+
+  for (let i = 0; i < pixelCount; i++) {
+    const p = i * 4;
+    const baseR = baseStraightAlpha[p] / 255;
+    const baseG = baseStraightAlpha[p + 1] / 255;
+    const baseB = baseStraightAlpha[p + 2] / 255;
+    const baseA = baseStraightAlpha[p + 3] / 255;
+
+    const bloomR = bloomOnBlack[p] / 255;
+    const bloomG = bloomOnBlack[p + 1] / 255;
+    const bloomB = bloomOnBlack[p + 2] / 255;
+    const bloomMax = Math.max(bloomR, bloomG, bloomB);
+
+    if (baseA < 0.004 && bloomMax < 0.004) {
+      out[p] = 0;
+      out[p + 1] = 0;
+      out[p + 2] = 0;
+      out[p + 3] = 0;
+      continue;
+    }
+
+    const outAlpha = Math.max(0, Math.min(1, baseA + bloomMax * (1 - baseA)));
+    if (outAlpha < 0.004) {
+      out[p] = 0;
+      out[p + 1] = 0;
+      out[p + 2] = 0;
+      out[p + 3] = 0;
+      continue;
+    }
+
+    const preR = baseR * baseA + bloomR;
+    const preG = baseG * baseA + bloomG;
+    const preB = baseB * baseA + bloomB;
+
+    const invA = 1 / outAlpha;
+    out[p] = clampByte(Math.min(1, preR * invA) * 255);
+    out[p + 1] = clampByte(Math.min(1, preG * invA) * 255);
+    out[p + 2] = clampByte(Math.min(1, preB * invA) * 255);
+    out[p + 3] = clampByte(outAlpha * 255);
+  }
+
+  return out;
+}
+
+/**
+ * Viewport-identical AgX-preserving bloom compositing onto a straight-alpha buffer.
+ * Unlike adding two sRGB-encoded buffers (`base + sRGB(AgX(bloom))`), which amplifies
+ * soft-knee bloom by 2.5x–10x via gamma nonlinearity, this uses the true AgX-mapped
+ * `beautyWithBloomOnBlack` pass (linear HDR bloom added BEFORE AgX + LinearToSRGB):
+ * - Opaque pixels (`baseAlpha >= 0.996`) match `beautyWithBloomOnBlack` bit-for-bit!
+ * - Empty sky (`baseAlpha === 0` and no bloom delta) stays strictly `(0, 0, 0, 0)`.
+ * - Glowing halos extending over sky / semi-transparent edges / ground shadows extract
+ *   clean straight RGB and smooth alpha with zero dark or white fringe.
+ */
+export function compositeToneMappedBloomIntoStraightAlpha(
+  baseStraightAlpha: Uint8ClampedArray,
+  beautyNoBloomOnBlack: Uint8ClampedArray,
+  beautyWithBloomOnBlack: Uint8ClampedArray,
+  width: number,
+  height: number,
+): Uint8ClampedArray<ArrayBuffer> {
+  const pixelCount = Math.max(0, Math.floor(width) * Math.floor(height));
+  const out = new Uint8ClampedArray(pixelCount * 4);
+
+  for (let i = 0; i < pixelCount; i++) {
+    const p = i * 4;
+    const baseA = baseStraightAlpha[p + 3] / 255;
+
+    const nbR = beautyNoBloomOnBlack[p] / 255;
+    const nbG = beautyNoBloomOnBlack[p + 1] / 255;
+    const nbB = beautyNoBloomOnBlack[p + 2] / 255;
+
+    const wbR = beautyWithBloomOnBlack[p] / 255;
+    const wbG = beautyWithBloomOnBlack[p + 1] / 255;
+    const wbB = beautyWithBloomOnBlack[p + 2] / 255;
+
+    // 1. Opaque pixel: 100% bit-for-bit identical to the live viewport AgX + bloom frame!
+    if (baseA >= 0.996) {
+      out[p] = beautyWithBloomOnBlack[p];
+      out[p + 1] = beautyWithBloomOnBlack[p + 1];
+      out[p + 2] = beautyWithBloomOnBlack[p + 2];
+      out[p + 3] = 255;
+      continue;
+    }
+
+    const deltaR = Math.max(0, wbR - nbR);
+    const deltaG = Math.max(0, wbG - nbG);
+    const deltaB = Math.max(0, wbB - nbB);
+    const deltaMax = Math.max(deltaR, deltaG, deltaB);
+
+    // 2. Empty sky with no bloom (suppress 1-bit dithering floor): exact alpha = 0
+    if (baseA < 0.004 && deltaMax < 0.008) {
+      out[p] = 0;
+      out[p + 1] = 0;
+      out[p + 2] = 0;
+      out[p + 3] = 0;
+      continue;
+    }
+
+    // 3. Semi-transparent edge / ground shadow with no bloom delta: preserve exact base
+    if (deltaMax < 0.004) {
+      out[p] = baseStraightAlpha[p];
+      out[p + 1] = baseStraightAlpha[p + 1];
+      out[p + 2] = baseStraightAlpha[p + 2];
+      out[p + 3] = baseStraightAlpha[p + 3];
+      continue;
+    }
+
+    // 4. Transparent halo or semi-transparent pixel boosted by linear-HDR bloom
+    const outAlpha = Math.max(0, Math.min(1, baseA + deltaMax * (1 - baseA)));
+    if (outAlpha < 0.004) {
+      out[p] = 0;
+      out[p + 1] = 0;
+      out[p + 2] = 0;
+      out[p + 3] = 0;
+      continue;
+    }
+
+    const invA = 1 / outAlpha;
+    out[p] = clampByte(Math.min(1, wbR * invA) * 255);
+    out[p + 1] = clampByte(Math.min(1, wbG * invA) * 255);
+    out[p + 2] = clampByte(Math.min(1, wbB * invA) * 255);
+    out[p + 3] = clampByte(outAlpha * 255);
+  }
+
+  return out;
+}
+
+/**
  * Computes a tight 1:1 orthographic frustum & target by projecting every visible
  * mesh's world bounding-box corners (never inflating high-altitude sky corners!).
  * When `includeGroundShadow` is true, adds ONLY `y = 0` ground-plane shadow pad
@@ -129,7 +277,16 @@ export function computeTightProjectedAutoFit(
   let hasAnyMesh = false;
 
   const corner = new THREE.Vector3();
+  const deformPt = new THREE.Vector3();
   const shadowCorner = new THREE.Vector3();
+  const gpuDeform = buildingRoot.userData?.gpuBuildingDeform as
+    | { bounds: DeformBounds; config: DeformConfig }
+    | null
+    | undefined;
+  const invRoot = gpuDeform
+    ? new THREE.Matrix4().copy(buildingRoot.matrixWorld).invert()
+    : null;
+  const toSpace = gpuDeform ? new THREE.Matrix4() : null;
 
   const includePoint = (pt: THREE.Vector3) => {
     const px = pt.dot(right);
@@ -143,17 +300,35 @@ export function computeTightProjectedAutoFit(
   buildingRoot.traverseVisible((obj) => {
     if (!(obj instanceof THREE.Mesh)) return;
     if (!obj.geometry) return;
-    if (!obj.geometry.boundingBox) {
-      obj.geometry.computeBoundingBox();
-    }
-    if (!obj.geometry.boundingBox || obj.geometry.boundingBox.isEmpty()) return;
 
-    const localBox = obj.geometry.boundingBox;
+    let localBox: THREE.Box3 | null = null;
+    if (obj instanceof THREE.InstancedMesh) {
+      if (obj.count === 0) return;
+      if (!obj.boundingBox) obj.computeBoundingBox();
+      localBox = obj.boundingBox;
+    } else {
+      if (!obj.geometry.boundingBox) {
+        obj.geometry.computeBoundingBox();
+      }
+      localBox = obj.geometry.boundingBox;
+    }
+    if (!localBox || localBox.isEmpty()) return;
+
     hasAnyMesh = true;
 
     const lxs = [localBox.min.x, localBox.max.x];
     const lys = [localBox.min.y, localBox.max.y];
     const lzs = [localBox.min.z, localBox.max.z];
+    const applyGpuDeform =
+      Boolean(gpuDeform) &&
+      !(obj instanceof THREE.InstancedMesh) &&
+      !obj.userData?.isVfx &&
+      isMeshGpuBuildingDeformed(obj) &&
+      Boolean(invRoot) &&
+      Boolean(toSpace);
+    if (applyGpuDeform && invRoot && toSpace) {
+      toSpace.multiplyMatrices(invRoot, obj.matrixWorld);
+    }
     const projectShadow =
       Boolean(options.includeGroundShadow) &&
       Boolean(options.sunDirection) &&
@@ -162,7 +337,20 @@ export function computeTightProjectedAutoFit(
     for (const lx of lxs) {
       for (const ly of lys) {
         for (const lz of lzs) {
-          corner.set(lx, ly, lz).applyMatrix4(obj.matrixWorld);
+          if (applyGpuDeform && gpuDeform && toSpace) {
+            deformPt.set(lx, ly, lz).applyMatrix4(toSpace);
+            evaluateDeformPoint(
+              deformPt.x,
+              deformPt.y,
+              deformPt.z,
+              gpuDeform.bounds,
+              gpuDeform.config,
+              corner,
+            );
+            corner.applyMatrix4(buildingRoot.matrixWorld);
+          } else {
+            corner.set(lx, ly, lz).applyMatrix4(obj.matrixWorld);
+          }
           overallBox.expandByPoint(corner);
           includePoint(corner);
 
@@ -416,6 +604,7 @@ export interface CaptureSquareAlphaPNGParams {
   buildingRoot: THREE.Group;
   helpersToHide: THREE.Object3D[];
   options: ExportOptions;
+  bloomPass?: SelectiveBloomPass;
 }
 
 function renderAndReadCanvas(
@@ -447,6 +636,7 @@ export async function captureSquareAlphaPNG(
     buildingRoot,
     helpersToHide,
     options,
+    bloomPass,
   } = params;
 
   const size = validateExportResolution(options.resolution);
@@ -462,9 +652,19 @@ export async function captureSquareAlphaPNG(
   renderer.getSize(prevSize);
   const prevShadowCatcherVisible = lightingRig.shadowCatcher.visible;
   const prevBuildingVisible = buildingRoot.visible;
+  const prevShadowNeedsUpdate = renderer.shadowMap.needsUpdate;
+  const prevBloomEnabled = bloomPass?.enabled ?? false;
+  const prevBloomOnly = bloomPass?.bloomOnly ?? false;
+  const prevBloomBackdrop = bloomPass?.getBackdropColor() ?? null;
+  let restoredShadowNeedsUpdate = false;
   const helperVisibilities = helpersToHide.map((h) => ({ obj: h, visible: h.visible }));
 
   try {
+    // Disable bloom during white/black difference-matting passes so alpha extraction stays exact
+    if (bloomPass) {
+      bloomPass.enabled = false;
+      bloomPass.bloomOnly = false;
+    }
     // 1. Hide all viewport helpers (grid, selection boxes, transform gizmo, sun handle)
     for (const h of helpersToHide) {
       h.visible = false;
@@ -560,18 +760,22 @@ export async function captureSquareAlphaPNG(
     }
 
     // 5. Measure exact AgX-mapped white reference on an empty white frame
+    // Preserve pending shadowMap.needsUpdate so the empty frame doesn't bake an empty shadow map!
     buildingRoot.visible = false;
     lightingRig.setShadowCatcherVisible(false);
     scene.background = new THREE.Color(0xffffff);
     renderer.setClearColor(0xffffff, 1);
+    renderer.shadowMap.needsUpdate = false;
     composer.render();
     captureCtx.drawImage(renderer.domElement, 0, 0, size, size);
     const refPx = captureCtx.getImageData(0, 0, 1, 1).data;
     const whiteRef = Math.max(16, (refPx[0] + refPx[1] + refPx[2]) / 3);
 
-    // 6. Restore building + shadow catcher according to export option
+    // 6. Restore building + shadow catcher + pending shadow map update according to export option
     buildingRoot.visible = prevBuildingVisible;
     lightingRig.setShadowCatcherVisible(effectiveGroundShadow);
+    renderer.shadowMap.needsUpdate = prevShadowNeedsUpdate;
+    restoredShadowNeedsUpdate = true;
 
     // 7. Render beauty + N8AO + AgX over pure white
     scene.background = new THREE.Color(0xffffff);
@@ -583,14 +787,29 @@ export async function captureSquareAlphaPNG(
     renderer.setClearColor(0x000000, 1);
     const beautyOnBlack = renderAndReadCanvas(renderer, composer, captureCtx, size);
 
-    // 9. Extract clean straight-alpha buffer & encode PNG
-    const alphaPixels = compositeCleanAlphaBuffer(
+    // 9. Extract clean straight-alpha buffer
+    let alphaPixels = compositeCleanAlphaBuffer(
       beautyOnWhite,
       beautyOnBlack,
       size,
       size,
       whiteRef,
     );
+
+    // 9b. Viewport-identical SelectiveBloomPass over pure black (linear HDR bloom BEFORE AgX!)
+    if (bloomPass && prevBloomEnabled) {
+      bloomPass.setBackdropColor(null);
+      bloomPass.enabled = true;
+      bloomPass.bloomOnly = false;
+      const beautyWithBloomOnBlack = renderAndReadCanvas(renderer, composer, captureCtx, size);
+      alphaPixels = compositeToneMappedBloomIntoStraightAlpha(
+        alphaPixels,
+        beautyOnBlack,
+        beautyWithBloomOnBlack,
+        size,
+        size,
+      );
+    }
 
     const outCanvas = document.createElement('canvas');
     outCanvas.width = size;
@@ -610,6 +829,14 @@ export async function captureSquareAlphaPNG(
     // Restore every single renderer, composer, scene, lighting, and camera property
     buildingRoot.visible = prevBuildingVisible;
     lightingRig.setShadowCatcherVisible(prevShadowCatcherVisible);
+    if (!restoredShadowNeedsUpdate) {
+      renderer.shadowMap.needsUpdate = prevShadowNeedsUpdate;
+    }
+    if (bloomPass) {
+      bloomPass.bloomOnly = prevBloomOnly;
+      bloomPass.enabled = prevBloomEnabled;
+      bloomPass.setBackdropColor(prevBloomBackdrop);
+    }
     for (const item of helperVisibilities) {
       item.obj.visible = item.visible;
     }

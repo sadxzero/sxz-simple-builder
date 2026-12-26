@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { resolveViewportClickAction } from '../src/engine/SceneManager';
 
-describe('Viewport smart group-first / drill-down / Shift+Click selection (Task 4)', () => {
+describe('Viewport smart group-first / drill-down / Ctrl+Click selection (Phase 3)', () => {
   it('selects an ungrouped element directly on normal click', () => {
     expect(
       resolveViewportClickAction({
@@ -54,26 +54,41 @@ describe('Viewport smart group-first / drill-down / Shift+Click selection (Task 
     ).toEqual({ kind: 'select_element', elementId: 'el-2' });
   });
 
-  it('toggles element multi-selection on Shift+Click', () => {
+  it('toggles element multi-selection on Ctrl+Click and ignores Shift+Click for viewport toggle', () => {
     expect(
       resolveViewportClickAction({
         hitId: 'el-2',
         hitGroupId: 'group-1',
         currentGroupId: null,
         currentSelectedIds: ['el-1'],
-        shiftKey: true,
+        ctrlKey: true,
+        shiftKey: false,
         altKey: false,
       }),
     ).toEqual({ kind: 'toggle_element', elementId: 'el-2' });
+
+    // Shift+Click no longer toggles multi-selection in viewport; behaves like a normal click (group-first)
+    expect(
+      resolveViewportClickAction({
+        hitId: 'el-2',
+        hitGroupId: 'group-1',
+        currentGroupId: null,
+        currentSelectedIds: ['el-1'],
+        ctrlKey: false,
+        shiftKey: true,
+        altKey: false,
+      }),
+    ).toEqual({ kind: 'select_group', groupId: 'group-1' });
   });
 
-  it('clears selection on empty-space click without Shift, and preserves selection when Shift is held', () => {
+  it('clears selection on empty-space click without Ctrl (even with Shift), and preserves selection when Ctrl is held', () => {
     expect(
       resolveViewportClickAction({
         hitId: null,
         hitGroupId: null,
         currentGroupId: 'group-1',
         currentSelectedIds: ['el-1', 'el-2'],
+        ctrlKey: false,
         shiftKey: false,
         altKey: false,
       }),
@@ -85,7 +100,20 @@ describe('Viewport smart group-first / drill-down / Shift+Click selection (Task 
         hitGroupId: null,
         currentGroupId: null,
         currentSelectedIds: ['el-1'],
+        ctrlKey: false,
         shiftKey: true,
+        altKey: false,
+      }),
+    ).toEqual({ kind: 'clear' });
+
+    expect(
+      resolveViewportClickAction({
+        hitId: null,
+        hitGroupId: null,
+        currentGroupId: null,
+        currentSelectedIds: ['el-1'],
+        ctrlKey: true,
+        shiftKey: false,
         altKey: false,
       }),
     ).toEqual({ kind: 'noop' });

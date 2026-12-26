@@ -8,6 +8,7 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { createMcpToolHandlers } from '../mcp-server/tools';
 import { createBuildingMcpServer } from '../mcp-server/index';
 import { createBridgeServer } from '../server/index';
+import { GENERATOR_TYPES } from '../src/types/blueprint';
 
 const TINY_PNG_BASE64 =
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
@@ -38,7 +39,30 @@ describe('MCP Tool Handlers (offline disk + bridge resilience)', () => {
     expect(schema.generators).toContain('water_surface');
     expect(schema.generators).toContain('organic_timber');
     expect(schema.generators).toContain('layered_rock');
-    expect(schema.generators).toHaveLength(29);
+    expect(schema.generators).toContain('light_glow');
+    expect(schema.generators).toContain('particle_vfx');
+    expect(schema.generators).toContain('chamfer_block');
+    expect(schema.generators).toContain('profile_sweep');
+    expect(schema.generators).toContain('arch_detail');
+    expect(schema.generators).toContain('polygon_mesh');
+    expect(schema.generators).toContain('loft_mesh');
+    expect(schema.generators).toContain('foliage_scatter');
+    expect(schema.generators).toHaveLength(37);
+    expect(Object.keys(schema.generatorParams).sort()).toEqual([...GENERATOR_TYPES].sort());
+    for (const gen of GENERATOR_TYPES) {
+      expect(typeof schema.generatorParams[gen]).toBe('string');
+      expect(schema.generatorParams[gen].trim().length).toBeGreaterThan(5);
+    }
+    expect(schema.materialLayers).toBeDefined();
+    expect(schema.materialLayers.colorLayer).toContain('vertical_gradient');
+    expect(schema.materialLayers.pbrLayer).toContain('tintStrength');
+    expect(schema.materialLayers.stylizedLayer).toContain('emissiveGlowIntensity');
+    expect(schema.materialLayers.stylizedLayer).toContain('foliageHueRange');
+    expect(schema.lightingTerminatorAndBloom).toBeDefined();
+    expect(schema.lightingTerminatorAndBloom.terminator).toContain('terminatorSharpness');
+    expect(schema.lightingTerminatorAndBloom.selectiveBloom).toContain('bloomThreshold');
+    expect(schema.foliageScatter).toBeDefined();
+    expect(schema.foliageScatter.keyParams).toContain('hugWalls');
     expect(schema.proceduralSurfaces).toContain('wood_grain');
     expect(schema.proceduralSurfaces).toContain('stone_moss');
     expect(schema.materialSlots).toContain('crystal');
@@ -248,7 +272,195 @@ describe('MCP Tool Handlers (offline disk + bridge resilience)', () => {
     }
   });
 
-  it('registers all 11 tools cleanly on McpServer with Zod v4 schemas and executes over MCP protocol', async () => {
+  it('supports v0.69 tools: set_material_layers, manage_groups, scatter_foliage, build_polygon_mesh, group apply_texture, and reactive usedMaterialSlots', async () => {
+    const tools = createMcpToolHandlers({
+      rootDir: tmpDir,
+      bridgeUrl: 'http://127.0.0.1:59999',
+    });
+
+    await tools.create_or_update_building({
+      blueprint: {
+        slug: 'cottage',
+        name: 'Cozy Cottage',
+        footprint: { width: 5, depth: 4 },
+        elements: [
+          {
+            id: 'base',
+            name: 'Base',
+            type: 'masonry_base',
+            category: 'structure',
+            groupId: 'foundation',
+            position: [0, 0, 0],
+            params: { width: 4, depth: 3, height: 0.45 },
+          },
+          {
+            id: 'walls',
+            name: 'Walls',
+            type: 'facade_wall',
+            category: 'structure',
+            groupId: 'main_house',
+            position: [0, 0.45, 0],
+            params: { width: 3.4, height: 1.8, depth: 2.5 },
+          },
+        ],
+      },
+    });
+
+    // 1. Reactive usedMaterialSlots + effectiveGroups in get_active_scene
+    const initialScene = await tools.get_active_scene({ slug: 'cottage' });
+    const usedSlotNames = initialScene.usedMaterialSlots.map((s) => s.slot);
+    expect(usedSlotNames).toContain('stone');
+    expect(usedSlotNames).toContain('wall');
+    expect(usedSlotNames).not.toContain('crystal');
+    expect(Object.keys(initialScene.effectiveGroups)).toContain('cat:grp:foundation');
+    expect(Object.keys(initialScene.effectiveGroups)).toContain('cat:grp:main_house');
+
+    // 2. set_material_layers independently toggles Layer 1 & Layer 3 without clobbering siblings + supports blueprint scope
+    const l1Res = await tools.set_material_layers({
+      slug: 'cottage',
+      targetType: 'materialSlot',
+      targetId: 'foliage',
+      scope: 'blueprint',
+      label: 'Кроны деревьев',
+      colorLayer: { enabled: true, fillMode: 'vertical_gradient', gradientTopColor: '#98db52', gradientBottomColor: '#2d6126' },
+      stylizedLayer: {
+        enabled: true,
+        foliageHueRange: 0.14,
+        foliageSatRange: 0.24,
+        foliageValRange: 0.3,
+        foliageCrownGradient: 0.55,
+      },
+    });
+    expect(l1Res.ok).toBe(true);
+    expect(l1Res.scope).toBe('blueprint');
+    expect(l1Res.effectiveOverride?.stylizedLayer?.foliageHueRange).toBe(0.14);
+
+    // Follow-up layer patch on studioState preserves earlier sibling layers & reassigns element materialSlot
+    const elMatRes = await tools.set_material_layers({
+      slug: 'cottage',
+      targetType: 'element',
+      targetId: 'walls',
+      materialSlot: 'stone',
+      colorLayer: { enabled: true, roughness: 0.9 },
+    });
+    expect(elMatRes.ok).toBe(true);
+    await tools.set_material_layers({
+      slug: 'cottage',
+      targetType: 'element',
+      targetId: 'walls',
+      stylizedLayer: { enabled: true, handPaintStrength: 0.55, edgeWear: 0.35 },
+    });
+    const afterMat = await tools.get_active_scene({ slug: 'cottage' });
+    expect(afterMat.studioState.elementOverrides['walls']?.materialSlot).toBe('stone');
+    expect(afterMat.studioState.elementOverrides['walls']?.customMaterial?.colorLayer?.roughness).toBe(0.9);
+    expect(afterMat.studioState.elementOverrides['walls']?.customMaterial?.stylizedLayer?.edgeWear).toBe(0.35);
+
+    // 3. apply_texture on a group populates Layer 2 (pbrLayer) cleanly
+    const grpTex = await tools.apply_texture({
+      slug: 'cottage',
+      targetType: 'group',
+      targetId: 'cat:grp:main_house',
+      base64: TINY_PNG_BASE64,
+      filename: 'plaster_grp.png',
+      blendMode: 'multiply',
+      tintStrength: 0.75,
+    });
+    expect(grpTex.ok).toBe(true);
+    expect(grpTex.studioState.groups['cat:grp:main_house']?.customMaterial?.pbrLayer?.enabled).toBe(true);
+    expect(grpTex.studioState.groups['cat:grp:main_house']?.customMaterial?.pbrLayer?.tintStrength).toBe(0.75);
+
+    // 4. manage_groups: merge auto-categories into a super-group, transform, duplicate, and ungroup
+    const mergedGrp = await tools.manage_groups({
+      slug: 'cottage',
+      action: 'merge_groups',
+      name: 'Весь дом',
+      groupIds: ['cat:grp:foundation', 'cat:grp:main_house'],
+    });
+    expect(mergedGrp.ok).toBe(true);
+    expect(mergedGrp.groupId).toBeTruthy();
+    expect(mergedGrp.groups['cat:grp:foundation']?.parentGroupId).toBe(mergedGrp.groupId);
+    expect(mergedGrp.groups['cat:grp:main_house']?.parentGroupId).toBe(mergedGrp.groupId);
+
+    const dupGrp = await tools.manage_groups({
+      slug: 'cottage',
+      action: 'duplicate',
+      groupId: 'cat:grp:main_house',
+      offset: [2, 0, 0],
+    });
+    expect(dupGrp.ok).toBe(true);
+    expect(dupGrp.duplicatedIds?.length).toBe(1);
+
+    const ungrouped = await tools.manage_groups({
+      slug: 'cottage',
+      action: 'ungroup',
+      groupId: mergedGrp.groupId,
+    });
+    expect(ungrouped.ok).toBe(true);
+    expect(ungrouped.groups['cat:grp:foundation']?.parentGroupId).toBeUndefined();
+
+    // 5. build_polygon_mesh from 2D contour + extrudeTop
+    const polyRes = await tools.build_polygon_mesh({
+      slug: 'cottage',
+      elementId: 'custom-l-wing',
+      name: 'Г-образная пристройка',
+      groupId: 'main_house',
+      position: [2.2, 0, 0],
+      materialSlot: 'wall',
+      contour2D: [
+        [-0.6, -0.6],
+        [-0.6, 0.6],
+        [0.6, 0.6],
+        [0.6, 0.0],
+        [0.0, 0.0],
+        [0.0, -0.6],
+      ],
+      height: 1.2,
+      taperTop: 0.9,
+      edgeBevel: 0.03,
+      creaseAngle: 35,
+    });
+    expect(polyRes.ok).toBe(true);
+    expect(polyRes.operation).toBe('added');
+    expect(polyRes.vertexCount).toBeGreaterThanOrEqual(12);
+    expect(polyRes.faceCount).toBeGreaterThanOrEqual(8);
+
+    const extrudedRes = await tools.build_polygon_mesh({
+      slug: 'cottage',
+      elementId: 'custom-l-wing',
+      extrudeTop: { height: 0.6, scale: 0.7 },
+    });
+    expect(extrudedRes.ok).toBe(true);
+    expect(extrudedRes.operation).toBe('updated');
+    expect(extrudedRes.faceCount).toBeGreaterThan(polyRes.faceCount);
+
+    // 6. scatter_foliage: upsert + bake into editable stylized_tree/stylized_bush elements
+    const scatterRes = await tools.scatter_foliage({
+      slug: 'cottage',
+      seed: 77,
+      density: 1.0,
+      treeDensity: 0.8,
+      bushDensity: 0.9,
+      hugWalls: true,
+    });
+    expect(scatterRes.ok).toBe(true);
+    expect(scatterRes.seed).toBe(77);
+    expect(scatterRes.counts!.total).toBeGreaterThan(20);
+
+    const bakedScatter = await tools.scatter_foliage({
+      slug: 'cottage',
+      action: 'bake',
+      seed: 77,
+      keepGroundCover: true,
+    });
+    expect(bakedScatter.ok).toBe(true);
+    expect((bakedScatter.bakedElementIds?.length ?? 0)).toBeGreaterThan(0);
+    const finalScene = await tools.get_active_scene({ slug: 'cottage' });
+    const scatterAfterBake = finalScene.blueprint.elements.find((e) => e.id === 'foliage-scatter');
+    expect((scatterAfterBake?.params as { treeDensity?: number }).treeDensity).toBe(0);
+    expect(finalScene.blueprint.elements.some((e) => e.type === 'stylized_tree' || e.type === 'stylized_bush')).toBe(true);
+  });
+
+  it('registers all 15 tools cleanly on McpServer with Zod v4 schemas and executes over MCP protocol', async () => {
     const server = createBuildingMcpServer({
       rootDir: tmpDir,
       bridgeUrl: 'http://127.0.0.1:59999',
@@ -264,6 +476,7 @@ describe('MCP Tool Handlers (offline disk + bridge resilience)', () => {
       expect(names).toEqual([
         'apply_texture',
         'bake_building_copy',
+        'build_polygon_mesh',
         'capture_preview',
         'capture_views',
         'create_or_update_building',
@@ -271,7 +484,10 @@ describe('MCP Tool Handlers (offline disk + bridge resilience)', () => {
         'get_active_scene',
         'get_building_schema',
         'list_buildings',
+        'manage_groups',
         'patch_elements',
+        'scatter_foliage',
+        'set_material_layers',
         'set_studio_params',
       ]);
 

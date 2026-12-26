@@ -35,8 +35,8 @@ const WATER_VERTEX_SHADER = /* glsl */ `
     float t = uTime * uWaveSpeed;
 
     if (uIsWaterfall > 0.5) {
-      // Gentle cascading ripple along waterfall flow direction
-      float flowWave = sin(uv.y * 14.0 - t * 5.2 + uv.x * 5.0) * 0.014;
+      // Gentle cascading ripple along waterfall flow direction (vUv.y = 1 top -> 0 bottom)
+      float flowWave = sin(uv.y * 14.0 + t * 5.2 + uv.x * 5.0) * 0.014;
       float crossWave = cos(uv.x * 10.0 + t * 3.1) * 0.008;
       pos += normal * (flowWave + crossWave) * (1.0 - 0.5 * aEdgeMask);
     } else {
@@ -157,10 +157,10 @@ const WATER_FRAGMENT_SHADER = /* glsl */ `
     float patchStep = 0.5;
 
     if (uIsWaterfall > 0.5) {
-      // Flowing UV coordinates for stepped painterly waterfall ribbons
-      vec2 flowUv = vec2(vUv.x * 3.4 * uWaveScale, vUv.y * 4.5 - t * 2.1);
-      float streak1 = valueNoise(vec2(vUv.x * 11.0, vUv.y * 3.6 - t * 3.2));
-      float streak2 = valueNoise(vec2(vUv.x * 20.0 + 3.1, vUv.y * 5.2 - t * 4.1));
+      // Flowing UV coordinates for stepped painterly waterfall ribbons (top-to-bottom: vUv.y = 1 -> 0)
+      vec2 flowUv = vec2(vUv.x * 3.4 * uWaveScale, vUv.y * 4.5 + t * 2.1);
+      float streak1 = valueNoise(vec2(vUv.x * 11.0, vUv.y * 3.6 + t * 3.2));
+      float streak2 = valueNoise(vec2(vUv.x * 20.0 + 3.1, vUv.y * 5.2 + t * 4.1));
       float rawStreaks = streak1 * 0.65 + streak2 * 0.45;
       float streaks = smoothstep(0.50, 0.58, rawStreaks) * 0.72 + smoothstep(0.74, 0.80, rawStreaks) * 0.28;
 
@@ -243,7 +243,7 @@ const WATER_FRAGMENT_SHADER = /* glsl */ `
 
     // Drifting cute 4-point star sparkles
     vec2 spCoord = uIsWaterfall > 0.5
-      ? vec2(vUv.x * 6.0, vUv.y * 8.0 - t * 2.4)
+      ? vec2(vUv.x * 6.0, vUv.y * 8.0 + t * 2.4)
       : vLocalPos.xz * (uWaveScale * 2.4) + vec2(t * 0.14, -t * 0.1);
     float sparkles = sparkleField(spCoord, t) * uSparkleStrength;
     waterCol = mix(waterCol, uFoamColor, clamp(sparkles * 0.90, 0.0, 0.95));

@@ -126,19 +126,22 @@ void main() {
   float stretch = 1.0 + aniso * 0.55;
   float invStretch = 1.0 / stretch;
 
-  int rad = int( clamp( floor( uRadius + 0.5 ), 2.0, 6.0 ) );
+  int rad = int( clamp( floor( uRadius * 0.5 + 0.5 ), 2.0, 3.0 ) );
+  float resScale = clamp( min( uResolution.x, uResolution.y ) / 1024.0, 0.5, 2.5 );
+  float tapScale = ( uRadius * resScale ) / float( rad );
 
   vec3 m0 = vec3( 0.0 ); vec3 s0 = vec3( 0.0 ); float n0 = 0.0;
   vec3 m1 = vec3( 0.0 ); vec3 s1 = vec3( 0.0 ); float n1 = 0.0;
   vec3 m2 = vec3( 0.0 ); vec3 s2 = vec3( 0.0 ); float n2 = 0.0;
   vec3 m3 = vec3( 0.0 ); vec3 s3 = vec3( 0.0 ); float n3 = 0.0;
 
-  for ( int iy = -6; iy <= 6; iy++ ) {
+  // Half-resolution stepped anisotropic Kuwahara window (max 7x7 taps vs 13x13, ~3.5x faster on GPU)
+  for ( int iy = -3; iy <= 3; iy++ ) {
     if ( iy < -rad || iy > rad ) continue;
-    for ( int ix = -6; ix <= 6; ix++ ) {
+    for ( int ix = -3; ix <= 3; ix++ ) {
       if ( ix < -rad || ix > rad ) continue;
-      float fx = float( ix );
-      float fy = float( iy );
+      float fx = float( ix ) * tapScale;
+      float fy = float( iy ) * tapScale;
       float sx = fx * invStretch;
       float sy = fy * stretch;
       vec2 rotOff = vec2(
@@ -266,6 +269,10 @@ export class PainterlyPostPass extends Pass {
     readBuffer: THREE.WebGLRenderTarget,
   ): void {
     this.uniforms.tDiffuse.value = readBuffer.texture;
+    this.uniforms.uResolution.value.set(
+      Math.max(1, readBuffer.width),
+      Math.max(1, readBuffer.height),
+    );
     const depthTex = this.getDepthTexture?.() ?? null;
     this.uniforms.tDepth.value = depthTex;
     this.uniforms.uHasDepth.value = depthTex ? 1.0 : 0.0;

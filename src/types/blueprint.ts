@@ -66,6 +66,20 @@ export const DEFAULT_PALETTE: Record<MaterialSlotName, string> = {
   accent: '#d9534f',
 };
 
+export const MATERIAL_SLOT_LABELS: Record<MaterialSlotName, string> = {
+  wall: 'Стены',
+  roof: 'Крыша',
+  stone: 'Камень',
+  trim: 'Отделка',
+  wood: 'Дерево',
+  glass: 'Стёкла',
+  crystal: 'Кристалл',
+  gold: 'Золото',
+  foliage: 'Листва',
+  grass: 'Трава',
+  accent: 'Акцент',
+};
+
 export const GENERATOR_TYPES = [
   'masonry_base',
   'stone_stairs',
@@ -96,6 +110,14 @@ export const GENERATOR_TYPES = [
   'water_surface',
   'organic_timber',
   'layered_rock',
+  'light_glow',
+  'particle_vfx',
+  'chamfer_block',
+  'profile_sweep',
+  'arch_detail',
+  'polygon_mesh',
+  'loft_mesh',
+  'foliage_scatter',
 ] as const;
 
 export const GeneratorTypeSchema = z.enum(GENERATOR_TYPES);
@@ -503,6 +525,41 @@ export const FlowerBedParamsSchema = z.object({
 });
 export type FlowerBedParams = z.infer<typeof FlowerBedParamsSchema>;
 
+export const FOLIAGE_SCATTER_TREE_SHAPES = [
+  'round',
+  'layered',
+  'cypress',
+  'branching',
+] as const;
+export type FoliageScatterTreeShape = (typeof FOLIAGE_SCATTER_TREE_SHAPES)[number];
+
+export const FOLIAGE_EXCLUSION_SHAPES = ['circle', 'ellipse', 'box'] as const;
+export type FoliageExclusionShape = (typeof FOLIAGE_EXCLUSION_SHAPES)[number];
+
+export const FoliageScatterParamsSchema = z.object({
+  seed: z.number().int().default(42),
+  density: z.number().min(0).max(2).default(1.0),
+  grassDensity: z.number().min(0).max(2).default(1.0),
+  bushDensity: z.number().min(0).max(2).default(0.8),
+  treeDensity: z.number().min(0).max(2).default(0.6),
+  flowerDensity: z.number().min(0).max(2).default(0.7),
+  exclusionShape: z.enum(FOLIAGE_EXCLUSION_SHAPES).default('circle'),
+  innerRadius: z.number().min(0).max(12).optional(),
+  innerMargin: z.number().min(-2.5).max(3.0).default(0.12),
+  outerRadius: z.number().min(0.4).max(12).default(2.6),
+  footprintWidth: z.number().positive().optional(),
+  footprintDepth: z.number().positive().optional(),
+  scaleMin: z.number().min(0.25).max(2.5).default(0.7),
+  scaleMax: z.number().min(0.25).max(3.0).default(1.35),
+  clustering: z.number().min(0).max(1).default(0.55),
+  treeShapes: z
+    .array(z.enum(FOLIAGE_SCATTER_TREE_SHAPES))
+    .default(() => ['round', 'layered', 'cypress'] as FoliageScatterTreeShape[]),
+  hugWalls: z.boolean().default(true),
+  groundY: z.number().finite().default(0),
+});
+export type FoliageScatterParams = z.infer<typeof FoliageScatterParamsSchema>;
+
 export const PROP_VARIANTS = [
   'chimney',
   'finial_cross',
@@ -649,6 +706,154 @@ export const LayeredRockParamsSchema = z.object({
 });
 export type LayeredRockParams = z.infer<typeof LayeredRockParamsSchema>;
 
+export const LIGHT_GLOW_STYLES = [
+  'orb',
+  'lantern_halo',
+  'window_beam',
+  'crystal_aura',
+] as const;
+export type LightGlowStyle = (typeof LIGHT_GLOW_STYLES)[number];
+
+export const LightGlowParamsSchema = z.object({
+  style: z.enum(LIGHT_GLOW_STYLES).default('orb'),
+  color: z.string().default('#ffbe55'),
+  coreColor: z.string().default('#fff6d6'),
+  radius: z.number().positive().default(0.45),
+  intensity: z.number().min(0).max(5).default(1.4),
+  haloOpacity: z.number().min(0).max(1).default(0.75),
+  pulseSpeed: z.number().min(0).max(10).default(1.2),
+  pulseAmount: z.number().min(0).max(0.8).default(0.14),
+  castPointLight: z.boolean().default(true),
+  lightIntensity: z.number().min(0).max(10).default(2.2),
+  lightDistance: z.number().min(0.5).max(15).default(4.5),
+});
+export type LightGlowParams = z.infer<typeof LightGlowParamsSchema>;
+
+export const PARTICLE_VFX_STYLES = [
+  'fireflies',
+  'chimney_smoke',
+  'falling_leaves',
+  'embers',
+  'magic_dust',
+  'sparkles',
+] as const;
+export type ParticleVfxStyle = (typeof PARTICLE_VFX_STYLES)[number];
+
+export const ParticleVfxParamsSchema = z.object({
+  style: z.enum(PARTICLE_VFX_STYLES).default('fireflies'),
+  count: z.number().int().min(4).max(200).default(28),
+  areaRadius: z.number().min(0.2).max(8).default(1.6),
+  areaHeight: z.number().min(0.2).max(6).default(1.8),
+  size: z.number().min(0.04).max(0.8).default(0.18),
+  speed: z.number().min(0.1).max(4).default(1.0),
+  color: z.string().default('#ffd966'),
+  secondaryColor: z.string().default('#ff9f43'),
+  opacity: z.number().min(0.1).max(1).default(0.85),
+  windX: z.number().min(-2).max(2).default(0.15),
+  windZ: z.number().min(-2).max(2).default(0.05),
+  seed: z.number().int().default(1),
+});
+export type ParticleVfxParams = z.infer<typeof ParticleVfxParamsSchema>;
+
+export const ChamferBlockParamsSchema = z.object({
+  width: z.number().positive().default(1.0),
+  height: z.number().positive().default(0.6),
+  depth: z.number().positive().default(0.8),
+  taperTopX: z.number().min(0.05).max(2.5).default(1.0),
+  taperTopZ: z.number().min(0.05).max(2.5).default(1.0),
+  slopeTopX: z.number().min(-1).max(1).default(0),
+  slopeTopZ: z.number().min(-1).max(1).default(0),
+  bevelSize: z.number().min(0).max(0.35).default(0.06),
+  bevelStyle: z.enum(['chamfer', 'smooth']).default('chamfer'),
+  bevelSegments: z.number().int().min(1).max(5).optional(),
+  bendAngle: z.number().min(-Math.PI).max(Math.PI).default(0),
+  bendAxis: z.enum(['x', 'y', 'z']).default('x'),
+  subdivisions: z.number().int().min(2).max(16).default(6),
+});
+export type ChamferBlockParams = z.infer<typeof ChamferBlockParamsSchema>;
+
+export const PROFILE_SWEEP_PRESETS = [
+  'bevel_rect',
+  'cornice',
+  'arch_rib',
+  'molding',
+  'octagon',
+  'custom',
+] as const;
+export type ProfileSweepPreset = (typeof PROFILE_SWEEP_PRESETS)[number];
+
+export const ProfileSweepParamsSchema = z.object({
+  points: z.array(Vec3Schema).min(2),
+  closed: z.boolean().default(false),
+  profilePreset: z.enum(PROFILE_SWEEP_PRESETS).default('bevel_rect'),
+  customProfile: z.array(Vec2Schema).min(3).optional(),
+  profileWidth: z.number().positive().default(0.18),
+  profileHeight: z.number().positive().default(0.22),
+  scaleStart: z.number().positive().default(1.0),
+  scaleMid: z.number().positive().optional(),
+  scaleEnd: z.number().positive().default(1.0),
+  twist: z.number().finite().default(0),
+  tubularSegments: z.number().int().min(4).max(80).default(24),
+  capStart: z.boolean().default(true),
+  capEnd: z.boolean().default(true),
+  flatShaded: z.boolean().default(false),
+});
+export type ProfileSweepParams = z.infer<typeof ProfileSweepParamsSchema>;
+
+export const ARCH_DETAIL_VARIANTS = [
+  'corbel',
+  'shutter',
+  'awning',
+  'wall_lantern',
+  'quoin_column',
+  'roof_crest',
+  'catenary_chain',
+  'ivy_vine',
+] as const;
+export type ArchDetailVariant = (typeof ARCH_DETAIL_VARIANTS)[number];
+
+export const ArchDetailParamsSchema = z.object({
+  variant: z.enum(ARCH_DETAIL_VARIANTS).default('corbel'),
+  width: z.number().positive().default(0.5),
+  height: z.number().positive().default(0.6),
+  depth: z.number().positive().default(0.35),
+  count: z.number().int().min(1).max(24).default(6),
+  sag: z.number().min(0).max(1.5).default(0.25),
+  glowing: z.boolean().default(true),
+  seed: z.number().int().default(1),
+});
+export type ArchDetailParams = z.infer<typeof ArchDetailParamsSchema>;
+
+export const PolygonMeshParamsSchema = z.object({
+  vertices: z.array(Vec3Schema).min(3),
+  faces: z.array(z.array(z.number().int().min(0)).min(3)).min(1),
+  uvs: z.array(Vec2Schema).optional(),
+  creaseAngle: z.number().min(0).max(180).default(35),
+  edgeBevel: z.number().min(0).max(0.2).default(0),
+  faceSlots: z.array(MaterialSlotNameSchema).optional(),
+  uvMode: z.enum(['box', 'planar', 'explicit']).default('box'),
+});
+export type PolygonMeshParams = z.infer<typeof PolygonMeshParamsSchema>;
+
+export const LoftSectionSchema = z.object({
+  y: z.number().finite(),
+  points: z.array(Vec2Schema).min(3),
+  scale: z.number().positive().default(1),
+  rotationY: z.number().finite().default(0),
+  offsetX: z.number().finite().default(0),
+  offsetZ: z.number().finite().default(0),
+});
+export type LoftSection = z.infer<typeof LoftSectionSchema>;
+export type LoftSectionInput = z.input<typeof LoftSectionSchema>;
+
+export const LoftMeshParamsSchema = z.object({
+  sections: z.array(LoftSectionSchema).min(2),
+  capBottom: z.boolean().default(true),
+  capTop: z.boolean().default(true),
+  flatShaded: z.boolean().default(false),
+});
+export type LoftMeshParams = z.infer<typeof LoftMeshParamsSchema>;
+
 export interface ParamsByType {
   masonry_base: MasonryBaseParams;
   stone_stairs: StoneStairsParams;
@@ -679,6 +884,14 @@ export interface ParamsByType {
   water_surface: WaterSurfaceParams;
   organic_timber: OrganicTimberParams;
   layered_rock: LayeredRockParams;
+  light_glow: LightGlowParams;
+  particle_vfx: ParticleVfxParams;
+  chamfer_block: ChamferBlockParams;
+  profile_sweep: ProfileSweepParams;
+  arch_detail: ArchDetailParams;
+  polygon_mesh: PolygonMeshParams;
+  loft_mesh: LoftMeshParams;
+  foliage_scatter: FoliageScatterParams;
 }
 
 export type ElementParams = {
@@ -716,9 +929,56 @@ export const CustomTextureConfigSchema = z.object({
   aoStrength: z.number().min(0).max(3).default(1.1),
   bumpScale: z.number().min(0).max(0.2).default(0.025),
   tint: z.string().default('#ffffff'),
-  handPaintBlend: z.number().min(0).max(1).default(0.45),
+  /** @deprecated Legacy JSON read compatibility only; never read by shader or UI. */
+  handPaintBlend: z.number().min(0).max(1).optional(),
 });
 export type CustomTextureConfig = z.infer<typeof CustomTextureConfigSchema>;
+
+/**
+ * Parameter-only patch for Auto-PBR & UV settings that NEVER changes a material's
+ * locked texture image (`url`). Supports independent per-axis UV edits (`repeatX`/`repeatY`,
+ * `offsetX`/`offsetY`) so batch/whole-scene edits preserve each slot's own opposite axis.
+ */
+export interface CustomTextureParamPatch {
+  repeatX?: number;
+  repeatY?: number;
+  offsetX?: number;
+  offsetY?: number;
+  rotation?: number;
+  normalStrength?: number;
+  normalInvertY?: boolean;
+  roughnessLevel?: number;
+  roughnessContrast?: number;
+  aoStrength?: number;
+  bumpScale?: number;
+}
+
+export function applyCustomTextureParamPatch(
+  base: CustomTextureConfig,
+  patch: CustomTextureParamPatch,
+): CustomTextureConfig {
+  return {
+    ...base,
+    url: base.url,
+    repeat: [
+      patch.repeatX !== undefined ? patch.repeatX : base.repeat[0],
+      patch.repeatY !== undefined ? patch.repeatY : base.repeat[1],
+    ],
+    offset: [
+      patch.offsetX !== undefined ? patch.offsetX : base.offset[0],
+      patch.offsetY !== undefined ? patch.offsetY : base.offset[1],
+    ],
+    ...(patch.rotation !== undefined ? { rotation: patch.rotation } : {}),
+    ...(patch.normalStrength !== undefined ? { normalStrength: patch.normalStrength } : {}),
+    ...(patch.normalInvertY !== undefined ? { normalInvertY: patch.normalInvertY } : {}),
+    ...(patch.roughnessLevel !== undefined ? { roughnessLevel: patch.roughnessLevel } : {}),
+    ...(patch.roughnessContrast !== undefined
+      ? { roughnessContrast: patch.roughnessContrast }
+      : {}),
+    ...(patch.aoStrength !== undefined ? { aoStrength: patch.aoStrength } : {}),
+    ...(patch.bumpScale !== undefined ? { bumpScale: patch.bumpScale } : {}),
+  };
+}
 export type CustomTextureConfigInput = z.input<typeof CustomTextureConfigSchema>;
 
 export const DEFAULT_CUSTOM_TEXTURE_CONFIG: Omit<CustomTextureConfig, 'url'> = {
@@ -732,10 +992,117 @@ export const DEFAULT_CUSTOM_TEXTURE_CONFIG: Omit<CustomTextureConfig, 'url'> = {
   aoStrength: 1.1,
   bumpScale: 0.025,
   tint: '#ffffff',
-  handPaintBlend: 0.45,
 };
 
+export const MATERIAL_COLOR_FILL_MODES = [
+  'solid',
+  'vertical_gradient',
+  'radial_gradient',
+] as const;
+export const MaterialColorFillModeSchema = z.enum(MATERIAL_COLOR_FILL_MODES);
+export type MaterialColorFillMode = z.infer<typeof MaterialColorFillModeSchema>;
+
+export const MaterialColorLayerSchema = z.object({
+  enabled: z.boolean().default(true),
+  color: z.string().optional(),
+  fillMode: MaterialColorFillModeSchema.default('solid'),
+  gradientTopColor: z.string().optional(),
+  gradientBottomColor: z.string().optional(),
+  gradientBias: z.number().min(-1).max(1).default(0),
+  gradientContrast: z.number().min(0.2).max(3).default(1),
+  roughness: z.number().min(0).max(1).optional(),
+  metalness: z.number().min(0).max(1).optional(),
+});
+export type MaterialColorLayer = z.infer<typeof MaterialColorLayerSchema>;
+export type MaterialColorLayerInput = z.input<typeof MaterialColorLayerSchema>;
+
+export const MATERIAL_PBR_BLEND_MODES = ['replace', 'multiply'] as const;
+export const MaterialPbrBlendModeSchema = z.enum(MATERIAL_PBR_BLEND_MODES);
+export type MaterialPbrBlendMode = z.infer<typeof MaterialPbrBlendModeSchema>;
+
+export const MaterialPbrLayerSchema = z.object({
+  enabled: z.boolean().default(false),
+  blendMode: MaterialPbrBlendModeSchema.default('multiply'),
+  tintStrength: z.number().min(0).max(1).default(0.35),
+  texture: CustomTextureConfigSchema.optional(),
+});
+export type MaterialPbrLayer = z.infer<typeof MaterialPbrLayerSchema>;
+export type MaterialPbrLayerInput = z.input<typeof MaterialPbrLayerSchema>;
+
+export const MaterialStylizedLayerSchema = z.object({
+  enabled: z.boolean().default(false),
+  handPaintStrength: z.number().min(0).max(1).default(0.65),
+  handPaintStyle: HandPaintStyleSchema.default('combo'),
+  proceduralSurface: ProceduralSurfaceTypeSchema.default('none'),
+  surfaceScale: z.number().min(0.25).max(6).default(1.0),
+  surfaceStrength: z.number().min(0).max(1).default(0.65),
+  edgeWear: z.number().min(0).max(1).default(0),
+  topCover: z.number().min(0).max(1).default(0),
+  topCoverColor: z.string().default('#5e9c38'),
+  heightGradient: z.number().min(0).max(1).default(0),
+  brushNormalStrength: z.number().min(0).max(1).default(0),
+  brushNormalScale: z.number().min(0.25).max(8).default(2.0),
+  brushFacets: z.number().min(0).max(1).default(0),
+  translucency: z.number().min(0).max(1).default(0),
+  foliageHueRange: z.number().min(0).max(0.25).default(0.045),
+  foliageSatRange: z.number().min(0).max(0.5).default(0.12),
+  foliageValRange: z.number().min(0).max(0.5).default(0.16),
+  foliageCrownGradient: z.number().min(0).max(1).default(0.35),
+  emissiveGlowIntensity: z.number().min(0).max(4).optional(),
+  emissiveGlowColor: z.string().optional(),
+});
+export type MaterialStylizedLayer = z.infer<typeof MaterialStylizedLayerSchema>;
+export type MaterialStylizedLayerInput = z.input<typeof MaterialStylizedLayerSchema>;
+
+export const MaterialColorLayerPatchSchema = z.object({
+  enabled: z.boolean().optional(),
+  color: z.string().optional(),
+  fillMode: MaterialColorFillModeSchema.optional(),
+  gradientTopColor: z.string().optional(),
+  gradientBottomColor: z.string().optional(),
+  gradientBias: z.number().min(-1).max(1).optional(),
+  gradientContrast: z.number().min(0.2).max(3).optional(),
+  roughness: z.number().min(0).max(1).optional(),
+  metalness: z.number().min(0).max(1).optional(),
+});
+
+export const MaterialPbrLayerPatchSchema = z.object({
+  enabled: z.boolean().optional(),
+  blendMode: MaterialPbrBlendModeSchema.optional(),
+  tintStrength: z.number().min(0).max(1).optional(),
+  texture: CustomTextureConfigSchema.optional(),
+});
+
+export const MaterialStylizedLayerPatchSchema = z.object({
+  enabled: z.boolean().optional(),
+  handPaintStrength: z.number().min(0).max(1).optional(),
+  handPaintStyle: HandPaintStyleSchema.optional(),
+  proceduralSurface: ProceduralSurfaceTypeSchema.optional(),
+  surfaceScale: z.number().min(0.25).max(6).optional(),
+  surfaceStrength: z.number().min(0).max(1).optional(),
+  edgeWear: z.number().min(0).max(1).optional(),
+  topCover: z.number().min(0).max(1).optional(),
+  topCoverColor: z.string().optional(),
+  heightGradient: z.number().min(0).max(1).optional(),
+  brushNormalStrength: z.number().min(0).max(1).optional(),
+  brushNormalScale: z.number().min(0.25).max(8).optional(),
+  brushFacets: z.number().min(0).max(1).optional(),
+  translucency: z.number().min(0).max(1).optional(),
+  foliageHueRange: z.number().min(0).max(0.25).optional(),
+  foliageSatRange: z.number().min(0).max(0.5).optional(),
+  foliageValRange: z.number().min(0).max(0.5).optional(),
+  foliageCrownGradient: z.number().min(0).max(1).optional(),
+  emissiveGlowIntensity: z.number().min(0).max(4).optional(),
+  emissiveGlowColor: z.string().optional(),
+});
+
 export const CustomMaterialOverrideSchema = z.object({
+  // Sparse patch schemas (NO .default()!) so Zod parsing studio-state.json NEVER stamps
+  // hardcoded defaults (like pbrLayer.tintStrength=0.35 or colorLayer.enabled=true) over
+  // blueprint defaultMaterialOverrides or sibling layers during layer toggles!
+  colorLayer: MaterialColorLayerPatchSchema.optional(),
+  pbrLayer: MaterialPbrLayerPatchSchema.optional(),
+  stylizedLayer: MaterialStylizedLayerPatchSchema.optional(),
   color: z.string().optional(),
   roughness: z.number().min(0).max(1).optional(),
   metalness: z.number().min(0).max(1).optional(),
@@ -757,6 +1124,235 @@ export const CustomMaterialOverrideSchema = z.object({
   texture: CustomTextureConfigSchema.optional(),
 });
 export type CustomMaterialOverride = z.infer<typeof CustomMaterialOverrideSchema>;
+
+export interface MaterialLayerFallbackSpec {
+  roughness?: number;
+  metalness?: number;
+  emissive?: string;
+  emissiveIntensity?: number;
+}
+
+export interface ResolvedMaterialLayers {
+  colorLayer: MaterialColorLayer;
+  pbrLayer: MaterialPbrLayer;
+  stylizedLayer: MaterialStylizedLayer;
+  emissive?: string;
+  emissiveIntensity?: number;
+}
+
+function hasActiveLegacyStylizedFields(ov: CustomMaterialOverride): boolean {
+  return Boolean(
+    (ov.handPaintBlend !== undefined && ov.handPaintBlend > 0.001) ||
+      ov.handPaintStyle !== undefined ||
+      (ov.proceduralSurface !== undefined && ov.proceduralSurface !== 'none') ||
+      (ov.edgeWear !== undefined && ov.edgeWear > 0.001) ||
+      (ov.topCover !== undefined && ov.topCover > 0.001) ||
+      (ov.heightGradient !== undefined && ov.heightGradient > 0.001) ||
+      (ov.brushNormalStrength !== undefined && ov.brushNormalStrength > 0.001) ||
+      (ov.brushFacets !== undefined && ov.brushFacets > 0.001) ||
+      (ov.translucency !== undefined && ov.translucency > 0.001),
+  );
+}
+
+/**
+ * Normalizes a sparse legacy/mixed `CustomMaterialOverride` into sparse 3-layer fields
+ * (`colorLayer`, `pbrLayer`, `stylizedLayer`) without forcing default `enabled: false`
+ * on untouched sibling layers so `Slot -> Category -> Subgroup -> Element` inheritance stays exact.
+ */
+export function migrateLegacyMaterialOverride(
+  override?: CustomMaterialOverride,
+): CustomMaterialOverride {
+  if (!override) return {};
+
+  const colorLayer: Partial<MaterialColorLayer> = { ...(override.colorLayer ?? {}) };
+  const pbrLayer: Partial<MaterialPbrLayer> = { ...(override.pbrLayer ?? {}) };
+  const stylizedLayer: Partial<MaterialStylizedLayer> = { ...(override.stylizedLayer ?? {}) };
+
+  const legacyTex = override.texture;
+  const hasOwnPbrTexture = override.pbrLayer?.texture !== undefined;
+  const legacyNonWhiteTint =
+    legacyTex?.tint && legacyTex.tint.toLowerCase() !== '#ffffff'
+      ? legacyTex.tint
+      : undefined;
+
+  if (colorLayer.color === undefined) {
+    if (override.color !== undefined) colorLayer.color = override.color;
+    else if (legacyNonWhiteTint !== undefined && !hasOwnPbrTexture) {
+      colorLayer.color = legacyNonWhiteTint;
+    }
+  }
+  if (colorLayer.roughness === undefined && override.roughness !== undefined) {
+    colorLayer.roughness = override.roughness;
+  }
+  if (colorLayer.metalness === undefined && override.metalness !== undefined) {
+    colorLayer.metalness = override.metalness;
+  }
+
+  if (pbrLayer.texture === undefined && legacyTex !== undefined) {
+    pbrLayer.texture = legacyTex;
+  }
+  if (pbrLayer.enabled === undefined && legacyTex?.url) {
+    pbrLayer.enabled = true;
+  }
+  if (pbrLayer.blendMode === undefined && legacyTex && !hasOwnPbrTexture) {
+    pbrLayer.blendMode = 'multiply';
+  }
+  if (pbrLayer.tintStrength === undefined && legacyTex && !hasOwnPbrTexture) {
+    pbrLayer.tintStrength = 1.0;
+  }
+
+  const hasLegacyStylized = hasActiveLegacyStylizedFields(override);
+  if (stylizedLayer.enabled === undefined && hasLegacyStylized) {
+    stylizedLayer.enabled = true;
+  }
+  if (stylizedLayer.handPaintStrength === undefined && override.handPaintBlend !== undefined) {
+    stylizedLayer.handPaintStrength = override.handPaintBlend;
+  }
+  if (stylizedLayer.handPaintStyle === undefined && override.handPaintStyle !== undefined) {
+    stylizedLayer.handPaintStyle = override.handPaintStyle;
+  }
+  if (
+    stylizedLayer.proceduralSurface === undefined &&
+    override.proceduralSurface !== undefined
+  ) {
+    stylizedLayer.proceduralSurface = override.proceduralSurface;
+  }
+  if (stylizedLayer.surfaceScale === undefined && override.surfaceScale !== undefined) {
+    stylizedLayer.surfaceScale = override.surfaceScale;
+  }
+  if (stylizedLayer.surfaceStrength === undefined && override.surfaceStrength !== undefined) {
+    stylizedLayer.surfaceStrength = override.surfaceStrength;
+  }
+  if (stylizedLayer.edgeWear === undefined && override.edgeWear !== undefined) {
+    stylizedLayer.edgeWear = override.edgeWear;
+  }
+  if (stylizedLayer.topCover === undefined && override.topCover !== undefined) {
+    stylizedLayer.topCover = override.topCover;
+  }
+  if (stylizedLayer.topCoverColor === undefined && override.topCoverColor !== undefined) {
+    stylizedLayer.topCoverColor = override.topCoverColor;
+  }
+  if (stylizedLayer.heightGradient === undefined && override.heightGradient !== undefined) {
+    stylizedLayer.heightGradient = override.heightGradient;
+  }
+  if (
+    stylizedLayer.brushNormalStrength === undefined &&
+    override.brushNormalStrength !== undefined
+  ) {
+    stylizedLayer.brushNormalStrength = override.brushNormalStrength;
+  }
+  if (
+    stylizedLayer.brushNormalScale === undefined &&
+    override.brushNormalScale !== undefined
+  ) {
+    stylizedLayer.brushNormalScale = override.brushNormalScale;
+  }
+  if (stylizedLayer.brushFacets === undefined && override.brushFacets !== undefined) {
+    stylizedLayer.brushFacets = override.brushFacets;
+  }
+  if (stylizedLayer.translucency === undefined && override.translucency !== undefined) {
+    stylizedLayer.translucency = override.translucency;
+  }
+
+  const out: CustomMaterialOverride = {};
+  if (Object.keys(colorLayer).length > 0) out.colorLayer = colorLayer;
+  if (Object.keys(pbrLayer).length > 0) out.pbrLayer = pbrLayer;
+  if (Object.keys(stylizedLayer).length > 0) out.stylizedLayer = stylizedLayer;
+  if (override.emissive !== undefined) out.emissive = override.emissive;
+  if (override.emissiveIntensity !== undefined) {
+    out.emissiveIntensity = override.emissiveIntensity;
+  }
+  return out;
+}
+
+export const normalizeMaterialLayers = migrateLegacyMaterialOverride;
+
+/**
+ * Resolves a `CustomMaterialOverride` (legacy or 3-layer) into complete, independent,
+ * non-overlapping `colorLayer`, `pbrLayer`, and `stylizedLayer` runtime configs.
+ */
+export function resolveEffectiveMaterialLayers(
+  override: CustomMaterialOverride | undefined,
+  fallbackColor: string,
+  spec: MaterialLayerFallbackSpec = {},
+  legacyGlobalHandPaint?: number,
+): ResolvedMaterialLayers {
+  const migrated = migrateLegacyMaterialOverride(override);
+  const rawColor = migrated.colorLayer ?? {};
+  const rawPbr = migrated.pbrLayer ?? {};
+  const rawStylized = migrated.stylizedLayer ?? {};
+
+  const colorEnabled = rawColor.enabled ?? true;
+  const resolvedBaseColor = rawColor.color ?? fallbackColor;
+
+  const colorLayer: MaterialColorLayer = {
+    enabled: colorEnabled,
+    color: resolvedBaseColor,
+    fillMode: rawColor.fillMode ?? 'solid',
+    gradientTopColor: rawColor.gradientTopColor ?? resolvedBaseColor,
+    gradientBottomColor: rawColor.gradientBottomColor ?? resolvedBaseColor,
+    gradientBias: rawColor.gradientBias ?? 0,
+    gradientContrast: rawColor.gradientContrast ?? 1,
+    roughness: rawColor.roughness ?? spec.roughness,
+    metalness: rawColor.metalness ?? spec.metalness,
+  };
+
+  const pbrLayer: MaterialPbrLayer = {
+    enabled: rawPbr.enabled ?? false,
+    blendMode: rawPbr.blendMode ?? 'multiply',
+    tintStrength: rawPbr.tintStrength ?? 0.35,
+    ...(rawPbr.texture ? { texture: rawPbr.texture } : {}),
+  };
+
+  const defaultHpStrength =
+    rawStylized.handPaintStrength ??
+    (rawStylized.enabled && legacyGlobalHandPaint !== undefined
+      ? legacyGlobalHandPaint
+      : 0.65);
+
+  const stylizedLayer: MaterialStylizedLayer = {
+    enabled: rawStylized.enabled ?? false,
+    handPaintStrength: defaultHpStrength,
+    handPaintStyle: rawStylized.handPaintStyle ?? 'combo',
+    proceduralSurface: rawStylized.proceduralSurface ?? 'none',
+    surfaceScale: rawStylized.surfaceScale ?? 1.0,
+    surfaceStrength: rawStylized.surfaceStrength ?? 0.65,
+    edgeWear: rawStylized.edgeWear ?? 0,
+    topCover: rawStylized.topCover ?? 0,
+    topCoverColor: rawStylized.topCoverColor ?? '#5e9c38',
+    heightGradient: rawStylized.heightGradient ?? 0,
+    brushNormalStrength: rawStylized.brushNormalStrength ?? 0,
+    brushNormalScale: rawStylized.brushNormalScale ?? 2.0,
+    brushFacets: rawStylized.brushFacets ?? 0,
+    translucency: rawStylized.translucency ?? 0,
+    foliageHueRange: rawStylized.foliageHueRange ?? 0.045,
+    foliageSatRange: rawStylized.foliageSatRange ?? 0.12,
+    foliageValRange: rawStylized.foliageValRange ?? 0.16,
+    foliageCrownGradient: rawStylized.foliageCrownGradient ?? 0.35,
+    ...(rawStylized.emissiveGlowIntensity !== undefined
+      ? { emissiveGlowIntensity: rawStylized.emissiveGlowIntensity }
+      : {}),
+    ...(rawStylized.emissiveGlowColor !== undefined
+      ? { emissiveGlowColor: rawStylized.emissiveGlowColor }
+      : {}),
+  };
+
+  return {
+    colorLayer,
+    pbrLayer,
+    stylizedLayer,
+    ...(migrated.emissive !== undefined
+      ? { emissive: migrated.emissive }
+      : spec.emissive !== undefined
+        ? { emissive: spec.emissive }
+        : {}),
+    ...(migrated.emissiveIntensity !== undefined
+      ? { emissiveIntensity: migrated.emissiveIntensity }
+      : spec.emissiveIntensity !== undefined
+        ? { emissiveIntensity: spec.emissiveIntensity }
+        : {}),
+  };
+}
 
 export const DeformConfigSchema = z.object({
   taper: z.number().min(-0.6).max(0.8).default(0),
@@ -938,6 +1534,46 @@ const RawBlueprintElementSchema = z.discriminatedUnion('type', [
     type: z.literal('layered_rock'),
     params: LayeredRockParamsSchema.prefault({}),
   }),
+  z.object({
+    ...BlueprintElementBaseFields,
+    type: z.literal('light_glow'),
+    params: LightGlowParamsSchema.prefault({}),
+  }),
+  z.object({
+    ...BlueprintElementBaseFields,
+    type: z.literal('particle_vfx'),
+    params: ParticleVfxParamsSchema.prefault({}),
+  }),
+  z.object({
+    ...BlueprintElementBaseFields,
+    type: z.literal('chamfer_block'),
+    params: ChamferBlockParamsSchema.prefault({}),
+  }),
+  z.object({
+    ...BlueprintElementBaseFields,
+    type: z.literal('profile_sweep'),
+    params: ProfileSweepParamsSchema,
+  }),
+  z.object({
+    ...BlueprintElementBaseFields,
+    type: z.literal('arch_detail'),
+    params: ArchDetailParamsSchema.prefault({}),
+  }),
+  z.object({
+    ...BlueprintElementBaseFields,
+    type: z.literal('polygon_mesh'),
+    params: PolygonMeshParamsSchema,
+  }),
+  z.object({
+    ...BlueprintElementBaseFields,
+    type: z.literal('loft_mesh'),
+    params: LoftMeshParamsSchema,
+  }),
+  z.object({
+    ...BlueprintElementBaseFields,
+    type: z.literal('foliage_scatter'),
+    params: FoliageScatterParamsSchema.prefault({}),
+  }),
 ]);
 
 type RawBlueprintElement = z.output<typeof RawBlueprintElementSchema>;
@@ -1002,6 +1638,15 @@ export const LightingConfigSchema = z.object({
   kuwaharaStrength: z.number().min(0).max(1).default(0),
   kuwaharaRadius: z.number().int().min(2).max(6).default(3),
   foliageTranslucency: z.number().min(0).max(1).default(0),
+  terminatorSharpness: z.number().min(0).max(1).default(0.35),
+  terminatorShift: z.number().min(-0.5).max(0.5).default(0.0),
+  terminatorWarmth: z.number().min(0).max(1).default(0.45),
+  terminatorColor: z.string().default('#e8783a'),
+  rimIntensity: z.number().min(0).max(1.5).default(0.28),
+  bloomEnabled: z.boolean().default(true),
+  bloomStrength: z.number().min(0).max(2).default(0.45),
+  bloomThreshold: z.number().min(0.3).max(2.5).default(0.92),
+  bloomRadius: z.number().min(0.2).max(2.5).default(1.0),
 });
 export type LightingConfig = z.infer<typeof LightingConfigSchema>;
 
@@ -1068,6 +1713,7 @@ export const ElementOverrideSchema = z.object({
   hidden: z.boolean().optional(),
   name: z.string().min(1).optional(),
   category: ElementCategorySchema.optional(),
+  materialSlot: MaterialSlotNameSchema.optional(),
   minDetail: z.number().min(0).max(100).optional(),
   maxDetail: z.number().min(0).max(100).nullable().optional(),
   customMaterial: CustomMaterialOverrideSchema.optional(),

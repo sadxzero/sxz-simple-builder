@@ -10,6 +10,7 @@ import {
 } from './bevelUtils';
 import { createGrassTuftsGeometry, type GrassTuftPlacement } from './foliage';
 import {
+  hasMaterialColorOverrideOrDisabled,
   resolveElementMaterial,
   type BuildableElement,
   type GeometryBuildContext,
@@ -322,10 +323,9 @@ export function buildLayeredRock(
   const cragginess = Math.max(0, Math.min(0.8, p.cragginess ?? 0.32));
 
   const effectiveRockSlot = element.materialSlot ?? 'stone';
-  const hasUserRockColor = Boolean(
-    element.customMaterial?.color ||
-      ctx.materialOverrides?.[effectiveRockSlot]?.color,
-  );
+  const hasUserRockColor =
+    hasMaterialColorOverrideOrDisabled(element.customMaterial) ||
+    hasMaterialColorOverrideOrDisabled(ctx.materialOverrides?.[effectiveRockSlot]);
   const hasExplicitRockColor = Boolean(p.rockColor || p.creviceColor) && !hasUserRockColor;
 
   const rockColors = hasUserRockColor
@@ -348,11 +348,15 @@ export function buildLayeredRock(
 
   const rockMat = resolveElementMaterial(element, ctx, 'stone', {
     isPrimary: true,
-    colorOverride: hasExplicitRockColor ? '#ffffff' : element.colorOverride,
+    colorOverride: hasExplicitRockColor
+      ? '#ffffff'
+      : hasUserRockColor
+        ? undefined
+        : element.colorOverride,
     vertexColors: true,
   });
 
-  const hasUserGrassColor = Boolean(ctx.materialOverrides?.grass?.color);
+  const hasUserGrassColor = hasMaterialColorOverrideOrDisabled(ctx.materialOverrides?.grass);
   const mossMat = ctx.materials.getMaterial('grass', {
     colorOverride: hasUserGrassColor ? undefined : p.mossColor,
     customMaterial: ctx.materialOverrides?.grass,

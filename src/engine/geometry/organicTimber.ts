@@ -9,6 +9,7 @@ import {
   sanitizeGeometry,
 } from './bevelUtils';
 import {
+  hasMaterialColorOverrideOrDisabled,
   resolveElementMaterial,
   type BuildableElement,
   type GeometryBuildContext,
@@ -208,10 +209,9 @@ export function buildOrganicTimber(
   const archHeight = Math.max(-0.8, Math.min(1.2, p.archHeight ?? 0.08));
 
   const effectiveWoodSlot = element.materialSlot ?? 'wood';
-  const hasUserColor = Boolean(
-    element.customMaterial?.color ||
-      ctx.materialOverrides?.[effectiveWoodSlot]?.color,
-  );
+  const hasUserColor =
+    hasMaterialColorOverrideOrDisabled(element.customMaterial) ||
+    hasMaterialColorOverrideOrDisabled(ctx.materialOverrides?.[effectiveWoodSlot]);
 
   const woodMat = resolveElementMaterial(element, ctx, 'wood', {
     isPrimary: true,

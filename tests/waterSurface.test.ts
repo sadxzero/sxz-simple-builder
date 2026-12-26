@@ -82,7 +82,7 @@ describe('Stylized Water Shader & water_surface generator', () => {
     }
   });
 
-  it('exposes deterministic 24fps vfxUpdate hook updating uTime uniform and waterfall splash puffs', () => {
+  it('exposes deterministic 24fps vfxUpdate hook updating uTime uniform and batched InstancedMesh splash puffs', () => {
     const { group, lib } = buildWaterElement({
       shape: 'waterfall',
       width: 0.9,
@@ -96,9 +96,13 @@ describe('Stylized Water Shader & water_surface generator', () => {
 
     let waterMat: THREE.ShaderMaterial | null = null;
     let meshCount = 0;
+    const instancedMeshes: THREE.InstancedMesh[] = [];
     group.traverse((child) => {
       if (child instanceof THREE.Mesh) {
         meshCount++;
+        if (child instanceof THREE.InstancedMesh) {
+          instancedMeshes.push(child);
+        }
         if (child.material instanceof THREE.ShaderMaterial && !waterMat) {
           waterMat = child.material;
         }
@@ -106,11 +110,19 @@ describe('Stylized Water Shader & water_surface generator', () => {
     });
 
     expect(waterMat).not.toBeNull();
-    // Waterfall creates main water ribbon + bubbly base splash puffs
-    expect(meshCount).toBeGreaterThan(2);
+    // Waterfall uses exactly 2 draw calls: main water ribbon + 1 batched InstancedMesh for splash puffs
+    expect(meshCount).toBe(2);
+    expect(instancedMeshes).toHaveLength(1);
+    expect(instancedMeshes[0].count).toBeGreaterThanOrEqual(5);
+    expect(instancedMeshes[0].count).toBeLessThanOrEqual(11);
+    expect(instancedMeshes[0].castShadow).toBe(false);
 
+    const beforeMat = new Float32Array(instancedMeshes[0].instanceMatrix.array);
     updater(1.25);
     expect(waterMat!.uniforms.uTime.value).toBeCloseTo(1.25, 5);
+    const afterMat = new Float32Array(instancedMeshes[0].instanceMatrix.array);
+    expect(Array.from(afterMat)).not.toEqual(Array.from(beforeMat));
+
     updater(2.5);
     expect(waterMat!.uniforms.uTime.value).toBeCloseTo(2.5, 5);
 
@@ -121,6 +133,37 @@ describe('Stylized Water Shader & water_surface generator', () => {
         expect(mat.userData.disposeWithObject).toBe(true);
       }
     });
+    lib.dispose();
+  });
+
+  it('scrolls waterfall vertex wave, flowUv, streaks, and sparkles top-to-bottom (+ t *, not - t *)', () => {
+    const { group, lib } = buildWaterElement({
+      shape: 'waterfall',
+      width: 1.0,
+      height: 2.0,
+      depth: 0.8,
+    });
+    let waterMat: THREE.ShaderMaterial | null = null;
+    group.traverse((child) => {
+      if (child instanceof THREE.Mesh && child.material instanceof THREE.ShaderMaterial) {
+        waterMat = child.material;
+      }
+    });
+    expect(waterMat).not.toBeNull();
+    const vert = waterMat!.vertexShader;
+    const frag = waterMat!.fragmentShader;
+
+    expect(vert).toContain('uv.y * 14.0 + t * 5.2');
+    expect(vert).not.toContain('uv.y * 14.0 - t * 5.2');
+
+    expect(frag).toContain('vUv.y * 4.5 + t * 2.1');
+    expect(frag).toContain('vUv.y * 3.6 + t * 3.2');
+    expect(frag).toContain('vUv.y * 5.2 + t * 4.1');
+    expect(frag).toContain('vUv.y * 8.0 + t * 2.4');
+    expect(frag).not.toContain('vUv.y * 4.5 - t * 2.1');
+    expect(frag).not.toContain('vUv.y * 3.6 - t * 3.2');
+    expect(frag).not.toContain('vUv.y * 5.2 - t * 4.1');
+    expect(frag).not.toContain('vUv.y * 8.0 - t * 2.4');
     lib.dispose();
   });
 

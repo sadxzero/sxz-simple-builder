@@ -191,7 +191,7 @@ describe('LightingRig & StylizedMaterials', () => {
     lib.dispose();
   });
 
-  it('drives uGlobalHandPaint and per-material uMaterialHandPaintBlend independently across 0 / 0.65 / 1.0 with zero recompiles and injects brushstroke + aHandPaintAO shader chunks', () => {
+  it('drives single-source uMaterialHandPaintBlend gated by uStylizedEnabled with zero recompiles and injects brushstroke + aHandPaintAO shader chunks', () => {
     const lib = new StylizedMaterialLibrary({
       wall: '#f3e6cf',
       roof: '#2c72c4',
@@ -202,44 +202,46 @@ describe('LightingRig & StylizedMaterials', () => {
     const initialWallVersion = wallMat.version;
     const initialRoofVersion = roofMat.version;
 
-    // Default global hand-paint strength = 0.65, per-material blend = 1.0
-    expect(wallMat.userData.stylizedUniforms.uGlobalHandPaint.value).toBeCloseTo(0.65, 4);
-    expect(wallMat.userData.stylizedUniforms.uMaterialHandPaintBlend.value).toBeCloseTo(1.0, 4);
-    expect(roofMat.userData.stylizedUniforms.uGlobalHandPaint.value).toBeCloseTo(0.65, 4);
-    expect(roofMat.userData.stylizedUniforms.uMaterialHandPaintBlend.value).toBeCloseTo(1.0, 4);
-
-    // 1. Global Lighting-tab slider updates ALL materials in place (0 -> 0.65 -> 1.0)
-    lib.setHandPaintStrength(0);
-    expect(wallMat.userData.stylizedUniforms.uGlobalHandPaint.value).toBe(0);
-    expect(roofMat.userData.stylizedUniforms.uGlobalHandPaint.value).toBe(0);
-
-    lib.setHandPaintStrength(1.0);
-    expect(wallMat.userData.stylizedUniforms.uGlobalHandPaint.value).toBe(1.0);
-    expect(roofMat.userData.stylizedUniforms.uGlobalHandPaint.value).toBe(1.0);
-
-    lib.setHandPaintStrength(0.65);
-    expect(wallMat.userData.stylizedUniforms.uGlobalHandPaint.value).toBeCloseTo(0.65, 4);
-
-    // 2. Materials-tab slot slider updates ONLY that slot's uMaterialHandPaintBlend independently
-    lib.updateMaterialOverrides({ wall: { handPaintBlend: 0 } });
+    // Layer 3 defaults to OFF (clean flat/matte Layer 1 with zero stylization interference!)
+    expect(wallMat.userData.stylizedUniforms.uStylizedEnabled.value).toBe(0);
     expect(wallMat.userData.stylizedUniforms.uMaterialHandPaintBlend.value).toBe(0);
-    expect(roofMat.userData.stylizedUniforms.uMaterialHandPaintBlend.value).toBe(1.0);
+    expect(roofMat.userData.stylizedUniforms.uStylizedEnabled.value).toBe(0);
+    expect(roofMat.userData.stylizedUniforms.uMaterialHandPaintBlend.value).toBe(0);
+    expect(wallMat.map).toBeNull();
+    expect(wallMat.bumpMap).toBeNull();
 
+    // 1. Single Hand-Paint source: enabling stylizedLayer drives uMaterialHandPaintBlend directly
+    // (no hidden multiplication with global lighting.handPaintStrength!)
+    lib.setHandPaintStrength(0.2);
+    lib.updateMaterialOverrides({
+      wall: { stylizedLayer: { enabled: true, handPaintStrength: 0.85 } },
+    });
+    expect(wallMat.userData.stylizedUniforms.uStylizedEnabled.value).toBe(1);
+    expect(wallMat.userData.stylizedUniforms.uMaterialHandPaintBlend.value).toBeCloseTo(0.85, 4);
+    expect(roofMat.userData.stylizedUniforms.uStylizedEnabled.value).toBe(0);
+    expect(roofMat.userData.stylizedUniforms.uMaterialHandPaintBlend.value).toBe(0);
+
+    // Turning stylizedLayer OFF zeroes uStylizedEnabled & uMaterialHandPaintBlend cleanly
+    lib.updateMaterialOverrides({
+      wall: { stylizedLayer: { enabled: false, handPaintStrength: 0.85 } },
+    });
+    expect(wallMat.userData.stylizedUniforms.uStylizedEnabled.value).toBe(0);
+    expect(wallMat.userData.stylizedUniforms.uMaterialHandPaintBlend.value).toBe(0);
+
+    // Legacy flat handPaintBlend migrates cleanly into Layer 3
     lib.updateMaterialOverrides({ wall: { handPaintBlend: 0.65 } });
+    expect(wallMat.userData.stylizedUniforms.uStylizedEnabled.value).toBe(1);
     expect(wallMat.userData.stylizedUniforms.uMaterialHandPaintBlend.value).toBeCloseTo(0.65, 4);
 
-    lib.updateMaterialOverrides({ wall: { handPaintBlend: 1.0 } });
-    expect(wallMat.userData.stylizedUniforms.uMaterialHandPaintBlend.value).toBe(1.0);
-
-    // 3. Per-element override updates independently of slot override
+    // 2. Per-element override updates independently of slot override
     const turretMat = lib.getMaterial('wall', {
       elementKey: 'turret-1',
-      customMaterial: { handPaintBlend: 0.25 },
+      customMaterial: { stylizedLayer: { enabled: true, handPaintStrength: 0.25 } },
     });
     expect(turretMat.userData.stylizedUniforms.uMaterialHandPaintBlend.value).toBeCloseTo(0.25, 4);
-    expect(wallMat.userData.stylizedUniforms.uMaterialHandPaintBlend.value).toBe(1.0);
+    expect(wallMat.userData.stylizedUniforms.uMaterialHandPaintBlend.value).toBeCloseTo(0.65, 4);
 
-    // 4. Whole-building Y-rotation uniform updates in place
+    // 3. Whole-building Y-rotation uniform updates in place
     lib.setBuildingRotationY(90);
     expect(wallMat.userData.stylizedUniforms.uBuildingRotCS.value.x).toBeCloseTo(0, 5);
     expect(wallMat.userData.stylizedUniforms.uBuildingRotCS.value.y).toBeCloseTo(1, 5);
@@ -248,7 +250,7 @@ describe('LightingRig & StylizedMaterials', () => {
     expect(wallMat.version).toBe(initialWallVersion);
     expect(roofMat.version).toBe(initialRoofVersion);
 
-    // 5. Inspect compiled shader hook output to verify aHandPaintAO, triplanar brushstrokes & roughness modulation
+    // 4. Inspect compiled shader hook output to verify aHandPaintAO, triplanar brushstrokes, single-source gating & roughness modulation
     const mockShader = {
       uniforms: {} as Record<string, { value: unknown }>,
       vertexShader: `#include <common>\n#include <beginnormal_vertex>\n#include <begin_vertex>`,
@@ -256,8 +258,8 @@ describe('LightingRig & StylizedMaterials', () => {
     };
     wallMat.onBeforeCompile(mockShader as never, {} as never);
 
-    expect(mockShader.uniforms.uGlobalHandPaint).toBe(
-      wallMat.userData.stylizedUniforms.uGlobalHandPaint,
+    expect(mockShader.uniforms.uStylizedEnabled).toBe(
+      wallMat.userData.stylizedUniforms.uStylizedEnabled,
     );
     expect(mockShader.uniforms.uMaterialHandPaintBlend).toBe(
       wallMat.userData.stylizedUniforms.uMaterialHandPaintBlend,
@@ -268,7 +270,10 @@ describe('LightingRig & StylizedMaterials', () => {
     expect(mockShader.vertexShader).toContain('varying vec3 vLocalPos;');
     expect(mockShader.vertexShader).toContain('varying vec2 vHpAO;');
     expect(mockShader.fragmentShader).toContain('hpTriplanarBrush');
-    expect(mockShader.fragmentShader).toContain('uGlobalHandPaint * uMaterialHandPaintBlend');
+    expect(mockShader.fragmentShader).toContain(
+      'uStylizedEnabled * clamp( uMaterialHandPaintBlend, 0.0, 1.0 )',
+    );
+    expect(mockShader.fragmentShader).not.toContain('uGlobalHandPaint * uMaterialHandPaintBlend');
     expect(mockShader.fragmentShader).toContain('vHpAO.x');
     expect(mockShader.fragmentShader).toContain('vHpAO.y');
     expect(mockShader.fragmentShader).toContain('roughnessFactor');

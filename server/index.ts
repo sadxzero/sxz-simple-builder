@@ -418,6 +418,36 @@ export function createBridgeServer(options: BridgeServerOptions = {}): BridgeSer
     });
   });
 
+  app.get('/api/bootstrap', async (_req, res) => {
+    const mcpStatus = buildMcpStatusFields(rootDir, isPortableApp);
+    const status = {
+      ok: true,
+      connectedClients: getConnectedClientCount(),
+      activeSlug,
+      bridgeUrl: `http://127.0.0.1:${boundPort}`,
+      mcpCommand: mcpStatus.mcpCommand,
+      isPortableApp,
+      rootDir,
+      mcpLaunchCommand: mcpStatus.mcpLaunchCommand,
+      mcpConfigSnippet: mcpStatus.mcpConfigSnippet,
+    };
+    const buildings = await storage.listBuildings();
+    const targetSlug =
+      activeSlug ??
+      buildings.find((b) => b.slug === 'neuschwanstein')?.slug ??
+      buildings[0]?.slug ??
+      null;
+    let activeBuilding = null;
+    if (targetSlug) {
+      try {
+        activeBuilding = await storage.getBuilding(targetSlug);
+      } catch {
+        activeBuilding = null;
+      }
+    }
+    res.json({ status, buildings, activeBuilding });
+  });
+
   app.get('/api/buildings', async (_req, res) => {
     const buildings = await storage.listBuildings();
     res.json({ buildings });
@@ -864,6 +894,7 @@ export function createBridgeServer(options: BridgeServerOptions = {}): BridgeSer
       if (!SlugSchema.safeParse(slug).success) return;
 
       try {
+        storage.invalidateSummaryCache(slug);
         const loaded = await storage.getBuilding(slug);
         const reconciledState = preserveValidOverrides(loaded.blueprint, loaded.studioState);
         broadcast({
@@ -994,6 +1025,15 @@ function parseCliArgs(argv: string[]): BridgeServerOptions {
 }
 
 function isMainModule(): boolean {
+  // Never auto-start the HTTP server when bundled inside portable mcp-server.cjs
+  // (in CJS esbuild bundles, `require.main === module` is shared across all bundled modules).
+  if (process.env.BUILDING_STUDIO_MCP_ONLY === '1') {
+    return false;
+  }
+  const entryBase = process.argv[1] ? path.basename(process.argv[1]).toLowerCase() : '';
+  if (/^mcp-server\.(c|m)?js$/.test(entryBase)) {
+    return false;
+  }
   if (typeof require !== 'undefined' && typeof module !== 'undefined' && require.main === module) {
     return true;
   }

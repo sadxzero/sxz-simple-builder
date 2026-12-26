@@ -205,7 +205,8 @@ describe('3D Voronoi Painted Normals, Hue-Shifted Gouache Light Ramp & Backlit S
     expect(mockShader.fragmentShader).toContain('hpVoronoi3D');
     expect(mockShader.fragmentShader).toContain('uBrushFacets');
     expect(mockShader.fragmentShader).toContain('uGlobalPainterlyShadow');
-    expect(mockShader.fragmentShader).toContain('uGlobalFoliageSSS');
+    expect(mockShader.fragmentShader).toContain('uTranslucency');
+    expect(mockShader.fragmentShader).not.toContain('uGlobalFoliageSSS');
     expect(mockShader.fragmentShader).not.toMatch(/pow\(\s*clamp\([^;]*,\s*0\.0\s*,/);
     lib.dispose();
   });
@@ -304,10 +305,12 @@ describe('Edge-Preserving Anisotropic Kuwahara Post-Pass (Task 3)', () => {
     expect(frag).toContain('1.0 - metalnessFactor');
     expect(frag).toContain('reflectedLight.indirectSpecular');
 
-    // Important #8: roughness-gated auto brush floor & smooth non-dead-zone blend
+    // Important #8: roughness-gated brush relief strictly driven by Layer 3 user sliders (no hidden global auto-injection)
     expect(frag).toMatch(/smoothstep\([^)]*roughnessFactor/);
-    expect(frag).toContain('1.0 - hpAutoBrushNormal');
-    expect(frag).toContain('1.0 - hpAutoBrushFacets');
+    expect(frag).toContain('uStylizedEnabled * clamp( uBrushNormalStrength, 0.0, 1.0 )');
+    expect(frag).toContain('uStylizedEnabled * clamp( uBrushFacets, 0.0, 1.0 )');
+    expect(frag).not.toContain('hpAutoBrushNormal');
+    expect(frag).not.toContain('hpAutoBrushFacets');
 
     lib.dispose();
   });

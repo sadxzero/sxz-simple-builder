@@ -366,6 +366,9 @@ export function getElementDetailBucket(
           : 'tree:branch:lo'
         : 'static';
 
+    case 'foliage_scatter':
+      return d >= 70 ? 'scatter:hi' : d >= 35 ? 'scatter:mid' : 'scatter:lo';
+
     case 'masonry_base':
     case 'stone_stairs':
     case 'dormer':

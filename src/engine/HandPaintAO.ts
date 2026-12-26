@@ -177,6 +177,7 @@ interface NearestTwoGrid {
 }
 
 const buildingSignatureCache = new WeakMap<THREE.Group, string>();
+const buildingElementBoxesCache = new WeakMap<THREE.Group, Map<string, CreviceAOBox>>();
 const IDENTITY_MAT4 = new THREE.Matrix4();
 const MAT_STACK: THREE.Matrix4[] = Array.from({ length: 16 }, () => new THREE.Matrix4());
 const SCRATCH_MAT4 = new THREE.Matrix4();
@@ -835,7 +836,32 @@ function collectVisibleMeshesInRootSpace(
         ? (child.userData.elementId as string)
         : inheritedElementId;
 
-    if (child instanceof THREE.Mesh && child.geometry) {
+    if (child instanceof THREE.InstancedMesh && child.geometry) {
+      const pos = child.geometry.getAttribute('position');
+      if (pos && pos.count > 0) {
+        const existingAttr = child.geometry.getAttribute(HAND_PAINT_AO_ATTRIBUTE);
+        if (!existingAttr || existingAttr.count !== pos.count) {
+          const lb = ensureFastBoundingBox(child.geometry);
+          const minY = lb ? lb.min.y : 0;
+          const maxY = lb ? lb.max.y : 1;
+          const invSpan = 1 / Math.max(1e-4, maxY - minY);
+          const norm = child.geometry.getAttribute('normal');
+          const out = new Float32Array(pos.count * 2);
+          for (let k = 0; k < pos.count; k++) {
+            const hFrac = clamp((pos.getY(k) - minY) * invSpan, 0, 1);
+            const ny = norm ? clamp(norm.getY(k), -1, 1) : 0.5;
+            const baseShade = 0.72 + 0.28 * Math.min(1, hFrac * 2.2);
+            const overShade = 0.8 + 0.2 * clamp((ny + 0.5) / 1.2, 0, 1);
+            out[k * 2] = clamp(baseShade * overShade, 0.58, 1.0);
+            out[k * 2 + 1] = clamp(Math.max(0, ny - 0.2) * (0.4 + 0.6 * hFrac), 0, 1);
+          }
+          child.geometry.setAttribute(
+            HAND_PAINT_AO_ATTRIBUTE,
+            new THREE.Float32BufferAttribute(out, 2),
+          );
+        }
+      }
+    } else if (child instanceof THREE.Mesh && child.geometry) {
       const pos = child.geometry.getAttribute('position');
       if (pos && pos.count > 0) {
         const e = localMat.elements;
@@ -885,6 +911,21 @@ function collectVisibleMeshesInRootSpace(
   return allHaveValidAttr;
 }
 
+function boxesWithinDistance(
+  a: CreviceAOBox,
+  b: CreviceAOBox,
+  radius: number,
+): boolean {
+  return (
+    a.maxX >= b.minX - radius &&
+    a.minX <= b.maxX + radius &&
+    a.maxY >= b.minY - radius &&
+    a.minY <= b.maxY + radius &&
+    a.maxZ >= b.minZ - radius &&
+    a.minZ <= b.maxZ + radius
+  );
+}
+
 /**
  * Ensures every visible mesh geometry inside `buildingRoot` carries an independent
  * geometry-driven `Float32BufferAttribute('aHandPaintAO', 2)` (x = crevice/joint AO,
@@ -892,13 +933,16 @@ function collectVisibleMeshesInRootSpace(
  *
  * - Memoized by visible-element/transform signature (independent of `buildingRoot.rotation.y`,
  *   materials, and lighting) so slider drags skip recomputation completely.
+ * - Supports incremental updates via `dirtyElementIds`: recomputes ONLY dirty elements
+ *   plus neighbors within `HAND_PAINT_JOINT_RADIUS` of a dirty element's current/previous box.
  * - Uses an O(1) nearest-2-element 3D index grid + analytical per-vertex box distance
  *   (zero inner loops, zero voxel stepping) for blazing speed even on ~1M-vertex castles.
- * - Safely isolates shared BufferGeometry instances across meshes without clobbering.
+ * - Only clones a BufferGeometry when referenced by multiple distinct meshes.
  */
 export function applyBuildingHandPaintAO(
   buildingRoot: THREE.Group,
   force: boolean = false,
+  dirtyElementIds?: ReadonlySet<string>,
 ): void {
   const entries: CollectedMeshEntry[] = [];
   const sigParts: string[] = [];
@@ -914,6 +958,7 @@ export function applyBuildingHandPaintAO(
 
   if (entries.length === 0) {
     buildingSignatureCache.set(buildingRoot, '');
+    buildingElementBoxesCache.delete(buildingRoot);
     return;
   }
 
@@ -928,6 +973,7 @@ export function applyBuildingHandPaintAO(
 
   // 1. Aggregate ONE tight building-root-space Box3 per elementId
   const elementIdToIdx = new Map<string, number>();
+  const elementIds: string[] = [];
   const elementBoxes: CreviceAOBox[] = [];
   const elementVolumes: number[] = [];
 
@@ -938,6 +984,7 @@ export function applyBuildingHandPaintAO(
     if (idx === undefined) {
       idx = elementBoxes.length;
       elementIdToIdx.set(entry.elementId, idx);
+      elementIds.push(entry.elementId);
       elementBoxes.push({
         minX: b.minX,
         minY: b.minY,
@@ -962,26 +1009,109 @@ export function applyBuildingHandPaintAO(
     elementVolumes.push(boxVolume(elementBoxes[i]));
   }
 
+  // Determine incremental dirty element set (dirty elements + neighbors within HAND_PAINT_JOINT_RADIUS)
+  const prevBoxesById = buildingElementBoxesCache.get(buildingRoot);
+  let recomputeElementMask: Uint8Array | null = null;
+  if (!force && dirtyElementIds && dirtyElementIds.size > 0 && prevBoxesById) {
+    const dirtyBoxes: CreviceAOBox[] = [];
+    for (const id of dirtyElementIds) {
+      const curIdx = elementIdToIdx.get(id);
+      if (curIdx !== undefined) dirtyBoxes.push(elementBoxes[curIdx]);
+      const prevBox = prevBoxesById.get(id);
+      if (prevBox) dirtyBoxes.push(prevBox);
+    }
+    if (dirtyBoxes.length > 0) {
+      recomputeElementMask = new Uint8Array(elementBoxes.length);
+      for (let i = 0; i < elementBoxes.length; i++) {
+        if (dirtyElementIds.has(elementIds[i])) {
+          recomputeElementMask[i] = 1;
+          continue;
+        }
+        const eb = elementBoxes[i];
+        for (let d = 0; d < dirtyBoxes.length; d++) {
+          if (boxesWithinDistance(eb, dirtyBoxes[d], HAND_PAINT_JOINT_RADIUS)) {
+            recomputeElementMask[i] = 1;
+            break;
+          }
+        }
+      }
+    }
+  }
+
   // 2. Build O(1) nearest-2-element 3D lookup grid
   const grid = buildNearestTwoGrid(elementBoxes, HAND_PAINT_JOINT_RADIUS);
   const skipFlags = new Uint8Array(elementBoxes.length);
 
-  // 3. Isolate any shared BufferGeometry across distinct meshes before writing per-mesh AO
-  const seenGeometries = new Set<THREE.BufferGeometry>();
+  // Pre-sort element indices by minX so containment check avoids full O(M * E) scan
+  const sortedByMinX = elementBoxes.map((_, idx) => idx);
+  sortedByMinX.sort((a, b) => elementBoxes[a].minX - elementBoxes[b].minX);
+  const containerSkipCache = new Map<number, number[]>();
+  const getContainersForElement = (elIdx: number): number[] => {
+    const cached = containerSkipCache.get(elIdx);
+    if (cached) return cached;
+    const ownElBox = elementBoxes[elIdx];
+    const ownElVol4 = elementVolumes[elIdx] * 4;
+    const list: number[] = [];
+    const maxMinX = ownElBox.minX + 0.01;
+    for (let s = 0; s < sortedByMinX.length; s++) {
+      const j = sortedByMinX[s];
+      const ob = elementBoxes[j];
+      if (ob.minX > maxMinX) break;
+      if (j === elIdx || ob.maxX < ownElBox.maxX - 0.01) continue;
+      if (elementVolumes[j] > ownElVol4 && strictlyContainsBox(ob, ownElBox)) {
+        list.push(j);
+      }
+    }
+    containerSkipCache.set(elIdx, list);
+    return list;
+  };
+
+  // Count geometry references so single-owner geometries are never cloned unnecessarily
+  const geoRefCount = new Map<THREE.BufferGeometry, number>();
+  for (let i = 0; i < entries.length; i++) {
+    const g = entries[i].mesh.geometry;
+    geoRefCount.set(g, (geoRefCount.get(g) ?? 0) + 1);
+  }
+
+  // 3. Compute AO (skipping unaffected elements during incremental dirty updates)
+  const claimedGeometries = new Set<THREE.BufferGeometry>();
+  if (recomputeElementMask) {
+    // Pre-seed geometries owned by clean entries so a dirty mesh ordered BEFORE
+    // a clean mesh sharing the same BufferGeometry clones instead of clobbering it.
+    for (let i = 0; i < entries.length; i++) {
+      const entry = entries[i];
+      if (recomputeElementMask[entry.elementIdx] !== 0) continue;
+      const g = entry.mesh.geometry;
+      const pos = g.getAttribute('position');
+      const existingAttr = g.getAttribute(HAND_PAINT_AO_ATTRIBUTE);
+      if (pos && pos.count > 0 && existingAttr && existingAttr.count === pos.count) {
+        claimedGeometries.add(g);
+      }
+    }
+  }
   let anyCloned = false;
 
   for (let i = 0; i < entries.length; i++) {
     const entry = entries[i];
+    const myElIdx = entry.elementIdx;
     let geo = entry.mesh.geometry;
-    if (seenGeometries.has(geo)) {
+    const pos = geo.getAttribute('position');
+    if (!pos || pos.count === 0) continue;
+
+    if (recomputeElementMask && recomputeElementMask[myElIdx] === 0) {
+      const existingAttr = geo.getAttribute(HAND_PAINT_AO_ATTRIBUTE);
+      if (existingAttr && existingAttr.count === pos.count) {
+        claimedGeometries.add(geo);
+        continue;
+      }
+    }
+
+    if ((geoRefCount.get(geo) ?? 0) > 1 && claimedGeometries.has(geo)) {
       geo = geo.clone();
       entry.mesh.geometry = geo;
       anyCloned = true;
     }
-    seenGeometries.add(geo);
-
-    const pos = geo.getAttribute('position');
-    if (!pos || pos.count === 0) continue;
+    claimedGeometries.add(geo);
 
     let norm = geo.getAttribute('normal');
     if (!norm) {
@@ -989,22 +1119,14 @@ export function applyBuildingHandPaintAO(
       norm = geo.getAttribute('normal');
     }
 
-    const myElIdx = entry.elementIdx;
     const myBox = entry.box;
     const ownElBox = elementBoxes[myElIdx];
-    const ownElVol4 = elementVolumes[myElIdx] * 4;
-
-    let hasSkip = false;
-    for (let j = 0; j < elementBoxes.length; j++) {
-      if (
-        j !== myElIdx &&
-        elementVolumes[j] > ownElVol4 &&
-        strictlyContainsBox(elementBoxes[j], ownElBox)
-      ) {
-        skipFlags[j] = 1;
-        hasSkip = true;
-      } else {
-        skipFlags[j] = 0;
+    const containers = getContainersForElement(myElIdx);
+    const hasSkip = containers.length > 0;
+    if (hasSkip) {
+      skipFlags.fill(0);
+      for (let c = 0; c < containers.length; c++) {
+        skipFlags[containers[c]] = 1;
       }
     }
 
@@ -1140,6 +1262,12 @@ export function applyBuildingHandPaintAO(
       );
     }
   }
+
+  const nextBoxesById = new Map<string, CreviceAOBox>();
+  for (let i = 0; i < elementIds.length; i++) {
+    nextBoxesById.set(elementIds[i], elementBoxes[i]);
+  }
+  buildingElementBoxesCache.set(buildingRoot, nextBoxesById);
 
   if (anyCloned) {
     const finalSigParts: string[] = [];

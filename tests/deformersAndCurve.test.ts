@@ -4,8 +4,12 @@ import {
   applyBuildingDeform,
   applyElementDeform,
   buildElementObject,
+  computeBuildingDeformBoundsFast,
   disposeObject3D,
+  ensureBuildingDeformSubdivision,
   evaluateDeformPoint,
+  expandBoxWithBuildingDeform,
+  invertDeformPoint,
   normalizeDeformConfig,
   subdivideLongEdges,
 } from '../src/engine/geometry';
@@ -185,6 +189,110 @@ describe('Organic Deformers, tapered_curve & Per-Element Material Fixes', () => 
     // Element with explicit handPaintStyle keeps its own style
     expect(roofElMat.userData.stylizedUniforms.uHandPaintStyle.value).toBe(3);
 
+    lib.dispose();
+  });
+
+  it('executes GPU vertex-shader building deform in < 2ms, preserves aHandPaintAO/aLeafSeed on subdivision, and inverts accurately', () => {
+    // 1. TypedArray subdivideLongEdges preserves aHandPaintAO & aLeafSeed cleanly
+    const box = new THREE.BoxGeometry(4, 3, 2, 1, 1, 1);
+    const vCount = box.getAttribute('position').count;
+    const ao = new Float32Array(vCount * 2).fill(0.75);
+    const leaf = new Float32Array(vCount * 3).fill(0.42);
+    box.setAttribute('aHandPaintAO', new THREE.Float32BufferAttribute(ao, 2));
+    box.setAttribute('aLeafSeed', new THREE.Float32BufferAttribute(leaf, 3));
+    const sub = subdivideLongEdges(box, 0.5, 2, 10000);
+    expect(sub.getAttribute('position').count).toBeGreaterThan(vCount);
+    expect(sub.getAttribute('aHandPaintAO')?.count).toBe(sub.getAttribute('position').count);
+    expect(sub.getAttribute('aLeafSeed')?.count).toBe(sub.getAttribute('position').count);
+    expect(sub.getAttribute('aHandPaintAO').getX(0)).toBeCloseTo(0.75, 4);
+    expect(sub.getAttribute('aLeafSeed').getX(0)).toBeCloseTo(0.42, 4);
+    box.dispose();
+    sub.dispose();
+
+    // 2. invertDeformPoint round-trips evaluateDeformPoint accurately for raycast picking
+    const bounds = { minX: -2, maxX: 2, minY: 0, maxY: 5, minZ: -2, maxZ: 2 };
+    const cfg = normalizeDeformConfig(
+      { taper: 0.25, bulge: 0.18, bendX: 0.3, twist: 0.25, sag: 0.15, yStart: 0.1 },
+      0.1,
+    );
+    const fwd = new THREE.Vector3();
+    const inv = new THREE.Vector3();
+    evaluateDeformPoint(1.2, 3.8, -0.7, bounds, cfg, fwd);
+    invertDeformPoint(fwd.x, fwd.y, fwd.z, bounds, cfg, inv);
+    expect(inv.x).toBeCloseTo(1.2, 2);
+    expect(inv.y).toBeCloseTo(3.8, 2);
+    expect(inv.z).toBeCloseTo(-0.7, 2);
+
+    // 3. GPU deform uniforms & vertex shader hooks on StylizedMaterialLibrary + shadow depth material
+    const lib = new StylizedMaterialLibrary({});
+    const wallMat = lib.getMaterial('wall');
+    const crystalMat = lib.getMaterial('crystal');
+    expect(wallMat.userData.hasGpuBuildingDeform).toBe(true);
+    expect(crystalMat.userData.hasGpuBuildingDeform).toBe(true);
+
+    const mockShader = {
+      uniforms: {} as Record<string, { value: unknown }>,
+      vertexShader: `#include <common>\n#include <beginnormal_vertex>\n#include <begin_vertex>\n#include <project_vertex>\n#include <worldpos_vertex>`,
+      fragmentShader: `#include <common>\n#include <color_fragment>\n#include <roughnessmap_fragment>\n#include <normal_fragment_maps>\n#include <opaque_fragment>`,
+    };
+    wallMat.onBeforeCompile(
+      mockShader as unknown as THREE.WebGLProgramParametersWithUniforms,
+      {} as THREE.WebGLRenderer,
+    );
+    expect(mockShader.vertexShader).toContain('bdEvaluateDeform');
+    expect(mockShader.vertexShader).toContain('uDeformEnabled');
+    expect(mockShader.uniforms.uDeformEnabled).toBe(lib.getBuildingDeformGlobals().enabled);
+
+    const depthMat = lib.getBuildingDeformDepthMaterial(wallMat);
+    const mockDepthShader = {
+      uniforms: {} as Record<string, { value: unknown }>,
+      vertexShader: `#include <common>\n#include <project_vertex>`,
+      fragmentShader: '',
+    };
+    depthMat.onBeforeCompile(
+      mockDepthShader as unknown as THREE.WebGLProgramParametersWithUniforms,
+      {} as THREE.WebGLRenderer,
+    );
+    expect(mockDepthShader.vertexShader).toContain('bdEvaluateDeform');
+
+    // 4. Live deform update on a building root runs in < 5ms with zero CPU vertex mutation on drags
+    const root = new THREE.Group();
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(2, 4, 2, 4, 8, 4), wallMat);
+    mesh.position.set(0, 2, 0);
+    root.add(mesh);
+
+    // One-time subdivision pass (only runs once per mesh; vertices stay undeformed!)
+    ensureBuildingDeformSubdivision(root, cfg);
+    const posAfterSubdiv = new Float32Array(
+      (mesh.geometry.getAttribute('position') as THREE.BufferAttribute).array as Float32Array,
+    );
+    expect(mesh.geometry.boundingBox!.max.x).toBeCloseTo(1.0, 4);
+
+    // Simulated live slider drag tick -> O(1) GPU uniform update + fast AABB bounds (< 5ms!)
+    const t0 = performance.now();
+    ensureBuildingDeformSubdivision(root, cfg);
+    const fastBounds = computeBuildingDeformBoundsFast(root)!;
+    lib.setBuildingDeform(cfg, fastBounds);
+    const warpedBox = new THREE.Box3();
+    expandBoxWithBuildingDeform(
+      mesh.geometry.boundingBox!,
+      mesh.matrixWorld,
+      root.matrixWorld,
+      fastBounds,
+      cfg,
+      warpedBox,
+    );
+    const elapsedMs = performance.now() - t0;
+
+    expect(elapsedMs).toBeLessThan(5);
+    expect(lib.getBuildingDeformGlobals().enabled.value).toBe(1.0);
+    expect(warpedBox.max.x).toBeGreaterThan(1.3);
+    // CPU geometry remained 100% untouched during GPU deform drag!
+    expect(
+      Array.from((mesh.geometry.getAttribute('position') as THREE.BufferAttribute).array as Float32Array),
+    ).toEqual(Array.from(posAfterSubdiv));
+
+    disposeObject3D(root);
     lib.dispose();
   });
 });

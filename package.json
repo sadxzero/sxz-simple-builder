@@ -1,6 +1,6 @@
 {
   "name": "sxz-simple-builder",
-  "version": "0.67.0",
+  "version": "0.69.0",
   "description": "sxz simple builder — interactive 3D stylized game building showcase, constructor, and MCP server",
   "author": "sxz",
   "contributors": [
@@ -14,6 +14,7 @@
     "dev:server": "tsx watch server/index.ts",
     "build": "tsc --noEmit && vite build",
     "build:portable": "npm run build && node scripts/build-portable-app.mjs",
+    "build:portable:experimental": "npm run build && node scripts/build-portable-app.mjs --out portable_experimental",
     "build:portable-html": "vite build --config vite.config.portable.ts --emptyOutDir=false",
     "test": "vitest run",
     "mcp": "tsx mcp-server/index.ts"

@@ -113,7 +113,7 @@ export function createBuildingMcpServer(config: McpToolsConfig = {}): McpServer 
 
   const server = new McpServer({
     name: 'sxz-simple-builder',
-    version: '1.0.0',
+    version: '0.69.0',
   });
 
   // 1. list_buildings
@@ -137,7 +137,7 @@ export function createBuildingMcpServer(config: McpToolsConfig = {}): McpServer 
     'get_building_schema',
     {
       description:
-        'Return the exact 25°/50° trimetric & 30° isometric camera conventions, grid units, all 24 parametric generator types & parameter hints (including floating_rock_island, curved_arcade_ring, ornate_crown), all 11 material slots (including Fresnel crystal shader), blueprint defaultMaterialOverrides (Auto-PBR textures), 3D leaf/grass particle foliage options, turnaround workflow scripts, and authoring guide/skill paths.',
+        'Return the exact 25°/50° trimetric & 30° isometric camera conventions, grid units, all 37 parametric & polygon generator types & parameter hints (including chamfer_block, profile_sweep, arch_detail, polygon_mesh, loft_mesh, light_glow, particle_vfx, foliage_scatter, water_surface, organic_timber, layered_rock), all 11 material slots, 3-layer independent material schema (colorLayer, pbrLayer, stylizedLayer), artistic terminator & selective bloom lighting, turnaround workflow scripts, and authoring guide/skill paths.',
     },
     async () => {
       try {
@@ -153,7 +153,7 @@ export function createBuildingMcpServer(config: McpToolsConfig = {}): McpServer 
     'get_active_scene',
     {
       description:
-        'Read a building blueprint.json, user studio-state.json overrides, textures/assets, and the non-destructively merged effective scene state.',
+        'Read a building blueprint.json, user studio-state.json overrides, textures/assets, reactive usedMaterialSlots, effectiveGroups hierarchy (categories, subgroups, super-groups), and the non-destructively merged effective scene state.',
       inputSchema: {
         slug: z
           .string()
@@ -260,7 +260,7 @@ export function createBuildingMcpServer(config: McpToolsConfig = {}): McpServer 
     'set_studio_params',
     {
       description:
-        'Update live studio-state.json parameters (detailLevel 0-100, lighting, grid visibility, backdrop mode, cameraPreset trimetric_25_50/isometric, buildingRotationY degrees, or camera lock/target/zoom) and broadcast to connected Studio tabs.',
+        'Update live studio-state.json parameters (detailLevel 0-100, artistic terminator & selective bloom lighting, materialLabels, grid visibility, backdrop mode, cameraPreset trimetric_25_50/isometric, buildingRotationY degrees, 24 FPS vfxPaused/vfxFrame, or camera state) and broadcast to connected Studio tabs.',
       inputSchema: {
         slug: z.string().optional().describe('Target building slug; defaults to active building.'),
         detailLevel: z.number().min(0).max(100).optional().describe('Parametric detail slider (0-100).'),
@@ -272,7 +272,11 @@ export function createBuildingMcpServer(config: McpToolsConfig = {}): McpServer 
         lighting: z
           .record(z.string(), z.unknown())
           .optional()
-          .describe('Partial LightingConfig overrides (sunAzimuth, sunElevation, sunIntensity, shadowTint, aoIntensity, etc.).'),
+          .describe('Partial LightingConfig overrides (sunAzimuth, sunElevation, sunIntensity, shadowTint, aoIntensity, terminatorSharpness, terminatorShift, terminatorWarmth, terminatorColor, rimIntensity, bloomEnabled, bloomThreshold, bloomStrength, bloomRadius, painterlyLighting, kuwaharaStrength, etc.).'),
+        materialLabels: z
+          .record(z.string(), z.string())
+          .optional()
+          .describe('Optional human-readable display labels keyed by material slot name.'),
         cameraPreset: z
           .enum(['trimetric_25_50', 'isometric'])
           .optional()
@@ -285,7 +289,7 @@ export function createBuildingMcpServer(config: McpToolsConfig = {}): McpServer 
         vfxPaused: z
           .boolean()
           .optional()
-          .describe('Pause or resume 24 FPS procedural VFX animation.'),
+          .describe('Pause or resume 24 FPS procedural VFX animation (water, particles, light_glow, energy_vfx).'),
         vfxFrame: z
           .number()
           .int()
@@ -308,6 +312,7 @@ export function createBuildingMcpServer(config: McpToolsConfig = {}): McpServer 
             showGrid: args.showGrid,
             backdrop: args.backdrop,
             lighting: args.lighting as never,
+            materialLabels: args.materialLabels,
             cameraPreset: args.cameraPreset,
             buildingRotationY: args.buildingRotationY,
             vfxPaused: args.vfxPaused,
@@ -357,21 +362,21 @@ export function createBuildingMcpServer(config: McpToolsConfig = {}): McpServer 
     },
   );
 
-  // 7. apply_texture
+  // 8. apply_texture
   server.registerTool(
     'apply_texture',
     {
       description:
-        'Copy a local PNG/JPEG/WebP image (or base64 payload) into buildings/<slug>/textures/ and bind it with auto-PBR map settings to either a specific element or a shared material slot.',
+        'Copy a local PNG/JPEG/WebP image (or base64 payload) into buildings/<slug>/textures/ and bind it cleanly to Layer 2 (pbrLayer with Auto-PBR Normal/Roughness/AO/Height maps) on a materialSlot, element, or group.',
       inputSchema: {
         slug: z.string().min(1).describe('Target building slug.'),
         targetType: z
-          .enum(['element', 'materialSlot'])
-          .describe('Bind texture to a single element ID or a shared palette material slot.'),
+          .enum(['element', 'materialSlot', 'group'])
+          .describe('Bind texture to a single element ID, a group ID, or a shared palette material slot.'),
         targetId: z
           .string()
           .min(1)
-          .describe('Element ID (when targetType="element") or material slot name (wall, roof, stone, etc.).'),
+          .describe('Element ID, group ID (e.g. "cat:grp:roof" or custom group ID), or material slot name (wall, roof, stone, etc.).'),
         sourcePath: z
           .string()
           .optional()
@@ -384,10 +389,20 @@ export function createBuildingMcpServer(config: McpToolsConfig = {}): McpServer 
           .string()
           .optional()
           .describe('Optional base64 or data URL image payload instead of sourcePath.'),
+        blendMode: z
+          .enum(['multiply', 'replace'])
+          .optional()
+          .describe('Layer 2 color blend mode: "multiply" (tint texture with Layer 1, default) or "replace" (raw texture colors).'),
+        tintStrength: z
+          .number()
+          .min(0)
+          .max(1)
+          .optional()
+          .describe('Layer 2 multiply tint strength (0-1, default 0.85).'),
         textureConfig: z
           .record(z.string(), z.unknown())
           .optional()
-          .describe('Optional auto-PBR texture parameters (repeat, offset, rotation, normalStrength, roughnessLevel, aoStrength, bumpScale, tint, handPaintBlend).'),
+          .describe('Optional Auto-PBR texture parameters (repeat, offset, rotation, normalStrength, roughnessLevel, aoStrength, bumpScale).'),
       },
     },
     async (args) => {
@@ -400,9 +415,235 @@ export function createBuildingMcpServer(config: McpToolsConfig = {}): McpServer 
             sourcePath: args.sourcePath,
             filename: args.filename,
             base64: args.base64,
+            blendMode: args.blendMode,
+            tintStrength: args.tintStrength,
             textureConfig: args.textureConfig as never,
           }),
         );
+      } catch (err) {
+        return formatToolError(err);
+      }
+    },
+  );
+
+  // 8b. set_material_layers (3 independent material layers + slot reassignment)
+  server.registerTool(
+    'set_material_layers',
+    {
+      description:
+        'Independently toggle and configure the 3 non-overlapping material layers — Layer 1 colorLayer (solid/vertical_gradient/radial_gradient, roughness, metalness), Layer 2 pbrLayer (Auto-PBR texture, blendMode, tintStrength), and Layer 3 stylizedLayer (single Hand-Paint, triplanar proceduralSurface, moss/snow topCover, edgeWear, foliage HSV tone range, HDR emissiveGlowIntensity) — on a materialSlot, element, or group without overwriting sibling layers. Can also reassign materialSlot or persist slot defaults directly into blueprint.json (scope="blueprint").',
+      inputSchema: {
+        slug: z.string().optional().describe('Target building slug; defaults to active building.'),
+        targetType: z
+          .enum(['materialSlot', 'element', 'group'])
+          .describe('Target level: shared materialSlot, single element, or group.'),
+        targetId: z.string().min(1).describe('Material slot name, element ID, or group ID.'),
+        scope: z
+          .enum(['studioState', 'blueprint'])
+          .optional()
+          .describe('Where to persist: "studioState" (default live override) or "blueprint" (updates blueprint.defaultMaterialOverrides for materialSlot).'),
+        colorLayer: z
+          .record(z.string(), z.unknown())
+          .optional()
+          .describe('Layer 1 patch: { enabled, color, fillMode: "solid"|"vertical_gradient"|"radial_gradient", gradientTopColor, gradientBottomColor, gradientBias, gradientContrast, roughness, metalness }.'),
+        pbrLayer: z
+          .record(z.string(), z.unknown())
+          .optional()
+          .describe('Layer 2 patch: { enabled, blendMode: "multiply"|"replace", tintStrength, texture }.'),
+        stylizedLayer: z
+          .record(z.string(), z.unknown())
+          .optional()
+          .describe('Layer 3 patch: { enabled, handPaintStrength, handPaintStyle, proceduralSurface, surfaceScale, surfaceStrength, edgeWear, topCover, topCoverColor, heightGradient, brushNormalStrength, brushFacets, translucency, foliageHueRange, foliageSatRange, foliageValRange, foliageCrownGradient, emissiveGlowIntensity, emissiveGlowColor }.'),
+        materialSlot: z
+          .enum(['wall', 'roof', 'trim', 'stone', 'wood', 'glass', 'crystal', 'gold', 'foliage', 'grass', 'accent'])
+          .optional()
+          .describe('Reassign the material slot of an element or group.'),
+        label: z
+          .string()
+          .optional()
+          .describe('Set custom Russian/display label for a materialSlot.'),
+        reset: z
+          .boolean()
+          .optional()
+          .describe('Set true to clear custom material overrides on this target.'),
+      },
+    },
+    async (args) => {
+      try {
+        return formatToolResult(
+          await handlers.set_material_layers({
+            slug: args.slug,
+            targetType: args.targetType,
+            targetId: args.targetId,
+            scope: args.scope,
+            colorLayer: args.colorLayer as never,
+            pbrLayer: args.pbrLayer as never,
+            stylizedLayer: args.stylizedLayer as never,
+            materialSlot: args.materialSlot,
+            label: args.label,
+            reset: args.reset,
+          }),
+        );
+      } catch (err) {
+        return formatToolError(err);
+      }
+    },
+  );
+
+  // 8c. manage_groups (groups, nested subgroups, super-groups, duplication)
+  server.registerTool(
+    'manage_groups',
+    {
+      description:
+        'List, create, merge into super-groups, rename, transform, hide/show, reassign materialSlot, duplicate (Ctrl+J equivalent), or ungroup element groups and auto-categories in studio-state.json.',
+      inputSchema: {
+        slug: z.string().optional().describe('Target building slug; defaults to active building.'),
+        action: z
+          .enum([
+            'list',
+            'create',
+            'merge_groups',
+            'rename',
+            'transform',
+            'set_visibility',
+            'set_material_slot',
+            'duplicate',
+            'ungroup',
+          ])
+          .describe('Group operation to perform.'),
+        name: z.string().optional().describe('Group display name (for create, merge_groups, rename).'),
+        groupId: z.string().optional().describe('Target group ID (for rename, transform, set_visibility, set_material_slot, duplicate, ungroup).'),
+        groupIds: z.array(z.string()).optional().describe('Two or more group IDs to combine into a super-group (for merge_groups).'),
+        memberIds: z.array(z.string()).optional().describe('Element IDs (for create or duplicate).'),
+        parentGroupId: z.string().optional().describe('Optional parent group ID for nested subgroup creation.'),
+        positionDelta: z.tuple([z.number(), z.number(), z.number()]).optional().describe('Group position offset [dx, dy, dz].'),
+        rotationDelta: z.tuple([z.number(), z.number(), z.number()]).optional().describe('Group rotation offset [rx, ry, rz] radians.'),
+        scaleMult: z.tuple([z.number(), z.number(), z.number()]).optional().describe('Group scale multiplier [sx, sy, sz].'),
+        hidden: z.boolean().optional().describe('Visibility flag for set_visibility.'),
+        materialSlot: z
+          .enum(['wall', 'roof', 'trim', 'stone', 'wood', 'glass', 'crystal', 'gold', 'foliage', 'grass', 'accent'])
+          .optional()
+          .describe('Material slot override for set_material_slot.'),
+        offset: z.tuple([z.number(), z.number(), z.number()]).optional().describe('Position offset for duplicated elements/groups (default [0.6, 0, 0.6]).'),
+      },
+    },
+    async (args) => {
+      try {
+        return formatToolResult(await handlers.manage_groups(args as never));
+      } catch (err) {
+        return formatToolError(err);
+      }
+    },
+  );
+
+  // 8d. scatter_foliage (Tiny Glade procedural landscaping around building)
+  server.registerTool(
+    'scatter_foliage',
+    {
+      description:
+        'Add, update, randomize seed, bake into individual elements, or remove GPU-instanced procedural landscaping (foliage_scatter: wall-hugging grass tufts, wildflowers, bushes, trees) around a building while automatically avoiding foundations, walls, stairs, and ponds (<= 7 draw calls).',
+      inputSchema: {
+        slug: z.string().optional().describe('Target building slug; defaults to active building.'),
+        elementId: z.string().optional().describe('Scatter element ID (default "foliage-scatter").'),
+        name: z.string().optional().describe('Element display name.'),
+        groupId: z.string().optional().describe('Target groupId (default "foliage").'),
+        action: z
+          .enum(['upsert', 'bake', 'remove'])
+          .optional()
+          .describe('"upsert" (add/update instanced scatter, default), "bake" (convert trees & bushes to editable stylized_tree/stylized_bush blueprint elements), or "remove".'),
+        seed: z.number().int().optional().describe('Deterministic layout seed.'),
+        randomizeSeed: z.boolean().optional().describe('Generate a fresh random seed automatically.'),
+        density: z.number().min(0).max(2).optional().describe('Global density multiplier (0..2, default 1.0).'),
+        grassDensity: z.number().min(0).max(2).optional().describe('Grass tuft density (0..2).'),
+        bushDensity: z.number().min(0).max(2).optional().describe('Bush density (0..2).'),
+        treeDensity: z.number().min(0).max(2).optional().describe('Tree density (0..2).'),
+        flowerDensity: z.number().min(0).max(2).optional().describe('Wildflower density (0..2).'),
+        exclusionShape: z
+          .enum(['circle', 'ellipse', 'box'])
+          .optional()
+          .describe('Inner clearing shape around the building: "circle" (default, organic radial clearing), "ellipse", or "box" (exact ground boxes).'),
+        innerRadius: z
+          .number()
+          .min(0)
+          .max(12)
+          .optional()
+          .describe('Explicit circular clearing radius (circle mode; omit for auto-fit from building footprint).'),
+        innerMargin: z
+          .number()
+          .min(-2.5)
+          .max(3.0)
+          .optional()
+          .describe('Offset from clearing boundary (default 0.12; negative values let grass tuck slightly under eaves/edges).'),
+        outerRadius: z.number().min(0.4).max(12).optional().describe('Max scatter radius beyond footprint (default 2.6).'),
+        clustering: z.number().min(0).max(1).optional().describe('0 = uniform Poisson-disc, 1 = organic clustered groves (default 0.55).'),
+        hugWalls: z.boolean().optional().describe('Bias lush grass & small bushes tightly along building walls (default true).'),
+        treeShapes: z.array(z.enum(['round', 'layered', 'cypress', 'branching'])).optional().describe('Allowed tree shapes.'),
+        scaleMin: z.number().min(0.25).max(2.5).optional().describe('Minimum flora scale.'),
+        scaleMax: z.number().min(0.25).max(3.0).optional().describe('Maximum flora scale.'),
+        groundY: z.number().finite().optional().describe('Ground Y elevation (default 0).'),
+        keepGroundCover: z.boolean().optional().describe('When action="bake", keep instanced grass & flowers while baking trees & bushes (default true).'),
+      },
+    },
+    async (args) => {
+      try {
+        return formatToolResult(await handlers.scatter_foliage(args as never));
+      } catch (err) {
+        return formatToolError(err);
+      }
+    },
+  );
+
+  // 8e. build_polygon_mesh (2D contour -> beveled/sloped 3D polygon_mesh or top extrude)
+  server.registerTool(
+    'build_polygon_mesh',
+    {
+      description:
+        'Create or update a custom polygon_mesh element either from a clean 2D XZ footprint contour (with height, top taper, X/Z slopes, edgeBevel, creaseAngle, per-face faceSlots), from explicit 3D vertices & N-gon faces, or by extruding the top face of an existing polygon_mesh.',
+      inputSchema: {
+        slug: z.string().optional().describe('Target building slug; defaults to active building.'),
+        elementId: z.string().min(1).describe('Target polygon_mesh element ID (added if new, updated if existing).'),
+        name: z.string().optional().describe('Element display name.'),
+        groupId: z.string().optional().describe('Optional semantic groupId.'),
+        category: z.enum(['structure', 'opening', 'trim', 'support', 'foliage', 'prop']).optional().describe('Element category (default "structure").'),
+        position: z.tuple([z.number(), z.number(), z.number()]).optional().describe('Local position [x, y, z].'),
+        rotation: z.tuple([z.number(), z.number(), z.number()]).optional().describe('Local Euler rotation [rx, ry, rz].'),
+        scale: z.tuple([z.number(), z.number(), z.number()]).optional().describe('Local scale [sx, sy, sz].'),
+        materialSlot: z
+          .enum(['wall', 'roof', 'trim', 'stone', 'wood', 'glass', 'crystal', 'gold', 'foliage', 'grass', 'accent'])
+          .optional()
+          .describe('Primary material slot.'),
+        colorOverride: z.string().optional().describe('Optional hex color override.'),
+        contour2D: z
+          .array(z.tuple([z.number(), z.number()]))
+          .min(3)
+          .optional()
+          .describe('2D XZ polygon contour [[x, z], ...] extruded into a 3D beveled/tapered/sloped polygon_mesh (concave contours supported).'),
+        height: z.number().positive().optional().describe('Extrusion height for contour2D (default 1.0).'),
+        taperTop: z.number().min(0.05).max(2.5).optional().describe('Top face scale factor for contour2D (default 1.0).'),
+        slopeTopX: z.number().min(-1).max(1).optional().describe('Top face X slope for contour2D (default 0).'),
+        slopeTopZ: z.number().min(-1).max(1).optional().describe('Top face Z slope for contour2D (default 0).'),
+        vertices: z.array(z.tuple([z.number(), z.number(), z.number()])).min(3).optional().describe('Explicit 3D vertex array [[x, y, z], ...].'),
+        faces: z.array(z.array(z.number().int().min(0)).min(3)).min(1).optional().describe('Explicit face vertex-index polygons (triangles, quads, concave N-gons).'),
+        faceSlots: z
+          .array(z.enum(['wall', 'roof', 'trim', 'stone', 'wood', 'glass', 'crystal', 'gold', 'foliage', 'grass', 'accent']))
+          .optional()
+          .describe('Optional per-face material slot assignments (length matches faces).'),
+        uvs: z.array(z.tuple([z.number(), z.number()])).optional().describe('Optional per-vertex explicit [u, v] coordinates (1:1 with vertices) for seamless curved-roof UV mapping.'),
+        edgeBevel: z.number().min(0).max(0.2).optional().describe('Inset edge bevel amount (0..0.2).'),
+        creaseAngle: z.number().min(0).max(180).optional().describe('Normal crease split threshold in degrees (0=flat, 35=crisp bevels, 65=smooth).'),
+        uvMode: z.enum(['box', 'planar', 'explicit']).optional().describe('UV projection mode ("box", "planar", or "explicit" when uvs are supplied).'),
+        extrudeTop: z
+          .object({
+            height: z.number().positive(),
+            scale: z.number().min(0.05).max(2.5).optional(),
+          })
+          .optional()
+          .describe('Extrude the topmost face of an existing polygon_mesh upward by height (with optional top scale).'),
+      },
+    },
+    async (args) => {
+      try {
+        return formatToolResult(await handlers.build_polygon_mesh(args as never));
       } catch (err) {
         return formatToolError(err);
       }

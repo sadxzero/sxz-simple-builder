@@ -265,8 +265,26 @@ export function buildWaterSurface(
   waterMesh.renderOrder = 2;
   group.add(waterMesh);
 
-  // Add cute stylized splash foam puffs at the foot of waterfalls
-  const splashPuffs: Array<{ mesh: THREE.Mesh; baseY: number; baseScale: number; phase: number }> = [];
+  // Batch cute stylized splash foam puffs into a single InstancedMesh (1 draw call)
+  const splashPuffs: Array<{ px: number; py: number; pz: number; baseScale: number; phase: number }> = [];
+  let splashMesh: THREE.InstancedMesh | null = null;
+  const dummy = new THREE.Object3D();
+
+  const updateSplashPuffs = (timeSec: number) => {
+    if (!splashMesh || splashPuffs.length === 0) return;
+    const spd = Math.max(0.1, params.waveSpeed);
+    for (let i = 0; i < splashPuffs.length; i++) {
+      const p = splashPuffs[i];
+      const pulse = Math.sin(timeSec * 3.8 * spd + p.phase);
+      const s = p.baseScale * (0.9 + 0.16 * pulse);
+      dummy.position.set(p.px, p.py + pulse * 0.028, p.pz);
+      dummy.scale.set(s * 1.15, s * 0.85, s * 1.1);
+      dummy.updateMatrix();
+      splashMesh.setMatrixAt(i, dummy.matrix);
+    }
+    splashMesh.instanceMatrix.needsUpdate = true;
+  };
+
   if (isWaterfall) {
     const rng = mulberry32(params.seed + 37);
     const puffMat = new THREE.MeshStandardMaterial({
@@ -281,36 +299,28 @@ export function buildWaterSurface(
     puffMat.userData.disposeWithObject = true;
     const puffCount = Math.max(5, Math.min(11, Math.round(params.width * 7)));
     const puffGeo = new THREE.IcosahedronGeometry(1, 1);
+    splashMesh = new THREE.InstancedMesh(puffGeo, puffMat, puffCount);
+    splashMesh.name = 'waterfall_splash_puffs';
+    splashMesh.userData.isVfx = true;
+    splashMesh.castShadow = false;
+    splashMesh.receiveShadow = false;
+    splashMesh.frustumCulled = false;
 
     for (let i = 0; i < puffCount; i++) {
       const frac = puffCount > 1 ? i / (puffCount - 1) - 0.5 : 0;
       const r = (0.075 + rng() * 0.085) * Math.min(1.35, Math.max(0.65, params.width * 0.8));
-      const mesh = new THREE.Mesh(puffGeo, puffMat);
       const px = frac * params.width * 0.96 + (rng() - 0.5) * 0.08;
       const py = r * 0.58 + rng() * 0.05;
       const pz = params.depth * 0.44 + (rng() - 0.5) * 0.14;
-      mesh.position.set(px, py, pz);
-      mesh.scale.set(r * 1.15, r * 0.85, r * 1.1);
-      mesh.userData.isVfx = true;
-      mesh.castShadow = false;
-      mesh.receiveShadow = false;
-      group.add(mesh);
-      splashPuffs.push({ mesh, baseY: py, baseScale: r, phase: rng() * Math.PI * 2 });
+      splashPuffs.push({ px, py, pz, baseScale: r, phase: rng() * Math.PI * 2 });
     }
+    updateSplashPuffs(0);
+    group.add(splashMesh);
   }
 
   group.userData.vfxUpdate = (timeSec: number) => {
     updateTime(timeSec);
-    if (splashPuffs.length > 0) {
-      const spd = Math.max(0.1, params.waveSpeed);
-      for (let i = 0; i < splashPuffs.length; i++) {
-        const p = splashPuffs[i];
-        const pulse = Math.sin(timeSec * 3.8 * spd + p.phase);
-        const s = p.baseScale * (0.9 + 0.16 * pulse);
-        p.mesh.position.y = p.baseY + pulse * 0.028;
-        p.mesh.scale.set(s * 1.15, s * 0.85, s * 1.1);
-      }
-    }
+    updateSplashPuffs(timeSec);
   };
 
   return group;

@@ -56,6 +56,7 @@ export class LightingRig {
   private readonly sunGizmoRay: THREE.Line;
   private pmremTarget: THREE.WebGLRenderTarget | null = null;
   private lastConfig: LightingConfig = { ...DEFAULT_LIGHTING };
+  private lastShadowKey: string = '';
 
   constructor(scene: THREE.Scene) {
     this.scene = scene;
@@ -166,7 +167,7 @@ export class LightingRig {
     this.applyConfig(DEFAULT_LIGHTING);
   }
 
-  public applyConfig(config: LightingConfig, sceneBounds?: THREE.Box3): void {
+  public applyConfig(config: LightingConfig, sceneBounds?: THREE.Box3): boolean {
     this.lastConfig = { ...config };
 
     // Update target center and tight shadow frustum around sceneBounds
@@ -237,6 +238,12 @@ export class LightingRig {
     rayPosAttr.setXYZ(1, gizmoPos.x, gizmoPos.y, gizmoPos.z);
     rayPosAttr.needsUpdate = true;
     this.sunGizmoRay.geometry.computeBoundingSphere();
+
+    const sc = this.sunLight.shadow.camera;
+    const shadowKey = `${this.sunLight.position.x.toFixed(3)},${this.sunLight.position.y.toFixed(3)},${this.sunLight.position.z.toFixed(3)}|${sc.right.toFixed(3)},${sc.far.toFixed(3)}|${config.shadowSoftness.toFixed(3)}`;
+    const shadowChanged = shadowKey !== this.lastShadowKey;
+    this.lastShadowKey = shadowKey;
+    return shadowChanged;
   }
 
   public getConfig(): LightingConfig {
@@ -269,12 +276,12 @@ export class LightingRig {
     pmrem.compileEquirectangularShader();
 
     const envScene = new THREE.Scene();
-    envScene.background = new THREE.Color('#aeb8cf');
+    envScene.background = new THREE.Color('#8e9cc0');
 
-    // Soft studio dome lights (warm front-left key, cool-lavender right fill, warm floor bounce)
+    // Richer artistic studio dome (warm golden key softbox, deeper cool-violet/indigo shadow fill, less flat gray wash)
     const domeGeo = new THREE.SphereGeometry(20, 24, 16);
     const domeMat = new THREE.MeshBasicMaterial({
-      color: '#b9c2d8',
+      color: '#96a5c8',
       side: THREE.BackSide,
     });
     envScene.add(new THREE.Mesh(domeGeo, domeMat));
@@ -295,14 +302,14 @@ export class LightingRig {
       return mesh;
     };
 
-    // Warm creamy key softbox (front-left-top)
-    const keyPanel = createPanel('#ffe8c4', [-9, 10, 8], [13, 11, 1]);
-    // Soft overhead skylight
-    const topPanel = createPanel('#d2dcf2', [0, 14, 0], [14, 14, 1]);
-    // Cool lavender-blue rim bounce (right-back)
-    const rimPanel = createPanel('#8e7db8', [11, 5, -9], [13, 9, 1]);
-    // Warm sandstone ground bounce
-    const groundPanel = createPanel('#cbb599', [0, -10, 0], [20, 20, 1]);
+    // Warm golden key softbox (front-left-top)
+    const keyPanel = createPanel('#ffe0a8', [-9, 10, 8], [13, 11, 1]);
+    // Crisp clear skylight overhead
+    const topPanel = createPanel('#bcd4fa', [0, 14, 0], [14, 14, 1]);
+    // Deeper cool-violet/indigo shadow fill (right-back)
+    const rimPanel = createPanel('#655499', [11, 5, -9], [13, 9, 1]);
+    // Warm sunlit ochre ground bounce
+    const groundPanel = createPanel('#caa580', [0, -10, 0], [20, 20, 1]);
 
     this.pmremTarget = pmrem.fromScene(envScene, 0.04);
     scene.environment = this.pmremTarget.texture;

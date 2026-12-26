@@ -1,15 +1,21 @@
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
 import {
+  captureSquareAlphaPNG,
+  compositeBloomIntoStraightAlpha,
   compositeCleanAlphaBuffer,
+  compositeToneMappedBloomIntoStraightAlpha,
   computeExportFrameRect,
   computeTightProjectedAutoFit,
   validateExportResolution,
 } from '../src/engine/AlphaExporter';
 import {
+  CameraRig,
   createLockedOrthoCamera,
   restoreLockedCameraPose,
 } from '../src/engine/CameraRig';
+import { LightingRig } from '../src/engine/LightingRig';
+import { SelectiveBloomPass } from '../src/engine/SelectiveBloomPass';
 
 describe('AlphaExporter clean straight-alpha extraction', () => {
   it('recovers exact opaque, transparent, and soft semi-transparent lavender shadow pixels with zero fringe', () => {
@@ -332,5 +338,220 @@ describe('AlphaExporter clean straight-alpha extraction', () => {
         },
       }),
     ).toBeNull();
+  });
+
+  it('preserves pending renderer.shadowMap.needsUpdate across the empty white-reference render pass', async () => {
+    const prevDocument = globalThis.document;
+    const prevImageData = globalThis.ImageData;
+    const size = 512;
+    const whitePixel = new Uint8ClampedArray(size * size * 4).fill(255);
+    const makeCanvas = () => ({
+      width: 0,
+      height: 0,
+      getContext: () => ({
+        drawImage: () => {},
+        clearRect: () => {},
+        getImageData: () => ({ data: whitePixel }),
+        putImageData: () => {},
+      }),
+      toDataURL: () => 'data:image/png;base64,stub',
+    });
+
+    (globalThis as unknown as { document: unknown }).document = {
+      createElement: () => makeCanvas(),
+    };
+    (globalThis as unknown as { ImageData: unknown }).ImageData = class {
+      public data: Uint8ClampedArray;
+      public width: number;
+      public height: number;
+      constructor(data: Uint8ClampedArray, width: number, height: number) {
+        this.data = data;
+        this.width = width;
+        this.height = height;
+      }
+    };
+
+    try {
+      const scene = new THREE.Scene();
+      // Simulate checkerboard texture backdrop (not instanceof THREE.Color!)
+      scene.background = new THREE.DataTexture(new Uint8Array(4), 1, 1);
+      const lightingRig = new LightingRig(scene);
+      const bloomPass = new SelectiveBloomPass(size, size);
+      bloomPass.setBackdropColor(new THREE.Color('#d8dce3'));
+      const buildingRoot = new THREE.Group();
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2));
+      buildingRoot.add(mesh);
+      scene.add(buildingRoot);
+
+      const cam = createLockedOrthoCamera(1, 10);
+      const cameraRig = {
+        camera: cam,
+        controls: { target: new THREE.Vector3(0, 1, 0) },
+        distance: 100,
+        preset: 'trimetric_25_50' as const,
+        capturePose: () => ({}),
+        restorePose: () => {},
+        setAspect: () => {},
+        setFrustumHeight: () => {},
+      } as unknown as CameraRig;
+
+      const renderer = {
+        domElement: {},
+        shadowMap: { needsUpdate: true },
+        getClearColor: (target: THREE.Color) => target.set(0xffffff),
+        getClearAlpha: () => 1,
+        getPixelRatio: () => 1,
+        getSize: (target: THREE.Vector2) => target.set(size, size),
+        setClearColor: () => {},
+        setPixelRatio: () => {},
+        setSize: () => {},
+      } as unknown as THREE.WebGLRenderer;
+
+      const renderSnapshots: Array<{ buildingVisible: boolean; shadowNeedsUpdate: boolean }> = [];
+      const composer = {
+        setPixelRatio: () => {},
+        setSize: () => {},
+        render: () => {
+          renderSnapshots.push({
+            buildingVisible: buildingRoot.visible,
+            shadowNeedsUpdate: renderer.shadowMap.needsUpdate,
+          });
+          // Simulate Three.js consuming shadowMap.needsUpdate on render
+          renderer.shadowMap.needsUpdate = false;
+        },
+      } as unknown as import('three/examples/jsm/postprocessing/EffectComposer.js').EffectComposer;
+
+      await captureSquareAlphaPNG({
+        renderer,
+        composer,
+        scene,
+        cameraRig,
+        lightingRig,
+        buildingRoot,
+        helpersToHide: [],
+        bloomPass,
+        options: {
+          resolution: 512,
+          includeGroundShadow: true,
+          framing: 'autofit',
+          marginRatio: 0.08,
+          enforceLockedAngle: true,
+        },
+      });
+
+      // Render 0: empty white-ref frame (building hidden) MUST NOT consume needsUpdate
+      // Render 1: beautyOnWhite (building visible) MUST receive needsUpdate = true
+      expect(renderSnapshots.length).toBeGreaterThanOrEqual(4);
+      expect(renderSnapshots[0]).toEqual({ buildingVisible: false, shadowNeedsUpdate: false });
+      expect(renderSnapshots[1]).toEqual({ buildingVisible: true, shadowNeedsUpdate: true });
+      expect(renderSnapshots[2]).toEqual({ buildingVisible: true, shadowNeedsUpdate: false });
+
+      // Checkerboard backdrop suppression color on bloomPass MUST be preserved after export!
+      const restoredBg = bloomPass.getBackdropColor();
+      expect(restoredBg).not.toBeNull();
+      expect('#' + restoredBg!.getHexString()).toBe('#d8dce3');
+      expect(bloomPass.enabled).toBe(true);
+      expect(bloomPass.bloomOnly).toBe(false);
+
+      bloomPass.dispose();
+      (scene.background as THREE.Texture).dispose();
+      lightingRig.dispose();
+      mesh.geometry.dispose();
+    } finally {
+      (globalThis as unknown as { document: unknown }).document = prevDocument;
+      (globalThis as unknown as { ImageData: unknown }).ImageData = prevImageData;
+    }
+  });
+
+  it('composites HDR bloom onto straight-alpha buffer with exact alpha === 0 on empty sky and zero dark fringe on glowing halos', () => {
+    // Pixel 0: empty sky (base a=0, bloom=0) -> stays strictly (0,0,0,0)
+    // Pixel 1: luminous golden bloom halo over transparent sky (base a=0, bloom=(128,64,0)) -> alpha=128, straight RGB=(255,128,0)
+    // Pixel 2: opaque wall pixel with warm bloom boost (base=(200,180,140,255), bloom=(60,40,10)) -> RGB=(255,220,150,255)
+    // Pixel 3: semi-transparent glass edge with warm bloom (base=(200,150,50,128), bloom=(100,50,0)) -> smooth alpha & unpremultiplied RGB
+    const base = new Uint8ClampedArray([
+      0, 0, 0, 0,
+      0, 0, 0, 0,
+      200, 180, 140, 255,
+      200, 150, 50, 128,
+    ]);
+    const bloom = new Uint8ClampedArray([
+      0, 0, 0, 255,
+      128, 64, 0, 255,
+      60, 40, 10, 255,
+      100, 50, 0, 255,
+    ]);
+
+    const out = compositeBloomIntoStraightAlpha(base, bloom, 4, 1);
+
+    // Pixel 0: 100% halo-free empty sky
+    expect(out[0]).toBe(0);
+    expect(out[1]).toBe(0);
+    expect(out[2]).toBe(0);
+    expect(out[3]).toBe(0);
+
+    // Pixel 1: bloom over transparent sky preserves full golden hue without dark fringe!
+    expect(out[4]).toBe(255);
+    expect(out[5]).toBeGreaterThanOrEqual(126);
+    expect(out[5]).toBeLessThanOrEqual(129);
+    expect(out[6]).toBe(0);
+    expect(out[7]).toBe(128);
+
+    // Pixel 2: opaque pixel adds bloom and stays opaque
+    expect(out[8]).toBe(255);
+    expect(out[9]).toBe(220);
+    expect(out[10]).toBe(150);
+    expect(out[11]).toBe(255);
+
+    // Pixel 3: semi-transparent edge smoothly increases alpha and keeps warm straight color
+    expect(out[15]).toBeGreaterThan(128);
+    expect(out[15]).toBeLessThanOrEqual(255);
+    expect(out[12]).toBeGreaterThan(220);
+    expect(out[13]).toBeGreaterThan(out[14]);
+  });
+
+  it('compositeToneMappedBloomIntoStraightAlpha matches live viewport AgX+bloom bit-for-bit on opaque pixels with clean transparent halos', () => {
+    // 4 pixels:
+    // 0: empty sky (base a=0, no bloom, 1-bit dither noise=1) -> exact (0,0,0,0)
+    // 1: opaque sunlit window (base a=255, nb=(210,190,150), wb=(224,205,168)) -> EXACT wb=(224,205,168,255) (no sRGB blowout!)
+    // 2: empty sky with warm bloom halo outside window (base a=0, nb=(0,0,0), wb=(100,60,10)) -> alpha=100, straight RGB=(255,153,26)
+    // 3: lavender ground shadow with no bloom (base=(138,123,168,64), nb=(35,31,42), wb=(35,31,42)) -> preserved exactly!
+    const baseStraight = new Uint8ClampedArray([
+      0, 0, 0, 0,
+      210, 190, 150, 255,
+      0, 0, 0, 0,
+      138, 123, 168, 64,
+    ]);
+    const noBloomOnBlack = new Uint8ClampedArray([
+      0, 0, 0, 255,
+      210, 190, 150, 255,
+      0, 0, 0, 255,
+      35, 31, 42, 255,
+    ]);
+    const withBloomOnBlack = new Uint8ClampedArray([
+      1, 1, 1, 255,
+      224, 205, 168, 255,
+      100, 60, 10, 255,
+      35, 31, 42, 255,
+    ]);
+
+    const out = compositeToneMappedBloomIntoStraightAlpha(
+      baseStraight,
+      noBloomOnBlack,
+      withBloomOnBlack,
+      4,
+      1,
+    );
+
+    // Pixel 0: exact clean alpha = 0 despite 1-bit noise
+    expect(Array.from(out.slice(0, 4))).toEqual([0, 0, 0, 0]);
+    // Pixel 1: bit-for-bit identical to live viewport AgX+bloom!
+    expect(Array.from(out.slice(4, 8))).toEqual([224, 205, 168, 255]);
+    // Pixel 2: smooth golden bloom halo over transparent sky (unpremultiplied straight RGB)
+    expect(out[8]).toBe(255);
+    expect(out[9]).toBeGreaterThanOrEqual(152);
+    expect(out[9]).toBeLessThanOrEqual(154);
+    expect(out[11]).toBe(100);
+    // Pixel 3: lavender ground shadow untouched
+    expect(Array.from(out.slice(12, 16))).toEqual([138, 123, 168, 64]);
   });
 });

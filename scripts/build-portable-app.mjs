@@ -6,7 +6,18 @@ import * as esbuild from 'esbuild';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, '..');
 const distDir = path.join(repoRoot, 'dist');
-const outDir = path.join(repoRoot, 'portable', 'sxz-simple-builder-portable');
+
+function resolveOutDir() {
+  const outIdx = process.argv.indexOf('--out');
+  const cliOut = outIdx >= 0 ? process.argv[outIdx + 1] : undefined;
+  const raw = cliOut || process.env.PORTABLE_OUT_DIR;
+  if (raw && raw.trim().length > 0) {
+    return path.resolve(repoRoot, raw.trim());
+  }
+  return path.join(repoRoot, 'portable', 'sxz-simple-builder-portable');
+}
+
+const outDir = resolveOutDir();
 
 const IMPORT_META_URL_BANNER =
   "const __portableImportMetaUrl = typeof __filename === 'string' ? require('node:url').pathToFileURL(__filename).href : '';";
@@ -66,7 +77,7 @@ async function copyBuildingCleanly(srcBuildingDir, dstBuildingDir) {
   }
 }
 
-async function bundleNodeEntry(entryPoint, outFile) {
+async function bundleNodeEntry(entryPoint, outFile, extraDefine = {}) {
   await esbuild.build({
     entryPoints: [entryPoint],
     outfile: outFile,
@@ -79,6 +90,7 @@ async function bundleNodeEntry(entryPoint, outFile) {
     banner: { js: IMPORT_META_URL_BANNER },
     define: {
       'import.meta.url': '__portableImportMetaUrl',
+      ...extraDefine,
     },
     logLevel: 'warning',
   });
@@ -197,10 +209,10 @@ function buildReadmePortableTxt() {
     '  runtime\\node.exe               — встроенный Node.js runtime',
     '  app\\web\\                       — собранный веб-интерфейс студии',
     '  app\\studio-server.cjs          — автономный HTTP/WebSocket сервер',
-    '  app\\mcp-server.cjs             — автономный MCP-сервер (11 инструментов)',
+    '  app\\mcp-server.cjs             — автономный MCP-сервер (15 инструментов)',
     '  buildings\\                     — чертежи зданий (blueprint.json, текстуры)',
     '  exports\\                       — сохранённые 1:1 прозрачные PNG',
-    '  docs\\BUILDING_AUTHORING_GUIDE.md — подробное руководство для AI-агентов (26 генераторов)',
+    '  docs\\BUILDING_AUTHORING_GUIDE.md — подробное руководство для AI-агентов (37 генераторов)',
     '  docs\\SKILL.md                  — скилл building-studio-architect для AI-агентов',
     '',
   ];
@@ -250,7 +262,9 @@ async function main() {
 
   await Promise.all([
     bundleNodeEntry(path.join(repoRoot, 'server', 'index.ts'), serverBundlePath),
-    bundleNodeEntry(path.join(repoRoot, 'mcp-server', 'index.ts'), mcpBundlePath),
+    bundleNodeEntry(path.join(repoRoot, 'mcp-server', 'index.ts'), mcpBundlePath, {
+      'process.env.BUILDING_STUDIO_MCP_ONLY': '"1"',
+    }),
   ]);
 
   // 5. Sync all buildings/ (blueprint.json + reference.* + textures/assets)

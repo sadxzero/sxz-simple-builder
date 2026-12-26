@@ -45,10 +45,11 @@ describe('Studio keyboard shortcuts (Spacebar VFX pause, Ctrl+G grouping, editab
     ).toEqual({ type: 'transform_mode', mode: 'translate' });
   });
 
-  it('routes Ctrl+D, H, and Delete to multi-select/group-aware selection actions', () => {
+  it('routes Ctrl+D, Ctrl+J, H, and Delete to multi-select/group-aware selection actions', () => {
     const snap = {
       hasStudioState: true,
       selectedGroupId: 'group-1',
+      selectedGroupIds: ['group-1'],
       selectedElementIds: ['a', 'b'],
       exportPopoverOpen: false,
     };
@@ -58,6 +59,54 @@ describe('Studio keyboard shortcuts (Spacebar VFX pause, Ctrl+G grouping, editab
         snap,
       ),
     ).toEqual({ type: 'duplicate_selection' });
+
+    expect(
+      resolveStudioShortcut(
+        { code: 'KeyJ', ctrlKey: true, metaKey: false, shiftKey: false, altKey: false },
+        snap,
+      ),
+    ).toEqual({ type: 'duplicate_selection' });
+
+    // Multi-group Ctrl+J and Ctrl+G merge!
+    const multiGroupSnap = {
+      hasStudioState: true,
+      selectedGroupId: null,
+      selectedGroupIds: ['group-1', 'group-2'],
+      selectedElementIds: ['a', 'b', 'c'],
+      exportPopoverOpen: false,
+    };
+    expect(
+      resolveStudioShortcut(
+        { code: 'KeyJ', ctrlKey: true, metaKey: false, shiftKey: false, altKey: false },
+        multiGroupSnap,
+      ),
+    ).toEqual({ type: 'duplicate_selection' });
+    expect(
+      resolveStudioShortcut(
+        { code: 'KeyG', ctrlKey: true, metaKey: false, shiftKey: false, altKey: false },
+        multiGroupSnap,
+      ),
+    ).toEqual({ type: 'group_selection' });
+    // Ctrl+Shift+G only ungroups a single selected group
+    expect(
+      resolveStudioShortcut(
+        { code: 'KeyG', ctrlKey: true, metaKey: false, shiftKey: true, altKey: false },
+        multiGroupSnap,
+      ),
+    ).toBeNull();
+    // Ctrl+J without selection returns null (App.tsx still calls preventDefault for Downloads tab)
+    expect(
+      resolveStudioShortcut(
+        { code: 'KeyJ', ctrlKey: true, metaKey: false, shiftKey: false, altKey: false },
+        {
+          hasStudioState: true,
+          selectedGroupId: null,
+          selectedGroupIds: [],
+          selectedElementIds: [],
+          exportPopoverOpen: false,
+        },
+      ),
+    ).toBeNull();
 
     expect(
       resolveStudioShortcut(

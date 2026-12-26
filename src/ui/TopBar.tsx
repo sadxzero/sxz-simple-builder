@@ -590,19 +590,17 @@ const TopBarDetailControl: React.FC = React.memo(() => {
 });
 
 const TopBarVfxToggle: React.FC = React.memo(() => {
-  const hasVfx = useStudioStore(
-    (s) =>
-      Boolean(
-        s.blueprint?.elements.some(
-          (e) => e.type === 'energy_vfx' || e.type === 'water_surface',
-        ),
-      ) ||
-      Boolean(
-        s.studioState?.userAddedElements.some(
-          (e) => e.type === 'energy_vfx' || e.type === 'water_surface',
-        ),
-      ),
-  );
+  const hasVfx = useStudioStore((s) => {
+    const isAnimatedVfx = (type: string) =>
+      type === 'energy_vfx' ||
+      type === 'water_surface' ||
+      type === 'light_glow' ||
+      type === 'particle_vfx';
+    return (
+      Boolean(s.blueprint?.elements.some((e) => isAnimatedVfx(e.type))) ||
+      Boolean(s.studioState?.userAddedElements.some((e) => isAnimatedVfx(e.type)))
+    );
+  });
   const vfxPaused = useStudioStore((s) => s.studioState?.vfxPaused ?? false);
   const vfxFrame = useStudioStore((s) => s.studioState?.vfxFrame ?? 0);
   const setVfxPaused = useStudioStore((s) => s.setVfxPaused);

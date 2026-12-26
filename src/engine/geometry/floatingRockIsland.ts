@@ -10,6 +10,7 @@ import {
 } from './bevelUtils';
 import { createGrassTuftsGeometry, type GrassTuftPlacement } from './foliage';
 import {
+  hasMaterialColorOverrideOrDisabled,
   resolveElementMaterial,
   type BuildableElement,
   type GeometryBuildContext,
@@ -199,23 +200,33 @@ export function buildFloatingRockIsland(
   // Vertex-color shading palette (multiplicative around neutral white when using textured slot
   // or user color override, or tinted via rockColor/creviceColor defaults)
   const effectiveRockSlot = element.materialSlot ?? 'stone';
-  const hasUserRockColor = Boolean(
-    element.customMaterial?.color || ctx.materialOverrides?.[effectiveRockSlot]?.color,
-  );
+  const hasUserRockColor =
+    hasMaterialColorOverrideOrDisabled(element.customMaterial) ||
+    hasMaterialColorOverrideOrDisabled(ctx.materialOverrides?.[effectiveRockSlot]);
   const hasExplicitRockColor = Boolean(p.rockColor || p.creviceColor) && !hasUserRockColor;
-  const litCol = hasExplicitRockColor && p.rockColor
-    ? new THREE.Color(p.rockColor)
-    : new THREE.Color(1.0, 0.99, 0.97);
-  const midCol = hasExplicitRockColor && p.rockColor
-    ? new THREE.Color(p.rockColor).multiplyScalar(0.8)
-    : new THREE.Color(0.84, 0.83, 0.84);
-  const creviceCol = hasExplicitRockColor && p.creviceColor
-    ? new THREE.Color(p.creviceColor)
-    : new THREE.Color(0.52, 0.50, 0.54);
+  const litCol = hasUserRockColor
+    ? new THREE.Color(1.0, 1.0, 1.0)
+    : hasExplicitRockColor && p.rockColor
+      ? new THREE.Color(p.rockColor)
+      : new THREE.Color(1.0, 0.99, 0.97);
+  const midCol = hasUserRockColor
+    ? new THREE.Color(0.84, 0.84, 0.84)
+    : hasExplicitRockColor && p.rockColor
+      ? new THREE.Color(p.rockColor).multiplyScalar(0.8)
+      : new THREE.Color(0.84, 0.83, 0.84);
+  const creviceCol = hasUserRockColor
+    ? new THREE.Color(0.52, 0.52, 0.52)
+    : hasExplicitRockColor && p.creviceColor
+      ? new THREE.Color(p.creviceColor)
+      : new THREE.Color(0.52, 0.50, 0.54);
 
   const rockMat = resolveElementMaterial(element, ctx, 'stone', {
     isPrimary: true,
-    colorOverride: hasExplicitRockColor ? '#ffffff' : element.colorOverride,
+    colorOverride: hasExplicitRockColor
+      ? '#ffffff'
+      : hasUserRockColor
+        ? undefined
+        : element.colorOverride,
     vertexColors: true,
   });
 
