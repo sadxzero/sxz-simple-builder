@@ -113,7 +113,7 @@ export function createBuildingMcpServer(config: McpToolsConfig = {}): McpServer 
 
   const server = new McpServer({
     name: 'sxz-simple-builder',
-    version: '0.69.0',
+    version: '0.7.0',
   });
 
   // 1. list_buildings

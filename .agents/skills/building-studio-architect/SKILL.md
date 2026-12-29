@@ -3,7 +3,7 @@ name: building-studio-architect
 description: Use when creating, rebuilding, or refining a 3D stylized game building blueprint in sxz simple builder from photos, concept art, or multi-view orthographic turnaround sheets.
 ---
 
-# sxz simple builder — Architect Skill (`v0.69`)
+# sxz simple builder — Architect Skill (`v0.7`)
 
 ## Overview
 Treat stylized 3D building authoring as a **deterministic compiler**, not freehand JSON eyeballing: inspect the reference, choose the right foundation/enclosure/roof/bevel/polygon/ornament/VFX generators and valid material slots, compose materials cleanly across the **3 independent layers** (`colorLayer`, `pbrLayer`, `stylizedLayer`), tune **artistic terminator lighting + selective bloom + foliage HSV tone range + instanced landscaping (`foliage_scatter`)**, compile strictly from general massing to close-up details, and verify in one batch multi-view headless pass via the **15 MCP tools**.

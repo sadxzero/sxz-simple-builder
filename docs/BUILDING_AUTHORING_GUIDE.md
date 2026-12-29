@@ -241,7 +241,7 @@ Every element uses the standard envelope (`id`, `name`, `type`, `category`, `min
 
 ## 6. All 15 MCP Tools & One-Pass Multi-View Verification Loop
 
-### Available MCP Tools (`mcp-server/index.ts`, v0.69.0)
+### Available MCP Tools (`mcp-server/index.ts`, v0.7.0)
 | Category | Tool | Purpose |
 |---|---|---|
 | **Inspect** | `list_buildings` | List all buildings + live Bridge connection status |
