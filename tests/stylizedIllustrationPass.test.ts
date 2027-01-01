@@ -256,9 +256,11 @@ describe('StylizedIllustrationPass — Shader Safety & Feature Contracts', () =>
     expect(frag).toContain('tGiBlur');
     expect(frag).toContain('uSunDirView');
 
-    // Feature 2: Broken dry-brush outlines + convex sunlit gouache ridge catch
+    // Feature 2: World-anchored 3x3 Sobel outlines + convex sunlit gouache ridge catch
     expect(frag).toContain('tNormalId');
-    expect(frag).toContain('smoothstep( 0.24, 0.78, maxNormalDiff )');
+    expect(frag).toContain('uInvViewProj');
+    expect(frag).toContain('illNoise3');
+    expect(frag).toContain('smoothstep( 0.26, 0.78, sobelNormal )');
     expect(frag).toContain('convexity');
     expect(frag).toContain('gouacheRidgeCol');
     expect(frag).toContain('uInkColor');
@@ -267,8 +269,8 @@ describe('StylizedIllustrationPass — Shader Safety & Feature Contracts', () =>
     expect(frag).toContain('uDepthRange');
     expect(frag).toContain('uAtmosphereColor');
 
-    // Feature 4: Cold-press illustration paper tooth
-    expect(frag).toContain('0.016');
+    // Feature 4: World-anchored illustration paper tooth
+    expect(frag).toContain('0.014');
 
     pass.dispose();
     depthTex.dispose();

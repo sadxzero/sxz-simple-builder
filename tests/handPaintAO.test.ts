@@ -311,8 +311,10 @@ describe('HandPaintAO independent geometry crevice/joint AO', () => {
     let highlightVertices = 0;
     let invalidValues = 0;
 
+    let firstMesh: THREE.Mesh | null = null;
     buildingRoot.traverseVisible((obj) => {
       if (!(obj instanceof THREE.Mesh) || !obj.geometry) return;
+      if (!firstMesh) firstMesh = obj;
       meshCount++;
       const attr = obj.geometry.getAttribute(HAND_PAINT_AO_ATTRIBUTE);
       expect(attr).toBeDefined();
@@ -348,12 +350,22 @@ describe('HandPaintAO independent geometry crevice/joint AO', () => {
     // Even for ~1M vertices cold, completes smoothly well under 150ms
     expect(elapsedMs).toBeLessThan(150);
 
-    // Memoized repeat call (even after Y-rotation!) must be virtually instant (< 5ms)
+    // Memoized repeat call (even after Y-rotation!) must strictly skip recomputation
+    // (preserving identical BufferAttribute instance & version) and stay fast under parallel CPU load
+    const sampleMesh = firstMesh as THREE.Mesh | null;
+    expect(sampleMesh).not.toBeNull();
+    const attrBeforeMemo = sampleMesh!.geometry.getAttribute(
+      HAND_PAINT_AO_ATTRIBUTE,
+    ) as THREE.BufferAttribute;
+    const versionBeforeMemo = attrBeforeMemo.version;
+
     buildingRoot.rotation.y = THREE.MathUtils.degToRad(135);
     const tMemo0 = performance.now();
     applyBuildingHandPaintAO(buildingRoot);
     const memoMs = performance.now() - tMemo0;
-    expect(memoMs).toBeLessThan(5);
+    expect(sampleMesh!.geometry.getAttribute(HAND_PAINT_AO_ATTRIBUTE)).toBe(attrBeforeMemo);
+    expect(attrBeforeMemo.version).toBe(versionBeforeMemo);
+    expect(memoMs).toBeLessThan(35);
 
     disposeObject3D(buildingRoot);
     materials.dispose();

@@ -247,12 +247,41 @@ uniform vec2 uDepthRange;
 uniform float uCameraNear;
 uniform float uCameraFar;
 uniform float uIsOrtho;
+uniform float uAlphaMatteMode;
+uniform mat4 uInvViewProj;
 varying vec2 vUv;
 
 float illHash21( vec2 p ) {
   p = fract( p * vec2( 123.34, 456.21 ) );
   p += dot( p, p + 45.32 );
   return fract( p.x * p.y );
+}
+
+float illHash31( vec3 p ) {
+  p = fract( p * vec3( 0.1031, 0.1030, 0.0973 ) );
+  p += dot( p, p.yxz + 33.33 );
+  return fract( ( p.x + p.y ) * p.z );
+}
+
+float illNoise3( vec3 p ) {
+  vec3 i = floor( p );
+  vec3 f = fract( p );
+  f = f * f * ( 3.0 - 2.0 * f );
+  float n000 = illHash31( i );
+  float n100 = illHash31( i + vec3( 1.0, 0.0, 0.0 ) );
+  float n010 = illHash31( i + vec3( 0.0, 1.0, 0.0 ) );
+  float n110 = illHash31( i + vec3( 1.0, 1.0, 0.0 ) );
+  float n001 = illHash31( i + vec3( 0.0, 0.0, 1.0 ) );
+  float n101 = illHash31( i + vec3( 1.0, 0.0, 1.0 ) );
+  float n011 = illHash31( i + vec3( 0.0, 1.0, 1.0 ) );
+  float n111 = illHash31( i + vec3( 1.0, 1.0, 1.0 ) );
+  float nx00 = mix( n000, n100, f.x );
+  float nx10 = mix( n010, n110, f.x );
+  float nx01 = mix( n001, n101, f.x );
+  float nx11 = mix( n011, n111, f.x );
+  float nxy0 = mix( nx00, nx10, f.y );
+  float nxy1 = mix( nx01, nx11, f.y );
+  return mix( nxy0, nxy1, f.z );
 }
 
 float illNoise2( vec2 p ) {
@@ -297,6 +326,14 @@ float illLinearDepth01( float rawDepth ) {
 
 void main() {
   vec4 center = texture2D( tDiffuse, vUv );
+
+  // Alpha-matte bypass: keep difference-matting white/black passes strictly linear
+  // so silhouette ink, SSGI bounce, atmospheric mist, and paper tooth never corrupt
+  // (W - B) / whiteRef on 1px MSAA silhouette pixels.
+  if ( uAlphaMatteMode > 0.5 ) {
+    gl_FragColor = center;
+    return;
+  }
 
   float rawCenterDepth = 0.0;
   float linCenterDepth = 0.0;
@@ -387,60 +424,91 @@ void main() {
   }
 
   // -------------------------------------------------------------------------
-  // Feature 2: Broken Dry-Brush Ink Outlines + Sunlit Gouache Ridge
+  // Feature 2: World-Anchored Smooth 3x3 Sobel Ink Outlines + Gouache Ridge
   // -------------------------------------------------------------------------
-  if ( inkStrength > 0.001 ) {
-    vec2 stepUv = invRes * max( 1.0, resScale * 1.32 );
-    vec2 uvL = clamp( vUv + vec2( -stepUv.x,  0.0 ), vec2( 0.0 ), vec2( 1.0 ) );
-    vec2 uvR = clamp( vUv + vec2(  stepUv.x,  0.0 ), vec2( 0.0 ), vec2( 1.0 ) );
-    vec2 uvT = clamp( vUv + vec2(  0.0,  stepUv.y ), vec2( 0.0 ), vec2( 1.0 ) );
-    vec2 uvB = clamp( vUv + vec2(  0.0, -stepUv.y ), vec2( 0.0 ), vec2( 1.0 ) );
+  // Reconstruct 3D world position so dry-brush modulation stays locked to
+  // geometry when orbiting/zooming instead of swimming across screen space.
+  vec3 worldPos = vec3( pxCoord * 0.01, 0.0 );
+  if ( uHasDepth > 0.5 ) {
+    vec4 ndcPos = vec4( vUv * 2.0 - 1.0, rawCenterDepth * 2.0 - 1.0, 1.0 );
+    vec4 worldH = uInvViewProj * ndcPos;
+    worldPos = worldH.xyz / max( abs( worldH.w ), 1e-5 );
+  }
 
-    // 2-octave procedural dry-brush breakup ("lost & found edges")
-    float nCoarse = illNoise2( pxCoord * 0.062 );
-    float nFine = illNoise2( pxCoord * 0.21 + vec2( 31.7, 14.3 ) );
+  if ( inkStrength > 0.001 ) {
+    // Tight 1px isotropic 3x3 kernel eliminates 1.32px axial staircasing on angled edges
+    vec2 stepUv = invRes * clamp( resScale * 0.92, 0.85, 1.35 );
+    vec2 uvL  = clamp( vUv + vec2( -stepUv.x,       0.0 ), vec2( 0.0 ), vec2( 1.0 ) );
+    vec2 uvR  = clamp( vUv + vec2(  stepUv.x,       0.0 ), vec2( 0.0 ), vec2( 1.0 ) );
+    vec2 uvT  = clamp( vUv + vec2(       0.0,  stepUv.y ), vec2( 0.0 ), vec2( 1.0 ) );
+    vec2 uvB  = clamp( vUv + vec2(       0.0, -stepUv.y ), vec2( 0.0 ), vec2( 1.0 ) );
+    vec2 uvTL = clamp( vUv + vec2( -stepUv.x,  stepUv.y ), vec2( 0.0 ), vec2( 1.0 ) );
+    vec2 uvTR = clamp( vUv + vec2(  stepUv.x,  stepUv.y ), vec2( 0.0 ), vec2( 1.0 ) );
+    vec2 uvBL = clamp( vUv + vec2( -stepUv.x, -stepUv.y ), vec2( 0.0 ), vec2( 1.0 ) );
+    vec2 uvBR = clamp( vUv + vec2(  stepUv.x, -stepUv.y ), vec2( 0.0 ), vec2( 1.0 ) );
+
+    // World-space 2-octave dry-brush breakup (anchored to 3D geometry!)
+    float nCoarse = illNoise3( worldPos * 4.2 + vec3( 1.7, 3.1, 2.3 ) );
+    float nFine   = illNoise3( worldPos * 12.5 + vec3( 17.3, 9.1, 23.7 ) );
     float brushNoise = nCoarse * 0.65 + nFine * 0.35;
-    float dryBrushCrease = smoothstep( 0.22, 0.78, brushNoise );
-    float dryBrushSilhouette = mix( 0.68, 1.0, smoothstep( 0.16, 0.72, brushNoise ) );
-    float dryBrushRidge = mix( 0.45, 1.0, smoothstep( 0.20, 0.76, nCoarse * 0.5 + nFine * 0.5 ) );
+    float dryBrushCrease     = mix( 0.62, 1.0, smoothstep( 0.18, 0.82, brushNoise ) );
+    float dryBrushSilhouette = mix( 0.78, 1.0, smoothstep( 0.15, 0.75, brushNoise ) );
+    float dryBrushRidge      = mix( 0.58, 1.0, smoothstep( 0.20, 0.78, nCoarse * 0.55 + nFine * 0.45 ) );
 
     float outerContour = 0.0;
     float internalDepthEdge = 0.0;
 
     if ( uHasDepth > 0.5 ) {
-      float dL = texture2D( tDepth, uvL ).r;
-      float dR = texture2D( tDepth, uvR ).r;
-      float dT = texture2D( tDepth, uvT ).r;
-      float dB = texture2D( tDepth, uvB ).r;
+      float dL  = texture2D( tDepth, uvL ).r;
+      float dR  = texture2D( tDepth, uvR ).r;
+      float dT  = texture2D( tDepth, uvT ).r;
+      float dB  = texture2D( tDepth, uvB ).r;
+      float dTL = texture2D( tDepth, uvTL ).r;
+      float dTR = texture2D( tDepth, uvTR ).r;
+      float dBL = texture2D( tDepth, uvBL ).r;
+      float dBR = texture2D( tDepth, uvBR ).r;
 
-      bool bgL = dL >= 0.9999;
-      bool bgR = dR >= 0.9999;
-      bool bgT = dT >= 0.9999;
-      bool bgB = dB >= 0.9999;
+      bool bgL  = dL  >= 0.9999;
+      bool bgR  = dR  >= 0.9999;
+      bool bgT  = dT  >= 0.9999;
+      bool bgB  = dB  >= 0.9999;
+      bool bgTL = dTL >= 0.9999;
+      bool bgTR = dTR >= 0.9999;
+      bool bgBL = dBL >= 0.9999;
+      bool bgBR = dBR >= 0.9999;
 
-      if ( bgL || bgR || bgT || bgB ) {
-        outerContour = 1.0;
-      }
+      // Smooth 8-neighbor weighted background coverage (eliminates binary stair-stepping!)
+      float bgWeight = ( bgL ? 2.0 : 0.0 ) + ( bgR ? 2.0 : 0.0 )
+                     + ( bgT ? 2.0 : 0.0 ) + ( bgB ? 2.0 : 0.0 )
+                     + ( bgTL ? 1.0 : 0.0 ) + ( bgTR ? 1.0 : 0.0 )
+                     + ( bgBL ? 1.0 : 0.0 ) + ( bgBR ? 1.0 : 0.0 );
+      outerContour = smoothstep( 0.06, 0.46, bgWeight / 12.0 );
 
       if ( hasSolidGBuffer ) {
-        float lL = bgL ? linCenterDepth : illLinearDepth01( dL );
-        float lR = bgR ? linCenterDepth : illLinearDepth01( dR );
-        float lT = bgT ? linCenterDepth : illLinearDepth01( dT );
-        float lB = bgB ? linCenterDepth : illLinearDepth01( dB );
+        float lL  = bgL  ? linCenterDepth : illLinearDepth01( dL );
+        float lR  = bgR  ? linCenterDepth : illLinearDepth01( dR );
+        float lT  = bgT  ? linCenterDepth : illLinearDepth01( dT );
+        float lB  = bgB  ? linCenterDepth : illLinearDepth01( dB );
+        float lTL = bgTL ? linCenterDepth : illLinearDepth01( dTL );
+        float lTR = bgTR ? linCenterDepth : illLinearDepth01( dTR );
+        float lBL = bgBL ? linCenterDepth : illLinearDepth01( dBL );
+        float lBR = bgBR ? linCenterDepth : illLinearDepth01( dBR );
 
-        // 2nd-derivative Laplacian vanishes on sloped flat planes, spiking cleanly on real overlaps
-        float lapH = ( !bgL && !bgR ) ? abs( lL + lR - 2.0 * linCenterDepth ) : 0.0;
-        float lapV = ( !bgT && !bgB ) ? abs( lT + lB - 2.0 * linCenterDepth ) : 0.0;
-        float maxLap = max( lapH, lapV );
+        // Isotropic 4-axis 2nd-derivative Laplacian vanishes on flat/sloped planes (no grazing shimmer!)
+        float lapH  = ( !bgL  && !bgR  ) ? abs( lL  + lR  - 2.0 * linCenterDepth ) : 0.0;
+        float lapV  = ( !bgT  && !bgB  ) ? abs( lT  + lB  - 2.0 * linCenterDepth ) : 0.0;
+        float lapD1 = ( !bgTL && !bgBR ) ? abs( lTL + lBR - 2.0 * linCenterDepth ) * 0.7071 : 0.0;
+        float lapD2 = ( !bgTR && !bgBL ) ? abs( lTR + lBL - 2.0 * linCenterDepth ) * 0.7071 : 0.0;
+        float isoLap = sqrt( lapH * lapH + lapV * lapV + 0.5 * ( lapD1 * lapD1 + lapD2 * lapD2 ) );
 
-        // Also catch foreground-over-background occluding lip transitions
+        // Occluding lip step with stronger grazing compensation so angled faces stay smooth
+        float grazingComp = 1.0 + ( 1.0 - abs( viewN.z ) ) * 3.8;
         float maxStep = max(
           max( max( lL - linCenterDepth, lR - linCenterDepth ), max( lT - linCenterDepth, lB - linCenterDepth ) ),
-          0.0
+          max( max( lTL - linCenterDepth, lTR - linCenterDepth ), max( lBL - linCenterDepth, lBR - linCenterDepth ) ) * 0.75
         );
-        float grazingComp = 1.0 + ( 1.0 - abs( viewN.z ) ) * 2.2;
-        float stepEdge = smoothstep( 0.0020 * grazingComp, 0.0060 * grazingComp, maxStep );
-        float lapEdge = smoothstep( 0.0012, 0.0046, maxLap );
+        float stepEdge = smoothstep( 0.0036 * grazingComp, 0.0110 * grazingComp, max( maxStep, 0.0 ) );
+        float lapEdge = smoothstep( 0.0026 * grazingComp, 0.0088 * grazingComp, isoLap );
         internalDepthEdge = max( lapEdge, stepEdge );
       }
     }
@@ -449,33 +517,44 @@ void main() {
     vec3 inkCol = clamp( col * inkBase * 0.92 + inkBase * 0.18, vec3( 0.0 ), vec3( 1.0 ) );
 
     if ( hasSolidGBuffer ) {
-      vec4 gL = texture2D( tNormalId, uvL );
-      vec4 gR = texture2D( tNormalId, uvR );
-      vec4 gT = texture2D( tNormalId, uvT );
-      vec4 gB = texture2D( tNormalId, uvB );
+      vec4 gL  = texture2D( tNormalId, uvL );
+      vec4 gR  = texture2D( tNormalId, uvR );
+      vec4 gT  = texture2D( tNormalId, uvT );
+      vec4 gB  = texture2D( tNormalId, uvB );
+      vec4 gTL = texture2D( tNormalId, uvTL );
+      vec4 gTR = texture2D( tNormalId, uvTR );
+      vec4 gBL = texture2D( tNormalId, uvBL );
+      vec4 gBR = texture2D( tNormalId, uvBR );
 
-      vec3 nL = gL.a > 0.02 ? illSafeNormalize( gL.rgb * 2.0 - 1.0 ) : viewN;
-      vec3 nR = gR.a > 0.02 ? illSafeNormalize( gR.rgb * 2.0 - 1.0 ) : viewN;
-      vec3 nT = gT.a > 0.02 ? illSafeNormalize( gT.rgb * 2.0 - 1.0 ) : viewN;
-      vec3 nB = gB.a > 0.02 ? illSafeNormalize( gB.rgb * 2.0 - 1.0 ) : viewN;
+      vec3 nL  = gL.a  > 0.02 ? illSafeNormalize( gL.rgb  * 2.0 - 1.0 ) : viewN;
+      vec3 nR  = gR.a  > 0.02 ? illSafeNormalize( gR.rgb  * 2.0 - 1.0 ) : viewN;
+      vec3 nT  = gT.a  > 0.02 ? illSafeNormalize( gT.rgb  * 2.0 - 1.0 ) : viewN;
+      vec3 nB  = gB.a  > 0.02 ? illSafeNormalize( gB.rgb  * 2.0 - 1.0 ) : viewN;
+      vec3 nTL = gTL.a > 0.02 ? illSafeNormalize( gTL.rgb * 2.0 - 1.0 ) : viewN;
+      vec3 nTR = gTR.a > 0.02 ? illSafeNormalize( gTR.rgb * 2.0 - 1.0 ) : viewN;
+      vec3 nBL = gBL.a > 0.02 ? illSafeNormalize( gBL.rgb * 2.0 - 1.0 ) : viewN;
+      vec3 nBR = gBR.a > 0.02 ? illSafeNormalize( gBR.rgb * 2.0 - 1.0 ) : viewN;
 
-      float maxNormalDiff = max(
-        max( length( viewN - nL ), length( viewN - nR ) ),
-        max( length( viewN - nT ), length( viewN - nB ) )
-      );
-      float normalEdge = smoothstep( 0.24, 0.78, maxNormalDiff );
+      // 3x3 Isotropic Sobel normal edge detector (smooth across arbitrary diagonal rotations!)
+      vec3 gxN = ( nTR + 2.0 * nR + nBR ) - ( nTL + 2.0 * nL + nBL );
+      vec3 gyN = ( nTL + 2.0 * nT + nTR ) - ( nBL + 2.0 * nB + nBR );
+      float sobelNormal = sqrt( dot( gxN, gxN ) + dot( gyN, gyN ) ) * 0.25;
+      float normalEdge = smoothstep( 0.26, 0.78, sobelNormal );
 
-      // Signed convexity (>0 = convex bevel/ridge, <0 = concave crease)
-      float convexity = dot( nR - nL, vec3( 1.0, 0.0, 0.0 ) )
-                      + dot( nT - nB, vec3( 0.0, 1.0, 0.0 ) );
+      // Smooth 3x3 signed convexity (>0 = convex bevel/ridge, <0 = concave crease)
+      float convexity = ( dot( gxN, vec3( 1.0, 0.0, 0.0 ) ) + dot( gyN, vec3( 0.0, 1.0, 0.0 ) ) ) * 0.25;
 
-      // Part-ID discontinuity accent where distinct architectural modules join
-      float idDiff = 0.0;
-      if ( gL.a > 0.02 ) idDiff = max( idDiff, abs( gL.a - gCenter.a ) );
-      if ( gR.a > 0.02 ) idDiff = max( idDiff, abs( gR.a - gCenter.a ) );
-      if ( gT.a > 0.02 ) idDiff = max( idDiff, abs( gT.a - gCenter.a ) );
-      if ( gB.a > 0.02 ) idDiff = max( idDiff, abs( gB.a - gCenter.a ) );
-      float partIdEdge = smoothstep( 0.015, 0.055, idDiff );
+      // Smooth 8-neighbor Part-ID discontinuity average (avoids 1px binary staircasing)
+      float idSum = 0.0;
+      if ( gL.a  > 0.02 && abs( gL.a  - gCenter.a ) > 0.02 ) idSum += 2.0;
+      if ( gR.a  > 0.02 && abs( gR.a  - gCenter.a ) > 0.02 ) idSum += 2.0;
+      if ( gT.a  > 0.02 && abs( gT.a  - gCenter.a ) > 0.02 ) idSum += 2.0;
+      if ( gB.a  > 0.02 && abs( gB.a  - gCenter.a ) > 0.02 ) idSum += 2.0;
+      if ( gTL.a > 0.02 && abs( gTL.a - gCenter.a ) > 0.02 ) idSum += 1.0;
+      if ( gTR.a > 0.02 && abs( gTR.a - gCenter.a ) > 0.02 ) idSum += 1.0;
+      if ( gBL.a > 0.02 && abs( gBL.a - gCenter.a ) > 0.02 ) idSum += 1.0;
+      if ( gBR.a > 0.02 && abs( gBR.a - gCenter.a ) > 0.02 ) idSum += 1.0;
+      float partIdEdge = smoothstep( 0.08, 0.45, idSum / 12.0 );
 
       // Sunlit convex gouache edge catch (painted bevel highlight)
       if ( convexity > 0.18 && rawNdotL > 0.10 ) {
@@ -489,30 +568,30 @@ void main() {
         col = mix(
           col,
           clamp( gouacheRidgeCol, vec3( 0.0 ), vec3( 1.0 ) ),
-          ridgeFactor * dryBrushRidge * inkStrength * 0.68
+          ridgeFactor * dryBrushRidge * inkStrength * 0.64
         );
       }
 
-      // Light-aware ink weight: lighter & broken on sunlit planes, richer in shadow & silhouettes
+      // Light-aware ink weight: lighter on sunlit planes, richer in shadow & silhouettes
       float litFactor = smoothstep( 0.08, 0.80, max( rawNdotL, 0.0 ) );
-      float lightWeight = mix( 1.0, 0.48, litFactor );
+      float lightWeight = mix( 1.0, 0.50, litFactor );
 
       // Concave creases receive stronger ink; sunlit convex bevels yield to gouache highlight
       float concaveBias = smoothstep( 0.25, -0.30, convexity );
-      float creaseNormalInk = normalEdge * mix( mix( 0.40, 0.82, 1.0 - litFactor ), 1.0, concaveBias );
+      float creaseNormalInk = normalEdge * mix( mix( 0.38, 0.80, 1.0 - litFactor ), 1.0, concaveBias );
 
       float internalInk = max(
-        internalDepthEdge * 0.96,
-        max( creaseNormalInk * 0.88, partIdEdge * 0.48 )
+        internalDepthEdge * 0.92,
+        max( creaseNormalInk * 0.86, partIdEdge * 0.44 )
       ) * dryBrushCrease * lightWeight;
 
-      float silhouetteInk = outerContour * 0.92 * dryBrushSilhouette * mix( 1.0, 0.76, litFactor );
-      float finalInk = clamp( max( internalInk, silhouetteInk ) * inkStrength, 0.0, 0.92 );
+      float silhouetteInk = outerContour * 0.90 * dryBrushSilhouette * mix( 1.0, 0.78, litFactor );
+      float finalInk = clamp( max( internalInk, silhouetteInk ) * inkStrength, 0.0, 0.90 );
 
       col = mix( col, inkCol, finalInk );
-    } else if ( outerContour > 0.5 ) {
+    } else if ( outerContour > 0.05 ) {
       // Gentle soft exterior contour for non-outlined foreground cards (e.g. foliage silhouettes)
-      float softOuter = 0.30 * dryBrushSilhouette * inkStrength;
+      float softOuter = outerContour * 0.32 * dryBrushSilhouette * inkStrength;
       col = mix( col, inkCol, clamp( softOuter, 0.0, 0.45 ) );
     }
   }
@@ -534,17 +613,16 @@ void main() {
   }
 
   // -------------------------------------------------------------------------
-  // Feature 4: Subtle Cold-Press Illustration Paper Tooth
+  // Feature 4: Subtle World-Anchored Illustration Paper Tooth
   // -------------------------------------------------------------------------
   if ( inkStrength > 0.001 || atmoStrength > 0.001 ) {
-    vec2 grainUv = pxCoord * 0.4;
-    float grain = illNoise2( grainUv ) * 0.65
-                + illNoise2( grainUv * 2.13 + vec2( 11.3, 27.9 ) ) * 0.35;
+    float grain = illNoise3( worldPos * 16.0 ) * 0.65
+                + illNoise3( worldPos * 34.0 + vec3( 11.3, 27.9, 7.1 ) ) * 0.35;
     float tooth = ( grain - 0.5 ) * 2.0;
     float lum = dot( col, vec3( 0.2126, 0.7152, 0.0722 ) );
     float midtoneMask = smoothstep( 0.02, 0.20, lum ) * ( 1.0 - smoothstep( 0.82, 0.99, lum ) );
     float paperStrength = clamp( max( inkStrength, atmoStrength ), 0.0, 1.0 );
-    col *= 1.0 + tooth * 0.016 * midtoneMask * paperStrength;
+    col *= 1.0 + tooth * 0.014 * midtoneMask * paperStrength;
     col = clamp( col, vec3( 0.0 ), vec3( 1.0 ) );
   }
 
@@ -628,6 +706,8 @@ export class StylizedIllustrationPass extends Pass {
     uCameraNear: { value: number };
     uCameraFar: { value: number };
     uIsOrtho: { value: number };
+    uAlphaMatteMode: { value: number };
+    uInvViewProj: { value: THREE.Matrix4 };
   };
 
   public readonly fragmentShader: string = ILLUSTRATION_FRAGMENT_SHADER;
@@ -668,6 +748,8 @@ export class StylizedIllustrationPass extends Pass {
   private fullHeight = 0;
   private halfWidth = 0;
   private halfHeight = 0;
+  private _alphaMatteMode = false;
+  private _enabledBeforeAlphaMatte = false;
 
   private readonly sunDirectionWorld = new THREE.Vector3(0.45, 0.72, 0.53).normalize();
   private readonly _viewRotMat3 = new THREE.Matrix3();
@@ -753,6 +835,8 @@ export class StylizedIllustrationPass extends Pass {
       uCameraNear: { value: 0.1 },
       uCameraFar: { value: 500 },
       uIsOrtho: { value: 1 },
+      uAlphaMatteMode: { value: 0 },
+      uInvViewProj: { value: new THREE.Matrix4() },
     };
 
     this.giBlurHMaterial = new THREE.ShaderMaterial({
@@ -826,13 +910,42 @@ export class StylizedIllustrationPass extends Pass {
 
     this.syncCameraAndSunUniforms();
 
-    this.enabled = resolveIllustrationPassEnabled(
+    const nextEnabled = resolveIllustrationPassEnabled(
       inkStrength,
       giStrength,
       atmoStrength,
       params.aoDebugMode,
       params.isExport ?? false,
     );
+    if (this._alphaMatteMode) {
+      this._enabledBeforeAlphaMatte = nextEnabled;
+      this.enabled = false;
+    } else {
+      this.enabled = nextEnabled;
+    }
+  }
+
+  public get alphaMatteMode(): boolean {
+    return this._alphaMatteMode;
+  }
+
+  /**
+   * Toggles alpha-matte bypass mode for transparent PNG difference matting.
+   * When enabled, disables the pass in EffectComposer (and bypasses G-Buffer,
+   * GI blur, ink outlines, SSGI, atmosphere, and paper tooth even if `render()`
+   * is invoked directly) so `(W - B) / whiteRef` stays exact on 1px MSAA edges.
+   */
+  public setAlphaMatteMode(enabled: boolean): void {
+    const next = Boolean(enabled);
+    if (next === this._alphaMatteMode) return;
+    this._alphaMatteMode = next;
+    this.uniforms.uAlphaMatteMode.value = next ? 1.0 : 0.0;
+    if (next) {
+      this._enabledBeforeAlphaMatte = this.enabled;
+      this.enabled = false;
+    } else {
+      this.enabled = this._enabledBeforeAlphaMatte;
+    }
   }
 
   public override setSize(width: number, height: number): void {
@@ -869,6 +982,11 @@ export class StylizedIllustrationPass extends Pass {
     this.uniforms.uIsOrtho.value = cam.isOrthographicCamera ? 1.0 : 0.0;
 
     this.camera.updateMatrixWorld(false);
+    // Compute world-space reconstruction matrix: worldPos = matrixWorld * projectionMatrixInverse * ndc
+    this.uniforms.uInvViewProj.value.multiplyMatrices(
+      this.camera.matrixWorld,
+      this.camera.projectionMatrixInverse,
+    );
     this._viewRotMat3.setFromMatrix4(this.camera.matrixWorldInverse);
     this._sunDirViewTmp.copy(this.sunDirectionWorld).applyMatrix3(this._viewRotMat3);
     if (this._sunDirViewTmp.lengthSq() > 1e-8) {
@@ -1010,10 +1128,11 @@ export class StylizedIllustrationPass extends Pass {
 
     this.syncCameraAndSunUniforms();
 
-    const inkStrength = this.uniforms.uInkOutlineStrength.value;
-    const giStrength = this.uniforms.uSsgiBounceStrength.value;
-    const needGBuffer = inkStrength > 0.001 || giStrength > 0.001;
-    const needGiBlur = giStrength > 0.001;
+    const alphaMatte = this._alphaMatteMode;
+    const inkStrength = alphaMatte ? 0 : this.uniforms.uInkOutlineStrength.value;
+    const giStrength = alphaMatte ? 0 : this.uniforms.uSsgiBounceStrength.value;
+    const needGBuffer = !alphaMatte && (inkStrength > 0.001 || giStrength > 0.001);
+    const needGiBlur = !alphaMatte && giStrength > 0.001;
 
     let normalIdTex: THREE.Texture | null = null;
     if (needGBuffer) {
@@ -1058,6 +1177,7 @@ export class StylizedIllustrationPass extends Pass {
       this.uniforms.uHasDepth.value = hasDepth;
       this.uniforms.uHasGBuffer.value = normalIdTex ? 1.0 : 0.0;
       this.uniforms.uHasGiBlur.value = giBlurTex ? 1.0 : 0.0;
+      this.uniforms.uAlphaMatteMode.value = alphaMatte ? 1.0 : 0.0;
       this.uniforms.uResolution.value.set(fullW, fullH);
       this.fsQuad.material = this.material;
 

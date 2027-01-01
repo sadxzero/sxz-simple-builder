@@ -18,10 +18,10 @@ Treat stylized 3D building authoring as a **deterministic compiler**, not freeha
 - **Per-Building Material Labels (`defaultMaterialLabels`):** Populate human-friendly Russian slot labels in `blueprint.json` `defaultMaterialLabels` (e.g., `wall: 'Тёплая штукатурка'`, `roof: 'Черепица терракота'`, `gold: 'Сусальное золото'`) so the Materials tab is self-documenting.
 - **Do NOT use `/swarm` for 3D modeling** — work sequentially in one compiler script.
 
-## Full MCP Toolset (15 Tools — Use All of Them!)
+## Full MCP Toolset (21 Tools — Use All of Them!)
 1. **Inspection & Schema:**
    - `list_buildings` — list all buildings + live Studio Bridge status.
-   - `get_building_schema` — exact camera angles, all **37 generators** & param guides, 3-layer material contract, terminator/bloom lighting, `foliage_scatter`.
+   - `get_building_schema` — exact camera angles, all **38 generators** & param guides, 3-layer material contract, terminator/bloom lighting, `foliage_scatter`, `ivy_scatter`.
    - `get_active_scene({ slug })` — read `blueprint`, `studioState`, `mergedElements`, `effectiveGroups`, reactive **`usedMaterialSlots`**, `effectiveLighting`, `effectivePalette`, `textures`, `assets`.
 2. **Authoring & Geometry:**
    - `create_or_update_building({ blueprint, resetUserOverrides?, clearOverrides? })` — save validated full blueprint (preserves user `studio-state.json` overrides).
@@ -35,9 +35,15 @@ Treat stylized 3D building authoring as a **deterministic compiler**, not freeha
    - `manage_groups({ slug, action: 'list'|'create'|'merge_groups'|'rename'|'transform'|'set_visibility'|'set_material_slot'|'duplicate'|'ungroup', ... })` — **NEW:** organize groups, combine multiple groups (including auto-categories) into **super-groups**, duplicate elements/groups, transform, hide, or assign group materials.
 4. **Non-Destructive Copy & Visual Verification (Live OR 100% Headless):**
    - `bake_building_copy({ slug, newSlug?, newName? })` — bake active overrides into a brand-new building copy without touching the source.
-   - `capture_preview({ slug, resolution: 512|1024, view?, transparent?, filename? })` — single view capture.
+   - `delete_building({ slug })` — safely delete a building directory from `buildings/` (refuses deleting the last remaining building).
+   - `capture_preview({ slug, resolution: 512|1024, view?, transparent?, filename?, returnImage? })` — single view capture (pass `returnImage: true` to receive an inline MCP image block).
    - `capture_views({ slug, resolution: 512|1024, views?, transparent?, prefix? })` — 6-view orthographic turnaround batch in 1 call (returns `cap.views[name].path`).
    - `export_png({ slug, resolution: 512|1024|2048, includeGroundShadow?, framing?, marginRatio?, enforceLockedAngle?, cameraPreset?, filename? })` — alpha-safe production PNG export (automatically composites `SelectiveBloomPass` cleanly onto straight-alpha PNG with zero halo artifacts!).
+5. **Zero-Python Pipeline Tools (Dev & Portable):**
+   - `run_sculta_build({ slug, scultaPath?, modulesPath?, autoSpec?, emitBlueprint?, creaseAngle?, renderQuad? })` — runs `sculta` → `glb-pipeline` (`--spec`/`--auto-spec`, QEM `LOD1/LOD2`, surface QA) in one call.
+   - `analyze_reference({ slug, inputPath?, mode?, layout?, grid?, footprint?, depth?, datum? })` — runs Stage-0 crop & metrology (`analysis.json` + `sculta_spec` + `analysis_sheet.png`).
+   - `compare_views({ slug, mode?, refPath?, renderDir?, renderPrefix?, renderPath?, views?, stripShadow?, returnImage? })` — runs Stage-4 visual diff (`IoU`, `edge_alignment_pct`, CIE Lab `ΔE`, `actionable_hints`, optional inline MCP image).
+   - `generate_pbr_textures({ slug, preset?, size?, seed?, paletteFromAnalysis?, paletteJsonPath? })` — generates 512px Height-First PBR triplets (`albedo + _normal + _orm`), optionally re-keyed in OKLab from `analysis.json`.
 
 ## Deterministic 4-Stage Pipeline
 

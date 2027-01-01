@@ -16,8 +16,42 @@ function formatToolResult(payload: unknown) {
     payload !== null &&
     'ok' in payload &&
     (payload as { ok?: unknown }).ok === false;
+
+  let cleanPayload: unknown = payload;
+  let imageBase64: string | null = null;
+  let imageMimeType = 'image/png';
+
+  if (typeof payload === 'object' && payload !== null && '_imageBase64' in payload) {
+    const rec = payload as Record<string, unknown>;
+    if (typeof rec._imageBase64 === 'string' && rec._imageBase64.length > 0) {
+      imageBase64 = rec._imageBase64;
+      if (typeof rec._imageMimeType === 'string' && rec._imageMimeType.length > 0) {
+        imageMimeType = rec._imageMimeType;
+      }
+    }
+    const stripped: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(rec)) {
+      if (k === '_imageBase64' || k === '_imageMimeType' || k === '_imagePath') continue;
+      stripped[k] = v;
+    }
+    cleanPayload = stripped;
+  }
+
+  const content: Array<
+    | { type: 'text'; text: string }
+    | { type: 'image'; data: string; mimeType: string }
+  > = [{ type: 'text' as const, text: JSON.stringify(cleanPayload, null, 2) }];
+
+  if (imageBase64) {
+    content.push({
+      type: 'image' as const,
+      data: imageBase64,
+      mimeType: imageMimeType,
+    });
+  }
+
   return {
-    content: [{ type: 'text' as const, text: JSON.stringify(payload, null, 2) }],
+    content,
     ...(isErr ? { isError: true } : {}),
   };
 }
@@ -114,7 +148,7 @@ export function createBuildingMcpServer(config: McpToolsConfig = {}): McpServer 
 
   const server = new McpServer({
     name: 'sxz-simple-builder',
-    version: '0.8.0',
+    version: '0.8.1',
   });
 
   // 1. list_buildings
@@ -138,7 +172,7 @@ export function createBuildingMcpServer(config: McpToolsConfig = {}): McpServer 
     'get_building_schema',
     {
       description:
-        'Return the exact 25°/50° trimetric & 30° isometric camera conventions, grid units, all 37 parametric & polygon generator types & parameter hints (including chamfer_block, profile_sweep, arch_detail, polygon_mesh, loft_mesh, light_glow, particle_vfx, foliage_scatter, water_surface, organic_timber, layered_rock), all 11 material slots, 3-layer independent material schema (colorLayer, pbrLayer, stylizedLayer), artistic terminator & selective bloom lighting, turnaround workflow scripts, and authoring guide/skill paths.',
+        'Return the exact 25°/50° trimetric & 30° isometric camera conventions, grid units, all 38 parametric & polygon generator types & parameter hints (including chamfer_block, profile_sweep, arch_detail, polygon_mesh, loft_mesh, light_glow, particle_vfx, foliage_scatter, ivy_scatter, water_surface, organic_timber, layered_rock), all 11 material slots, 3-layer independent material schema (colorLayer, pbrLayer, stylizedLayer), artistic terminator & selective bloom lighting, pure-Node turnaround/GLB workflow scripts, and authoring guide/skill paths.',
     },
     async () => {
       try {
@@ -363,6 +397,28 @@ export function createBuildingMcpServer(config: McpToolsConfig = {}): McpServer 
     },
   );
 
+  // 7b. delete_building
+  server.registerTool(
+    'delete_building',
+    {
+      description:
+        'Permanently delete a building folder (buildings/<slug>) after strict slug validation. Refuses to delete if it is the last remaining building in buildings/.',
+      inputSchema: {
+        slug: z
+          .string()
+          .min(1)
+          .describe('Building slug to delete.'),
+      },
+    },
+    async (args) => {
+      try {
+        return formatToolResult(await handlers.delete_building({ slug: args.slug }));
+      } catch (err) {
+        return formatToolError(err);
+      }
+    },
+  );
+
   // 8. apply_texture
   server.registerTool(
     'apply_texture',
@@ -403,7 +459,7 @@ export function createBuildingMcpServer(config: McpToolsConfig = {}): McpServer 
         textureConfig: z
           .record(z.string(), z.unknown())
           .optional()
-          .describe('Optional Auto-PBR texture parameters (repeat, offset, rotation, normalStrength, roughnessLevel, aoStrength, bumpScale).'),
+          .describe('Optional Auto-PBR texture parameters (repeat, offset, rotation, normalStrength, normalInvertY, roughnessLevel, roughnessContrast, aoStrength).'),
       },
     },
     async (args) => {
@@ -724,6 +780,10 @@ export function createBuildingMcpServer(config: McpToolsConfig = {}): McpServer 
           .optional()
           .describe('Keep transparent alpha instead of compositing onto white (default false).'),
         filename: z.string().optional().describe('Optional PNG filename inside exports/.'),
+        returnImage: z
+          .boolean()
+          .optional()
+          .describe('When true, also attach the captured PNG as an MCP image content block alongside the JSON result.'),
       },
     },
     async (args) => {
@@ -805,6 +865,199 @@ export function createBuildingMcpServer(config: McpToolsConfig = {}): McpServer 
     async (args) => {
       try {
         return formatToolResult(await handlers.export_png(args));
+      } catch (err) {
+        return formatToolError(err);
+      }
+    },
+  );
+
+  // 18. run_sculta_build (Zero-Python Sculta CAD -> Node GLB Pipeline -> sxz modules + LODs + QA)
+  server.registerTool(
+    'run_sculta_build',
+    {
+      description:
+        'Compile a watertight Sculta CAD source file (sculta/<slug>.sculta) via tools/sculta/sculta.exe and run the pure-Node glb-pipeline to split pivot-centered Outliner modules into buildings/<slug>/assets/, batch draw calls, generate QEM LOD1/LOD2, and return manifest + 3D watertight/contact QA.',
+      inputSchema: {
+        slug: z.string().min(1).describe('Target building slug.'),
+        scultaPath: z
+          .string()
+          .optional()
+          .describe('Path to .sculta source file (defaults to sculta/<slug>.sculta).'),
+        modulesPath: z
+          .string()
+          .optional()
+          .describe('Path to module split spec JSON (defaults to sculta/<slug>-modules.json if present, else --auto-spec).'),
+        autoSpec: z
+          .boolean()
+          .optional()
+          .describe('Force automatic top-level group module splitting (--auto-spec).'),
+        emitBlueprint: z
+          .boolean()
+          .optional()
+          .describe('Emit a starter buildings/<slug>/blueprint.json referencing the generated GLB modules and LODs.'),
+        creaseAngle: z
+          .number()
+          .min(0)
+          .max(180)
+          .optional()
+          .describe('Crease angle threshold in degrees for normal reconstruction (default 45).'),
+        renderQuad: z
+          .boolean()
+          .optional()
+          .describe('Also render a 1024px 4-view Sculta quad preview PNG to exports/<slug>_quad.png.'),
+      },
+    },
+    async (args) => {
+      try {
+        return formatToolResult(await handlers.run_sculta_build(args));
+      } catch (err) {
+        return formatToolError(err);
+      }
+    },
+  );
+
+  // 19. analyze_reference (Zero-Python Stage-0 turnaround cropper + metrology + sculta_spec + Lab palette)
+  server.registerTool(
+    'analyze_reference',
+    {
+      description:
+        'Run Stage-0 zero-Python reference metrology (automatically cropping turnaround sheets when mode="turnaround" or layout/grid/labels are provided) to generate buildings/<slug>/reference-views/analysis.json (with sculta_spec & Lab K-Means++ palette_zones) and analysis_sheet.png.',
+      inputSchema: {
+        slug: z.string().min(1).describe('Target building slug.'),
+        inputPath: z
+          .string()
+          .optional()
+          .describe('Path to reference image or cropped views directory (defaults to buildings/<slug>/reference.* or reference-views/).'),
+        mode: z
+          .enum(['auto', 'turnaround', 'single'])
+          .optional()
+          .describe('Analysis mode: "auto" (default), "turnaround" (multi-view sheet or directory), or "single" (single hero/iso image).'),
+        layout: z
+          .string()
+          .optional()
+          .describe('Per-row variable turnaround layout string for crop-reference-sheet (e.g. "front,right,rear;left,iso").'),
+        grid: z
+          .string()
+          .optional()
+          .describe('Uniform turnaround grid dimensions (e.g. "3x2").'),
+        labels: z
+          .string()
+          .optional()
+          .describe('Comma-separated view labels for uniform grid (e.g. "front,rear,left,right,top,details").'),
+        footprint: z
+          .number()
+          .positive()
+          .optional()
+          .describe('Reference building footprint width in sxz world units (default 5.0).'),
+        depth: z
+          .number()
+          .positive()
+          .optional()
+          .describe('Optional explicit building depth in sxz world units.'),
+        datum: z
+          .enum(['auto', 'ground', 'floating'])
+          .optional()
+          .describe('Elevation baseline datum detection mode (default "auto").'),
+      },
+    },
+    async (args) => {
+      try {
+        return formatToolResult(await handlers.analyze_reference(args));
+      } catch (err) {
+        return formatToolError(err);
+      }
+    },
+  );
+
+  // 20. compare_views (Zero-Python Stage-4 Silhouette IoU + Edge Alignment + Lab Delta-E + optional MCP image)
+  server.registerTool(
+    'compare_views',
+    {
+      description:
+        'Run Stage-4 zero-Python quantitative visual comparison (Silhouette IoU, Internal Edge Alignment, per-zone CIE Lab Delta-E, actionable_hints) between reference image(s) and 3D render(s), producing a side-by-side diff contact sheet PNG and optionally returning the PNG directly as an MCP image content block.',
+      inputSchema: {
+        slug: z.string().min(1).describe('Target building slug.'),
+        mode: z
+          .enum(['turnaround', 'single_ref'])
+          .optional()
+          .describe('Comparison mode: "turnaround" (multi-view dirs) or "single_ref" (single image pair).'),
+        refPath: z
+          .string()
+          .optional()
+          .describe('Reference views directory (turnaround) or reference image path (single_ref).'),
+        renderDir: z
+          .string()
+          .optional()
+          .describe('Directory containing rendered turnaround views (turnaround mode, defaults to exports/).'),
+        renderPrefix: z
+          .string()
+          .optional()
+          .describe('Filename prefix of rendered views inside renderDir (e.g. "<slug>").'),
+        renderPath: z
+          .string()
+          .optional()
+          .describe('Single rendered PNG path (single_ref mode).'),
+        views: z
+          .array(z.string())
+          .optional()
+          .describe('Subset of views to compare in turnaround mode (default: front, rear, left, right, top).'),
+        stripShadow: z
+          .boolean()
+          .optional()
+          .describe('Strip soft ground shadow when extracting silhouettes (default false).'),
+        outPng: z
+          .string()
+          .optional()
+          .describe('Output comparison contact-sheet PNG path (defaults to exports/<slug>_compare.png).'),
+        returnImage: z
+          .boolean()
+          .optional()
+          .describe('When true, also attach the comparison PNG as an MCP image content block alongside the JSON metrics.'),
+      },
+    },
+    async (args) => {
+      try {
+        return formatToolResult(await handlers.compare_views(args));
+      } catch (err) {
+        return formatToolError(err);
+      }
+    },
+  );
+
+  // 21. generate_pbr_textures (Zero-Python Height-First Hand-Painted PBR Albedo/Normal/ORM generator)
+  server.registerTool(
+    'generate_pbr_textures',
+    {
+      description:
+        'Generate seamless hand-painted PBR texture triplets (Albedo + OpenGL Normal + ORM) into buildings/<slug>/textures/ using pure Node.js, optionally tinting/re-keying albedo ramps from reference-views/analysis.json or a custom palette JSON.',
+      inputSchema: {
+        slug: z.string().min(1).describe('Target building slug.'),
+        preset: z
+          .enum(['medieval', 'cliffside', 'goldshire', 'arcane', 'all', 'medieval_tavern', 'violet_citadel'])
+          .optional()
+          .describe('Material texture pack preset (default "medieval").'),
+        size: z
+          .union([z.literal(64), z.literal(128), z.literal(256), z.literal(512)])
+          .optional()
+          .describe('Square texture resolution in pixels (default 512).'),
+        seed: z
+          .number()
+          .int()
+          .optional()
+          .describe('Deterministic PRNG seed (default 42).'),
+        paletteFromAnalysis: z
+          .boolean()
+          .optional()
+          .describe('When true and buildings/<slug>/reference-views/analysis.json exists, re-key generated albedos toward the reference material palette.'),
+        paletteJsonPath: z
+          .string()
+          .optional()
+          .describe('Optional explicit path to a palette JSON file (overrides paletteFromAnalysis).'),
+      },
+    },
+    async (args) => {
+      try {
+        return formatToolResult(await handlers.generate_pbr_textures(args));
       } catch (err) {
         return formatToolError(err);
       }

@@ -16,6 +16,17 @@ import {
 } from '../src/engine/CameraRig';
 import { LightingRig } from '../src/engine/LightingRig';
 import { SelectiveBloomPass } from '../src/engine/SelectiveBloomPass';
+import { StylizedIllustrationPass } from '../src/engine/StylizedIllustrationPass';
+import { clearParsedGltfCache } from '../src/engine/geometry/primitives';
+import {
+  clearSharedPbrCache,
+  createSharedTexturePool,
+  disposeSharedTexturePool,
+} from '../src/engine/StylizedMaterials';
+import {
+  clearPBRImageCache,
+  computeBasePBRFromRGBA,
+} from '../src/engine/TexturePBRGenerator';
 
 describe('AlphaExporter clean straight-alpha extraction', () => {
   it('recovers exact opaque, transparent, and soft semi-transparent lavender shadow pixels with zero fringe', () => {
@@ -553,5 +564,394 @@ describe('AlphaExporter clean straight-alpha extraction', () => {
     expect(out[11]).toBe(100);
     // Pixel 3: lavender ground shadow untouched
     expect(Array.from(out.slice(12, 16))).toEqual([138, 123, 168, 64]);
+  });
+
+  it('compositeCleanAlphaBuffer pairs clean matte alpha with stylizedOnBlack without dark halo or low-alpha blowout', () => {
+    // 4 pixels (whiteRef = 200 for exact arithmetic):
+    // 0: empty sky (matteW=200, matteB=0, stylizedB=0) -> (0,0,0,0)
+    // 1: opaque interior with ink crease (matteW=200, matteB=200, stylizedB=(80,68,94)) -> (80,68,94,255)
+    // 2: 50% MSAA silhouette edge darkened by ink (matteB=(100,90,80), matteW=(200,190,180) => alpha=0.5, stylizedB=(35,28,44))
+    //    -> alpha~128 (NOT inflated to 255!), straight ink RGB=(70,56,88)
+    // 3: 25% MSAA edge brightened by atmosphere/SSGI (matteB=(50,45,40), matteW=(200,195,190) => alpha=0.25, stylizedB=(80,75,70))
+    //    -> alpha~64, straight RGB=(230,210,190) (NO white blowout to 255!)
+    const matteWhite = new Uint8ClampedArray([
+      200, 200, 200, 255,
+      200, 180, 160, 255,
+      200, 190, 180, 255,
+      200, 195, 190, 255,
+    ]);
+    const matteBlack = new Uint8ClampedArray([
+      0, 0, 0, 255,
+      200, 180, 160, 255,
+      100, 90, 80, 255,
+      50, 45, 40, 255,
+    ]);
+    const stylizedBlack = new Uint8ClampedArray([
+      0, 0, 0, 255,
+      80, 68, 94, 255,
+      35, 28, 44, 255,
+      80, 75, 70, 255,
+    ]);
+
+    const out = compositeCleanAlphaBuffer(
+      matteWhite,
+      matteBlack,
+      4,
+      1,
+      200,
+      stylizedBlack,
+    );
+
+    // Pixel 0: exact transparent sky
+    expect(Array.from(out.slice(0, 4))).toEqual([0, 0, 0, 0]);
+    // Pixel 1: exact stylized opaque pixel
+    expect(Array.from(out.slice(4, 8))).toEqual([80, 68, 94, 255]);
+    // Pixel 2: smooth 50% alpha with clean unpremultiplied ink color
+    expect(out[11]).toBeGreaterThanOrEqual(126);
+    expect(out[11]).toBeLessThanOrEqual(129);
+    expect(out[8]).toBe(70);
+    expect(out[9]).toBe(56);
+    expect(out[10]).toBe(88);
+    // Pixel 3: smooth 25% alpha with un-amplified atmosphere/SSGI brightening (no 255 blowout)
+    expect(out[15]).toBeGreaterThanOrEqual(63);
+    expect(out[15]).toBeLessThanOrEqual(65);
+    expect(out[12]).toBe(230);
+    expect(out[13]).toBe(210);
+    expect(out[14]).toBe(190);
+  });
+
+  it('StylizedIllustrationPass alphaMatteMode bypasses ink/SSGI/atmosphere/paperTooth and restores enabled state cleanly', () => {
+    const scene = new THREE.Scene();
+    const solid = new THREE.Mesh(
+      new THREE.BoxGeometry(1, 1, 1),
+      new THREE.MeshStandardMaterial(),
+    );
+    solid.name = 'solid_cube';
+    scene.add(solid);
+
+    const cam = createLockedOrthoCamera(1, 10);
+    const depthTex = new THREE.DataTexture(new Uint8Array(4), 1, 1);
+    const pass = new StylizedIllustrationPass(
+      512,
+      512,
+      scene,
+      cam,
+      () => depthTex,
+      { value: new THREE.Vector2(1, 0) },
+      {
+        enabled: { value: 0 },
+        boundsMin: { value: new THREE.Vector3(-2, 0, -2) },
+        boundsMax: { value: new THREE.Vector3(2, 4, 2) },
+        paramsA: { value: new THREE.Vector4(0, 0, 0, 0) },
+        paramsB: { value: new THREE.Vector4(0, 0, 0, 0) },
+        paramsC: { value: new THREE.Vector4(0, 0, 0, 1) },
+      },
+    );
+
+    pass.setParams({
+      inkOutlineStrength: 0.75,
+      inkOutlineColor: '#231b2e',
+      ssgiBounceStrength: 0.55,
+      atmosphereStrength: 0.4,
+      atmosphereColor: '#8fa8d4',
+      sunDirectionWorld: new THREE.Vector3(0.45, 0.72, 0.53),
+      aoDebugMode: false,
+    });
+
+    expect(pass.enabled).toBe(true);
+    expect(pass.alphaMatteMode).toBe(false);
+    expect(pass.uniforms.uAlphaMatteMode.value).toBe(0);
+    expect(pass.fragmentShader).toMatch(/uAlphaMatteMode\s*>\s*0\.5[\s\S]*gl_FragColor\s*=\s*center;\s*return;/);
+
+    pass.setAlphaMatteMode(true);
+    expect(pass.alphaMatteMode).toBe(true);
+    expect(pass.enabled).toBe(false);
+    expect(pass.uniforms.uAlphaMatteMode.value).toBe(1);
+
+    // Idempotent second enable must not overwrite saved enabled state
+    pass.setAlphaMatteMode(true);
+
+    // Direct render() in alphaMatteMode skips G-Buffer and GI blur (single passthrough quad)
+    let renderCount = 0;
+    const mockRenderer = {
+      autoClear: true,
+      setRenderTarget: () => {},
+      getClearColor: (t: THREE.Color) => t.set(0x000000),
+      getClearAlpha: () => 1,
+      setClearColor: () => {},
+      clear: () => {},
+      render: () => {
+        renderCount++;
+      },
+    } as unknown as THREE.WebGLRenderer;
+    const readRT = new THREE.WebGLRenderTarget(256, 256);
+    const writeRT = new THREE.WebGLRenderTarget(256, 256);
+    pass.render(mockRenderer, writeRT, readRT);
+    expect(renderCount).toBe(1);
+    expect(pass.uniforms.uHasGBuffer.value).toBe(0);
+    expect(pass.uniforms.uHasGiBlur.value).toBe(0);
+
+    // Disabling alphaMatteMode restores pass.enabled = true cleanly
+    pass.setAlphaMatteMode(false);
+    expect(pass.alphaMatteMode).toBe(false);
+    expect(pass.enabled).toBe(true);
+    expect(pass.uniforms.uAlphaMatteMode.value).toBe(0);
+
+    readRT.dispose();
+    writeRT.dispose();
+    pass.dispose();
+    depthTex.dispose();
+    solid.geometry.dispose();
+    (solid.material as THREE.Material).dispose();
+  });
+
+  it('captureSquareAlphaPNG isolates StylizedIllustrationPass during white/black matte pair and renders full stylized pass over black', async () => {
+    const prevDocument = globalThis.document;
+    const prevImageData = globalThis.ImageData;
+    const size = 512;
+    const fillBuf = new Uint8ClampedArray(size * size * 4).fill(215);
+    const makeCanvas = () => ({
+      width: 0,
+      height: 0,
+      getContext: () => ({
+        drawImage: () => {},
+        clearRect: () => {},
+        getImageData: () => ({ data: fillBuf }),
+        putImageData: () => {},
+      }),
+      toDataURL: () => 'data:image/png;base64,stub',
+    });
+
+    (globalThis as unknown as { document: unknown }).document = {
+      createElement: () => makeCanvas(),
+    };
+    (globalThis as unknown as { ImageData: unknown }).ImageData = class {
+      public data: Uint8ClampedArray;
+      public width: number;
+      public height: number;
+      constructor(data: Uint8ClampedArray, width: number, height: number) {
+        this.data = data;
+        this.width = width;
+        this.height = height;
+      }
+    };
+
+    try {
+      const scene = new THREE.Scene();
+      const lightingRig = new LightingRig(scene);
+      const cam = createLockedOrthoCamera(1, 10);
+      const depthTex = new THREE.DataTexture(new Uint8Array(4), 1, 1);
+      const illustrationPass = new StylizedIllustrationPass(
+        size,
+        size,
+        scene,
+        cam,
+        () => depthTex,
+        { value: new THREE.Vector2(1, 0) },
+        {
+          enabled: { value: 0 },
+          boundsMin: { value: new THREE.Vector3(-2, 0, -2) },
+          boundsMax: { value: new THREE.Vector3(2, 4, 2) },
+          paramsA: { value: new THREE.Vector4(0, 0, 0, 0) },
+          paramsB: { value: new THREE.Vector4(0, 0, 0, 0) },
+          paramsC: { value: new THREE.Vector4(0, 0, 0, 1) },
+        },
+      );
+      illustrationPass.setParams({
+        inkOutlineStrength: 0.65,
+        inkOutlineColor: '#231b2e',
+        ssgiBounceStrength: 0.45,
+        atmosphereStrength: 0.3,
+        atmosphereColor: '#8fa8d4',
+        sunDirectionWorld: new THREE.Vector3(0.45, 0.72, 0.53),
+        aoDebugMode: false,
+        isExport: true,
+      });
+
+      const bloomPass = new SelectiveBloomPass(size, size);
+      bloomPass.enabled = true;
+
+      const buildingRoot = new THREE.Group();
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2));
+      buildingRoot.add(mesh);
+      scene.add(buildingRoot);
+
+      const cameraRig = {
+        camera: cam,
+        controls: { target: new THREE.Vector3(0, 1, 0) },
+        distance: 100,
+        preset: 'trimetric_25_50' as const,
+        capturePose: () => ({}),
+        restorePose: () => {},
+        setAspect: () => {},
+        setFrustumHeight: () => {},
+      } as unknown as CameraRig;
+
+      const renderer = {
+        domElement: {},
+        shadowMap: { needsUpdate: false },
+        getClearColor: (target: THREE.Color) => target.set(0xffffff),
+        getClearAlpha: () => 1,
+        getPixelRatio: () => 1,
+        getSize: (target: THREE.Vector2) => target.set(size, size),
+        setClearColor: () => {},
+        setPixelRatio: () => {},
+        setSize: () => {},
+      } as unknown as THREE.WebGLRenderer;
+
+      const calls: Array<{
+        buildingVisible: boolean;
+        bgHex: number | null;
+        illustrationAlphaMatte: boolean;
+        illustrationEnabled: boolean;
+        bloomEnabled: boolean;
+      }> = [];
+
+      const composer = {
+        setPixelRatio: () => {},
+        setSize: () => {},
+        render: () => {
+          calls.push({
+            buildingVisible: buildingRoot.visible,
+            bgHex: scene.background instanceof THREE.Color ? scene.background.getHex() : null,
+            illustrationAlphaMatte: illustrationPass.alphaMatteMode,
+            illustrationEnabled: illustrationPass.enabled,
+            bloomEnabled: bloomPass.enabled,
+          });
+        },
+      } as unknown as import('three/examples/jsm/postprocessing/EffectComposer.js').EffectComposer;
+
+      await captureSquareAlphaPNG({
+        renderer,
+        composer,
+        scene,
+        cameraRig,
+        lightingRig,
+        buildingRoot,
+        helpersToHide: [],
+        bloomPass,
+        illustrationPass,
+        options: {
+          resolution: 512,
+          includeGroundShadow: true,
+          framing: 'autofit',
+          marginRatio: 0.08,
+          enforceLockedAngle: true,
+        },
+      });
+
+      // 0: whiteRef (matte-safe), 1: matteOnWhite, 2: matteOnBlack, 3: stylizedOnBlack, 4: bloomOnBlack, 5: finally restore
+      expect(calls.length).toBe(6);
+      expect(calls[0]).toEqual({
+        buildingVisible: false,
+        bgHex: 0xffffff,
+        illustrationAlphaMatte: true,
+        illustrationEnabled: false,
+        bloomEnabled: false,
+      });
+      expect(calls[1]).toEqual({
+        buildingVisible: true,
+        bgHex: 0xffffff,
+        illustrationAlphaMatte: true,
+        illustrationEnabled: false,
+        bloomEnabled: false,
+      });
+      expect(calls[2]).toEqual({
+        buildingVisible: true,
+        bgHex: 0x000000,
+        illustrationAlphaMatte: true,
+        illustrationEnabled: false,
+        bloomEnabled: false,
+      });
+      expect(calls[3]).toEqual({
+        buildingVisible: true,
+        bgHex: 0x000000,
+        illustrationAlphaMatte: false,
+        illustrationEnabled: true,
+        bloomEnabled: false,
+      });
+      expect(calls[4]).toEqual({
+        buildingVisible: true,
+        bgHex: 0x000000,
+        illustrationAlphaMatte: false,
+        illustrationEnabled: true,
+        bloomEnabled: true,
+      });
+
+      // State fully restored in finally
+      expect(illustrationPass.alphaMatteMode).toBe(false);
+      expect(illustrationPass.enabled).toBe(true);
+      expect(bloomPass.enabled).toBe(true);
+
+      illustrationPass.dispose();
+      bloomPass.dispose();
+      depthTex.dispose();
+      lightingRig.dispose();
+      mesh.geometry.dispose();
+    } finally {
+      (globalThis as unknown as { document: unknown }).document = prevDocument;
+      (globalThis as unknown as { ImageData: unknown }).ImageData = prevImageData;
+    }
+  });
+
+  it('prefix-based 3-layer cache invalidation clears only matching URLs and disposes GPU resources', () => {
+    const pool = createSharedTexturePool();
+    let disposedA = 0;
+    let disposedB = 0;
+    const makeBundle = (url: string, onDispose: () => void) => ({
+      url,
+      albedoCanvas: {} as HTMLCanvasElement,
+      albedoTexture: { dispose: onDispose } as unknown as THREE.CanvasTexture,
+      pbr: { dispose: onDispose } as unknown as import('../src/engine/TexturePBRGenerator').GeneratedPBRTextures,
+      roughnessLevel: 0.84,
+      roughnessContrast: 1.0,
+      repeatX: 1,
+      repeatY: 1,
+      offsetX: 0,
+      offsetY: 0,
+      rotation: 0,
+    });
+
+    pool.sharedPbrByUrl.set(
+      '/api/buildings/alpha/textures/stone.png',
+      makeBundle('/api/buildings/alpha/textures/stone.png', () => {
+        disposedA++;
+      }),
+    );
+    pool.sharedPbrByUrl.set(
+      '/api/buildings/beta/textures/wood.png',
+      makeBundle('/api/buildings/beta/textures/wood.png', () => {
+        disposedB++;
+      }),
+    );
+    pool.previewCache.set('stone|/api/buildings/alpha/textures/stone.png', {
+      normal: 'a',
+      roughness: 'a',
+      ao: 'a',
+      height: 'a',
+    });
+    pool.previewCache.set('wood|/api/buildings/beta/textures/wood.png', {
+      normal: 'b',
+      roughness: 'b',
+      ao: 'b',
+      height: 'b',
+    });
+
+    // Prefix invalidation clears only alpha and disposes both albedoTexture + pbr
+    clearSharedPbrCache('/api/buildings/alpha/');
+    expect(pool.sharedPbrByUrl.has('/api/buildings/alpha/textures/stone.png')).toBe(false);
+    expect(pool.sharedPbrByUrl.has('/api/buildings/beta/textures/wood.png')).toBe(true);
+    expect(pool.previewCache.has('stone|/api/buildings/alpha/textures/stone.png')).toBe(false);
+    expect(pool.previewCache.has('wood|/api/buildings/beta/textures/wood.png')).toBe(true);
+    expect(disposedA).toBe(2);
+    expect(disposedB).toBe(0);
+
+    // Other two cache clearers accept optional urlPrefix cleanly without throwing
+    expect(() => clearParsedGltfCache('/api/buildings/alpha/')).not.toThrow();
+    expect(() => clearPBRImageCache('/api/buildings/alpha/')).not.toThrow();
+    expect(computeBasePBRFromRGBA({ width: 4, height: 4, data: new Uint8ClampedArray(64).fill(128) }, 16).width).toBe(4);
+
+    disposeSharedTexturePool(pool);
+    expect(disposedB).toBe(2);
   });
 });

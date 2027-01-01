@@ -1,5 +1,16 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { Upload, Trash2, RefreshCw, Lock } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Upload,
+  Trash2,
+  RefreshCw,
+  Lock,
+  Sparkles,
+  Dices,
+  Loader2,
+  ChevronDown,
+  ChevronRight,
+  Check,
+} from 'lucide-react';
 import {
   DEFAULT_CUSTOM_TEXTURE_CONFIG,
   applyCustomTextureParamPatch,
@@ -8,6 +19,7 @@ import {
   type MaterialPbrBlendMode,
 } from '../types/blueprint';
 import { useStudioStore, type PBRPreviewMaps } from '../store/studioStore';
+import { generatePBRBuffersFromRGBA } from '../engine/TexturePBRGenerator';
 import { ParamResetButton, isParamModified } from './ParamResetButton';
 import { EditableNumber } from './EditableNumber';
 
@@ -35,6 +47,58 @@ interface TexturePBRPanelProps {
   onEndBatch?: () => void;
 }
 
+type TextureGeneratorPreset = 'medieval' | 'cliffside' | 'medieval_tavern' | 'all';
+
+const TEXTURE_PRESET_OPTIONS: ReadonlyArray<{ id: TextureGeneratorPreset; label: string }> = [
+  { id: 'medieval', label: 'Средневековый набор' },
+  { id: 'cliffside', label: 'Скалы и утёсы' },
+  { id: 'medieval_tavern', label: 'Деревянная таверна' },
+  { id: 'all', label: 'Все наборы' },
+];
+
+interface GenerateTexturesResponse {
+  ok: boolean;
+  textures?: string[];
+  error?: string;
+}
+
+interface AlbedoTextureChip {
+  filename: string;
+  stem: string;
+  url: string;
+  hasSiblingMaps: boolean;
+}
+
+function extractTextureBasename(entry: string): string {
+  const withoutQuery = entry.split('?')[0] ?? entry;
+  const cleaned = withoutQuery.trim().replace(/\\/g, '/');
+  const slashIdx = cleaned.lastIndexOf('/');
+  const rawName = slashIdx >= 0 ? cleaned.slice(slashIdx + 1) : cleaned;
+  try {
+    return decodeURIComponent(rawName);
+  } catch {
+    return rawName;
+  }
+}
+
+function isImageTextureFile(filename: string): boolean {
+  return /\.(?:png|jpe?g|webp)$/i.test(filename);
+}
+
+function isSiblingPbrMap(filename: string): boolean {
+  return /(?:_normal|_orm|_roughness|_ao|_height)\.(?:png|jpe?g|webp)$/i.test(filename);
+}
+
+function buildBuildingTextureUrl(slug: string, filename: string): string {
+  return `/api/buildings/${encodeURIComponent(slug)}/textures/${encodeURIComponent(filename)}`;
+}
+
+function normalizeUrlWithoutQuery(url: string | undefined): string {
+  if (!url) return '';
+  const qIdx = url.indexOf('?');
+  return (qIdx >= 0 ? url.slice(0, qIdx) : url).trim();
+}
+
 function synthesizeThumbnailPreviews(
   img: HTMLImageElement,
   cfg: CustomTextureConfig,
@@ -50,122 +114,36 @@ function synthesizeThumbnailPreviews(
   try {
     sctx.drawImage(img, 0, 0, size, size);
     const { data } = sctx.getImageData(0, 0, size, size);
-    const count = size * size;
-    const lum = new Float32Array(count);
+    const buffers = generatePBRBuffersFromRGBA(
+      { width: size, height: size, data },
+      {
+        normalStrength: cfg.normalStrength,
+        normalInvertY: cfg.normalInvertY,
+        roughnessLevel: cfg.roughnessLevel,
+        roughnessContrast: cfg.roughnessContrast,
+        aoStrength: cfg.aoStrength,
+        maxResolution: size,
+      },
+    );
 
-    for (let i = 0; i < count; i++) {
-      const o = i * 4;
-      lum[i] = (0.299 * data[o] + 0.587 * data[o + 1] + 0.114 * data[o + 2]) / 255;
-    }
-
-    const tmp = new Float32Array(count);
-    const blurred = new Float32Array(count);
-    const rad = 3;
-    for (let y = 0; y < size; y++) {
-      for (let x = 0; x < size; x++) {
-        let sum = 0;
-        for (let dx = -rad; dx <= rad; dx++) {
-          const sx = (x + dx + size) % size;
-          sum += lum[y * size + sx];
-        }
-        tmp[y * size + x] = sum / (rad * 2 + 1);
-      }
-    }
-    for (let y = 0; y < size; y++) {
-      for (let x = 0; x < size; x++) {
-        let sum = 0;
-        for (let dy = -rad; dy <= rad; dy++) {
-          const sy = (y + dy + size) % size;
-          sum += tmp[sy * size + x];
-        }
-        blurred[y * size + x] = sum / (rad * 2 + 1);
-      }
-    }
-
-    const normalBuf = new Uint8ClampedArray(count * 4);
-    const roughBuf = new Uint8ClampedArray(count * 4);
-    const aoBuf = new Uint8ClampedArray(count * 4);
-    const heightBuf = new Uint8ClampedArray(count * 4);
-
-    const ySign = cfg.normalInvertY ? -1 : 1;
-
-    for (let y = 0; y < size; y++) {
-      const ym = (y - 1 + size) % size;
-      const yp = (y + 1) % size;
-      for (let x = 0; x < size; x++) {
-        const xm = (x - 1 + size) % size;
-        const xp = (x + 1) % size;
-        const idx = y * size + x;
-        const o = idx * 4;
-
-        const tl = lum[ym * size + xm];
-        const tc = lum[ym * size + x];
-        const tr = lum[ym * size + xp];
-        const ml = lum[y * size + xm];
-        const mr = lum[y * size + xp];
-        const bl = lum[yp * size + xm];
-        const bc = lum[yp * size + x];
-        const br = lum[yp * size + xp];
-
-        const gx = (3 * tr + 10 * mr + 3 * br - (3 * tl + 10 * ml + 3 * bl)) / 16;
-        const gy = (3 * bl + 10 * bc + 3 * br - (3 * tl + 10 * tc + 3 * tr)) / 16;
-
-        let nx = -gx * cfg.normalStrength;
-        let ny = -gy * cfg.normalStrength * ySign;
-        let nz = 1;
-        const len = Math.hypot(nx, ny, nz) || 1;
-        nx /= len;
-        ny /= len;
-        nz /= len;
-
-        normalBuf[o] = Math.round((nx * 0.5 + 0.5) * 255);
-        normalBuf[o + 1] = Math.round((ny * 0.5 + 0.5) * 255);
-        normalBuf[o + 2] = Math.round((nz * 0.5 + 0.5) * 255);
-        normalBuf[o + 3] = 255;
-
-        const l = lum[idx];
-        const rough = Math.max(
-          0.12,
-          Math.min(1, cfg.roughnessLevel + (0.5 - l) * 0.35 * cfg.roughnessContrast),
-        );
-        const rByte = Math.round(rough * 255);
-        roughBuf[o] = rByte;
-        roughBuf[o + 1] = rByte;
-        roughBuf[o + 2] = rByte;
-        roughBuf[o + 3] = 255;
-
-        const cavity = Math.max(0, blurred[idx] - l);
-        const ao = Math.max(0.2, Math.min(1, 1 - cavity * 2.2 * cfg.aoStrength));
-        const aByte = Math.round(ao * 255);
-        aoBuf[o] = aByte;
-        aoBuf[o + 1] = aByte;
-        aoBuf[o + 2] = aByte;
-        aoBuf[o + 3] = 255;
-
-        const hByte = Math.round(l * 255);
-        heightBuf[o] = hByte;
-        heightBuf[o + 1] = hByte;
-        heightBuf[o + 2] = hByte;
-        heightBuf[o + 3] = 255;
-      }
-    }
+    const outCanvas = document.createElement('canvas');
+    outCanvas.width = buffers.width;
+    outCanvas.height = buffers.height;
+    const outCtx = outCanvas.getContext('2d');
+    if (!outCtx) return null;
 
     const toDataUrl = (buf: Uint8ClampedArray): string => {
-      const c = document.createElement('canvas');
-      c.width = size;
-      c.height = size;
-      const ctx = c.getContext('2d')!;
-      const imgData = ctx.createImageData(size, size);
+      const imgData = outCtx.createImageData(buffers.width, buffers.height);
       imgData.data.set(buf);
-      ctx.putImageData(imgData, 0, 0);
-      return c.toDataURL('image/png');
+      outCtx.putImageData(imgData, 0, 0);
+      return outCanvas.toDataURL('image/png');
     };
 
     return {
-      normal: toDataUrl(normalBuf),
-      roughness: toDataUrl(roughBuf),
-      ao: toDataUrl(aoBuf),
-      height: toDataUrl(heightBuf),
+      normal: toDataUrl(buffers.normal),
+      roughness: toDataUrl(buffers.roughness),
+      ao: toDataUrl(buffers.ao),
+      height: toDataUrl(buffers.heightMap),
     };
   } catch {
     return null;
@@ -282,13 +260,63 @@ export const TexturePBRPanel: React.FC<TexturePBRPanelProps> = React.memo(({
   const [dragging, setDragging] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [localPreviews, setLocalPreviews] = useState<PBRPreviewMaps | null>(null);
+  const [generatorOpen, setGeneratorOpen] = useState(false);
+  const [genPreset, setGenPreset] = useState<TextureGeneratorPreset>('medieval');
+  const [genSeed, setGenSeed] = useState<number>(42);
+  const [paletteFromAnalysis, setPaletteFromAnalysis] = useState<boolean>(true);
+  const [generating, setGenerating] = useState<boolean>(false);
+  const [generatedFiles, setGeneratedFiles] = useState<string[]>([]);
+  const [thumbRevision, setThumbRevision] = useState<number>(0);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const loadedImageRef = useRef<{ url: string; img: HTMLImageElement } | null>(null);
+
+  const activeSlug = useStudioStore((s) => s.activeSlug);
+  const bridgeConnected = useStudioStore((s) => s.bridgeStatus.connected);
+  const portableMode = useStudioStore((s) => s.portableMode);
+  const buildingTextures = useStudioStore((s) => s.textures);
+  const sceneController = useStudioStore((s) => s.sceneController);
+  const pushToast = useStudioStore((s) => s.pushToast);
 
   const storePreviews = useStudioStore((s) => s.pbrPreviews);
   const storePreviewUrls = useStudioStore(
     (s) => (s as { pbrPreviewTextureUrls?: Record<string, string> }).pbrPreviewTextureUrls,
   );
+
+  const canGenerateTextures = bridgeConnected && !portableMode && Boolean(activeSlug);
+
+  useEffect(() => {
+    setGeneratedFiles([]);
+    setThumbRevision(0);
+  }, [activeSlug]);
+
+  const albedoChips = useMemo<AlbedoTextureChip[]>(() => {
+    if (!activeSlug) return [];
+    const seen = new Set<string>();
+    const combined: string[] = [];
+    for (const raw of [...generatedFiles, ...buildingTextures]) {
+      const base = extractTextureBasename(raw);
+      if (!base) continue;
+      const lower = base.toLowerCase();
+      if (seen.has(lower)) continue;
+      seen.add(lower);
+      combined.push(base);
+    }
+
+    const chips: AlbedoTextureChip[] = [];
+    for (const filename of combined) {
+      if (!isImageTextureFile(filename) || isSiblingPbrMap(filename)) continue;
+      const stem = filename.replace(/\.(?:png|jpe?g|webp)$/i, '');
+      const hasNormal = seen.has(`${stem}_normal.png`.toLowerCase());
+      const hasOrm = seen.has(`${stem}_orm.png`.toLowerCase());
+      chips.push({
+        filename,
+        stem,
+        url: buildBuildingTextureUrl(activeSlug, filename),
+        hasSiblingMaps: hasNormal && hasOrm,
+      });
+    }
+    return chips;
+  }, [activeSlug, generatedFiles, buildingTextures]);
 
   const matchedStorePreviews: PBRPreviewMaps | undefined = (() => {
     if (!texture?.url) return undefined;
@@ -388,6 +416,91 @@ export const TexturePBRPanel: React.FC<TexturePBRPanelProps> = React.memo(({
       setUploading(false);
     }
   };
+
+  const handleGenerateTextures = async () => {
+    if (!activeSlug || !canGenerateTextures || generating) return;
+    setGenerating(true);
+    try {
+      const normalizedSeed = Number.isFinite(genSeed) ? Math.max(0, Math.round(genSeed)) : 42;
+      const res = await fetch(
+        `/api/buildings/${encodeURIComponent(activeSlug)}/generate-textures`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            preset: genPreset,
+            size: 512,
+            seed: normalizedSeed,
+            paletteFromAnalysis,
+          }),
+        },
+      );
+
+      let data: GenerateTexturesResponse | null = null;
+      try {
+        data = (await res.json()) as GenerateTexturesResponse;
+      } catch {
+        data = null;
+      }
+
+      if (!res.ok || !data?.ok) {
+        pushToast(
+          'error',
+          data?.error || `Ошибка генерации PBR-текстур (HTTP ${res.status})`,
+        );
+        return;
+      }
+
+      const rawList = Array.isArray(data.textures) ? data.textures : [];
+      const basenames = rawList
+        .map((entry) => extractTextureBasename(String(entry)))
+        .filter((name) => Boolean(name));
+
+      const mergedSet = new Set<string>(useStudioStore.getState().textures);
+      for (const name of basenames) mergedSet.add(name);
+      const mergedTextures = Array.from(mergedSet);
+
+      sceneController?.setAvailableTextures?.(activeSlug, mergedTextures);
+      sceneController?.invalidateAssetCaches?.(
+        `/api/buildings/${encodeURIComponent(activeSlug)}/textures/`,
+      );
+      useStudioStore.setState({ textures: mergedTextures });
+
+      setGeneratedFiles(basenames);
+      setThumbRevision(Date.now());
+
+      const albedoCount = basenames.filter(
+        (name) => isImageTextureFile(name) && !isSiblingPbrMap(name),
+      ).length;
+      pushToast(
+        'success',
+        albedoCount > 0
+          ? `Сгенерировано PBR-наборов: ${albedoCount} (512px)`
+          : 'PBR-текстуры успешно сгенерированы (512px)',
+      );
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Сетевая ошибка';
+      pushToast('error', `Не удалось сгенерировать текстуры: ${msg}`);
+    } finally {
+      setGenerating(false);
+    }
+  };
+
+  const handleApplyAlbedoChip = (chip: AlbedoTextureChip) => {
+    onChangeTexture({
+      ...DEFAULT_CUSTOM_TEXTURE_CONFIG,
+      ...(texture ?? {}),
+      url: chip.url,
+    });
+    pushToast(
+      'success',
+      chip.hasSiblingMaps
+        ? `Назначена PBR-текстура «${chip.stem}» (Albedo + Normal + ORM)`
+        : `Назначена текстура «${chip.stem}»`,
+    );
+  };
+
+  const activeTexturePath = normalizeUrlWithoutQuery(texture?.url);
 
   const patchTextureParam = (patch: CustomTextureParamPatch) => {
     if (!texture) return;
@@ -496,6 +609,170 @@ export const TexturePBRPanel: React.FC<TexturePBRPanelProps> = React.memo(({
               </div>
             </div>
           </div>
+
+          {/* Built-in Height-First PBR Texture Generator */}
+          {canGenerateTextures && (
+            <div className="rounded-lg bg-[#111317] border border-white/[0.08] overflow-hidden">
+              <button
+                type="button"
+                onClick={() => setGeneratorOpen((v) => !v)}
+                aria-expanded={generatorOpen}
+                className="w-full px-3 py-2 flex items-center justify-between gap-2 text-left hover:bg-[#181b21] transition-colors duration-150 cursor-pointer"
+              >
+                <span className="flex items-center gap-1.5 min-w-0">
+                  <Sparkles className="w-3.5 h-3.5 text-[#4d88ff] shrink-0" strokeWidth={1.7} />
+                  <span className="text-[13px] font-medium text-[#f3f5f8] truncate">
+                    Генератор PBR-текстур (Height-First)
+                  </span>
+                </span>
+                <span className="flex items-center gap-1.5 shrink-0">
+                  {albedoChips.length > 0 && (
+                    <span className="px-1.5 py-0.5 rounded bg-[#1f232b] text-[13px] text-[#9aa3b2] leading-none">
+                      {albedoChips.length}
+                    </span>
+                  )}
+                  {generatorOpen ? (
+                    <ChevronDown className="w-3.5 h-3.5 text-[#9aa3b2]" strokeWidth={1.6} />
+                  ) : (
+                    <ChevronRight className="w-3.5 h-3.5 text-[#9aa3b2]" strokeWidth={1.6} />
+                  )}
+                </span>
+              </button>
+
+              {generatorOpen && (
+                <div className="px-3 pb-3 pt-2 border-t border-white/[0.08] space-y-2.5 bg-[#181b21]/50">
+                  <div className="space-y-1">
+                    <label
+                      htmlFor={`pbr-preset-${targetKey}`}
+                      className="block text-[13px] text-[#9aa3b2]"
+                    >
+                      Набор материалов
+                    </label>
+                    <select
+                      id={`pbr-preset-${targetKey}`}
+                      value={genPreset}
+                      onChange={(e) => setGenPreset(e.target.value as TextureGeneratorPreset)}
+                      disabled={generating}
+                      className="w-full h-8 px-2 rounded-md bg-[#111317] border border-white/[0.08] text-[13px] text-[#f3f5f8] focus:outline-none focus:border-[#4d88ff] disabled:opacity-50"
+                    >
+                      {TEXTURE_PRESET_OPTIONS.map((opt) => (
+                        <option key={opt.id} value={opt.id} className="bg-[#181b21] text-[#f3f5f8]">
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <label
+                      htmlFor={`pbr-seed-${targetKey}`}
+                      className="text-[13px] text-[#9aa3b2] shrink-0"
+                    >
+                      Сид
+                    </label>
+                    <input
+                      id={`pbr-seed-${targetKey}`}
+                      type="number"
+                      min={0}
+                      max={999999}
+                      step={1}
+                      value={genSeed}
+                      disabled={generating}
+                      onChange={(e) => {
+                        const parsed = parseInt(e.target.value, 10);
+                        setGenSeed(Number.isFinite(parsed) ? Math.max(0, parsed) : 0);
+                      }}
+                      className="flex-1 min-w-0 h-8 px-2 rounded-md bg-[#111317] border border-white/[0.08] text-[13px] text-[#f3f5f8] focus:outline-none focus:border-[#4d88ff] disabled:opacity-50"
+                    />
+                    <button
+                      type="button"
+                      disabled={generating}
+                      onClick={() => setGenSeed(Math.floor(Math.random() * 9999) + 1)}
+                      title="Случайный сид"
+                      aria-label="Случайный сид"
+                      className="h-8 w-8 rounded-md flex items-center justify-center bg-[#111317] border border-white/[0.08] text-[#9aa3b2] hover:text-[#f3f5f8] hover:bg-[#1f232b] transition-colors duration-150 disabled:opacity-50 cursor-pointer shrink-0"
+                    >
+                      <Dices className="w-3.5 h-3.5" strokeWidth={1.6} />
+                    </button>
+                  </div>
+
+                  <label className="flex items-center gap-2 text-[13px] text-[#9aa3b2] cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={paletteFromAnalysis}
+                      disabled={generating}
+                      onChange={(e) => setPaletteFromAnalysis(e.target.checked)}
+                      className="studio-check"
+                    />
+                    <span className="leading-snug">Из палитры референса (analysis.json)</span>
+                  </label>
+
+                  <button
+                    type="button"
+                    disabled={generating}
+                    onClick={() => void handleGenerateTextures()}
+                    className="w-full h-8 px-3 rounded-md bg-[#272c36] hover:bg-[#323846] border border-white/[0.10] text-[13px] font-medium text-[#f3f5f8] flex items-center justify-center gap-1.5 transition-colors duration-150 disabled:opacity-50 cursor-pointer"
+                  >
+                    {generating ? (
+                      <>
+                        <Loader2 className="w-3.5 h-3.5 animate-spin text-[#4d88ff]" strokeWidth={1.8} />
+                        <span>Генерация 512px PBR...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Sparkles className="w-3.5 h-3.5 text-[#4d88ff]" strokeWidth={1.7} />
+                        <span>Сгенерировать 512px PBR</span>
+                      </>
+                    )}
+                  </button>
+
+                  {albedoChips.length > 0 && (
+                    <div className="pt-2 border-t border-white/[0.08] space-y-1.5">
+                      <div className="text-[13px] text-[#9aa3b2]">
+                        Доступные текстуры (клик для назначения):
+                      </div>
+                      <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto pr-0.5">
+                        {albedoChips.map((chip) => {
+                          const isSelected = activeTexturePath === chip.url;
+                          const previewSrc = thumbRevision
+                            ? `${chip.url}?v=${thumbRevision}`
+                            : chip.url;
+                          return (
+                            <button
+                              key={chip.filename}
+                              type="button"
+                              onClick={() => handleApplyAlbedoChip(chip)}
+                              title={
+                                chip.hasSiblingMaps
+                                  ? `${chip.filename} (Albedo + Normal + ORM)`
+                                  : chip.filename
+                              }
+                              className={`inline-flex items-center gap-1.5 pl-1 pr-2 py-1 rounded-md border text-[13px] transition-colors duration-150 cursor-pointer max-w-full ${
+                                isSelected
+                                  ? 'bg-[#272c36] border-[#4d88ff] text-[#f3f5f8]'
+                                  : 'bg-[#111317] border-white/[0.08] text-[#9aa3b2] hover:text-[#f3f5f8] hover:border-white/[0.20]'
+                              }`}
+                            >
+                              <img
+                                src={previewSrc}
+                                alt={chip.stem}
+                                loading="lazy"
+                                className="w-5 h-5 rounded-sm object-cover shrink-0 bg-[#1f232b]"
+                              />
+                              <span className="truncate max-w-[130px]">{chip.stem}</span>
+                              {isSelected && (
+                                <Check className="w-3.5 h-3.5 text-[#4d88ff] shrink-0" strokeWidth={2} />
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
         </>
       )}
 

@@ -1,13 +1,13 @@
-# sxz simple builder (`v0.8.1`) — Project Guide
+# sxz simple builder (`v0.8.2`) — Project Guide
 
 ## Stack & Layout (Zero Python, 100% Node.js + Sculta)
 - **Frontend / 3D Engine:** React 19, TypeScript, Vite 8, Tailwind CSS 4, Three.js (`0.187`), `postprocessing`, `n8ao`, Zustand, Zod (`src/`).
-- **Local Bridge & MCP Server:** Express 5 + WebSocket + Chokidar (`server/`), MCP SDK stdio server with 15 tools + headless WebGL2 renderer (`mcp-server/`).
+- **Local Bridge & MCP Server:** Express 5 + WebSocket (localhost `Origin`-guarded, live hot-reload for `blueprint.json`, `assets/*.glb`, `textures/*.png`, REST `/generate-textures`, `/compare-reference`, `.png/.glb/.json` `/api/exports`) + Chokidar (`server/`), MCP SDK stdio server with 21 tools (incl. `scatter_ivy`, `delete_building`, `run_sculta_build`, `analyze_reference`, `compare_views`, `generate_pbr_textures`, `returnImage: true`) + headless WebGL2 renderer (`mcp-server/`).
 - **Default 3D Authoring Stack (`Sculta → Node GLB Pipeline → sxz`, 100% MIT, Zero Python):**
   - `tools/sculta/sculta.exe` (`v0.6.0`): single-binary Rust headless CAD engine for fast parametric modeling (`sculta/<slug>.sculta` → watertight GLB + quad preview in ~15–150 ms, 0 GPU).
-  - `scripts/glb-pipeline.mjs`: zero-dependency pure Node.js GLB post-processor (~300–500 ms) for bottom-center modular splitting, draw-call batching (`−60..80%`), crease-angle normals, watertight/contact QA, and Garland-Heckbert QEM `LOD1/LOD2` generation.
-  - `scripts/generate-textures.mjs`: zero-dependency pure Node.js 512×512 seamless PBR texture generator (`node:zlib`).
-  - `scripts/crop-reference-sheet.mjs`, `scripts/analyze-reference.mjs`, `scripts/compare-views.mjs` (+ `scripts/lib/ref-image-core.mjs`): zero-dependency pure Node.js Stage-0 reference metrology (`sculta_spec`, Lab K-Means++ palette, relief map, tiers/slopes) and Stage-4 visual comparator (Silhouette IoU, Internal Edge Alignment, per-zone CIE Lab ΔE, `actionable_hints`, `--single-ref`).
+  - `scripts/glb-pipeline.mjs`: zero-dependency pure Node.js GLB post-processor (~300–500 ms) for bottom-center modular splitting (`--spec` or `--auto-spec`, optional `--emit-blueprint`), draw-call batching (`−60..80%`), crease-angle normals, surface-to-surface watertight/contact QA, and Garland-Heckbert QEM `LOD1/LOD2` generation.
+  - `scripts/generate-textures.mjs`: zero-dependency pure Node.js 512×512 seamless PBR texture generator (`node:zlib`, lossless PNG Paeth Filter 4).
+  - `scripts/crop-reference-sheet.mjs`, `scripts/analyze-reference.mjs`, `scripts/compare-views.mjs` (+ `scripts/lib/ref-image-core.mjs`): zero-dependency pure Node.js Stage-0 reference metrology (`--layout` auto-gutters, `sculta_spec`, Lab K-Means++ palette, relief map, tiers/slopes) and Stage-4 visual comparator (`--render-prefix`, Silhouette IoU, Internal Edge Alignment, per-zone CIE Lab ΔE, `actionable_hints`, `--single-ref`).
   - `sxz`: 3-layer PBR/stylized renderer, interactive Outliner modules (`glb_mesh` + native `lods`), artistic terminator/bloom lighting, plus native `foliage_scatter`, `ivy_scatter`, `stylized_tree`, `water_surface`, `light_glow`, `particle_vfx`.
 
 ## Core Commands (Windows PowerShell 5.1)

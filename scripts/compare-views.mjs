@@ -10,7 +10,7 @@
  *
  * Modes:
  *   1) Multi-view turnaround comparison:
- *      node scripts/compare-views.mjs <ref_dir> <render_dir> <out_png> [--views front,rear,left,right,top] [--cell-h 380] [--json-out metrics.json]
+ *      node scripts/compare-views.mjs <ref_dir> <render_dir> <out_png> [--views front,rear,left,right,top] [--render-prefix <prefix>] [--cell-h 380] [--json-out metrics.json]
  *   2) Single-image 3/4 concept art comparison:
  *      node scripts/compare-views.mjs --single-ref <ref_img> <render_img> <out_png> [--label hero] [--cell-h 420] [--json-out metrics.json]
  */
@@ -141,7 +141,7 @@ function main() {
   if (positionals.length < 3 || flags.help) {
     console.error(
       'Usage:\n' +
-      '  node scripts/compare-views.mjs <ref_dir> <render_dir> <out_png> [--views front,rear,left,right,top] [--cell-h 380] [--json-out metrics.json]\n' +
+      '  node scripts/compare-views.mjs <ref_dir> <render_dir> <out_png> [--views front,rear,left,right,top] [--render-prefix <prefix>] [--cell-h 380] [--json-out metrics.json]\n' +
       '  node scripts/compare-views.mjs --single-ref <ref_img> <render_img> <out_png> [--label hero] [--cell-h 420] [--json-out metrics.json]',
     );
     process.exit(flags.help ? 0 : 1);
@@ -172,6 +172,9 @@ function main() {
   } else {
     const refDir = positionals[0];
     const renDir = positionals[1];
+    const renderPrefix = typeof flags['render-prefix'] === 'string'
+      ? flags['render-prefix'].trim().replace(/_+$/, '')
+      : '';
     const views = String(flags.views || 'front,rear,left,right,top')
       .split(',')
       .map((s) => s.trim())
@@ -179,8 +182,15 @@ function main() {
 
     for (const view of views) {
       const refPath = path.join(refDir, `${view}.png`);
-      const renPath = path.join(renDir, `${view}.png`);
-      if (!fs.existsSync(refPath) || !fs.existsSync(renPath)) continue;
+      if (!fs.existsSync(refPath)) continue;
+      let renPath = path.join(renDir, `${view}.png`);
+      if (renderPrefix) {
+        const prefixedPath = path.join(renDir, `${renderPrefix}_${view}.png`);
+        if (fs.existsSync(prefixedPath)) {
+          renPath = prefixedPath;
+        }
+      }
+      if (!fs.existsSync(renPath)) continue;
       const { row, metrics } = comparePair(view, refPath, renPath, cellH, stripShadow);
       metricsReport.views[view] = metrics;
       metricsReport.actionable_hints.push(...metrics.actionable_hints);
@@ -190,8 +200,12 @@ function main() {
   }
 
   if (rowsImgs.length === 0) {
-    console.log('No matching views found to compare.');
-    return;
+    console.error(
+      `Error: No matching views found to compare between "${positionals[0]}" and "${positionals[1]}"` +
+      (flags['render-prefix'] ? ` (render-prefix: "${flags['render-prefix']}")` : '') +
+      '.',
+    );
+    process.exit(1);
   }
 
   const viewValues = Object.values(metricsReport.views);

@@ -2406,8 +2406,66 @@ export interface SharedTexturePool {
   buildingDeformGlobals: SharedBuildingDeformGlobals;
 }
 
+interface PbrCacheContainer {
+  sharedPbrByUrl: Map<string, SharedPbrBundle>;
+  imagePromiseCache: Map<string, Promise<HTMLImageElement>>;
+  previewCache: Map<string, GeneratedPBRPreviewUrls>;
+}
+
+const activePbrCacheContainers = new Set<PbrCacheContainer>();
+
+function clearPbrCacheContainer(container: PbrCacheContainer, urlPrefix?: string): void {
+  if (!urlPrefix) {
+    for (const shared of container.sharedPbrByUrl.values()) {
+      shared.albedoTexture.dispose();
+      shared.pbr.dispose();
+    }
+    container.sharedPbrByUrl.clear();
+    container.imagePromiseCache.clear();
+    container.previewCache.clear();
+    return;
+  }
+
+  for (const [url, shared] of Array.from(container.sharedPbrByUrl.entries())) {
+    if (url.startsWith(urlPrefix)) {
+      container.sharedPbrByUrl.delete(url);
+      shared.albedoTexture.dispose();
+      shared.pbr.dispose();
+    }
+  }
+  for (const url of Array.from(container.imagePromiseCache.keys())) {
+    if (url.startsWith(urlPrefix)) {
+      container.imagePromiseCache.delete(url);
+    }
+  }
+  for (const pk of Array.from(container.previewCache.keys())) {
+    const sep = pk.indexOf('|');
+    const url = sep >= 0 ? pk.slice(sep + 1) : pk;
+    if (url.startsWith(urlPrefix)) {
+      container.previewCache.delete(pk);
+    }
+  }
+}
+
+/**
+ * Disposes and removes cached GPU PBR texture bundles (plus associated image promise
+ * and thumbnail preview entries) matching `urlPrefix` (or all entries when omitted).
+ */
+export function clearSharedPbrCache(
+  urlPrefix?: string,
+  pool?: SharedTexturePool,
+): void {
+  if (pool) {
+    clearPbrCacheContainer(pool, urlPrefix);
+    return;
+  }
+  for (const container of activePbrCacheContainers) {
+    clearPbrCacheContainer(container, urlPrefix);
+  }
+}
+
 export function createSharedTexturePool(): SharedTexturePool {
-  return {
+  const pool: SharedTexturePool = {
     sharedPbrByUrl: new Map(),
     imagePromiseCache: new Map(),
     previewCache: new Map(),
@@ -2421,16 +2479,13 @@ export function createSharedTexturePool(): SharedTexturePool {
       paramsC: { value: new THREE.Vector4(0, 0, 0, 1) },
     },
   };
+  activePbrCacheContainers.add(pool);
+  return pool;
 }
 
 export function disposeSharedTexturePool(pool: SharedTexturePool): void {
-  for (const shared of pool.sharedPbrByUrl.values()) {
-    shared.albedoTexture.dispose();
-    shared.pbr.dispose();
-  }
-  pool.sharedPbrByUrl.clear();
-  pool.imagePromiseCache.clear();
-  pool.previewCache.clear();
+  activePbrCacheContainers.delete(pool);
+  clearPbrCacheContainer(pool);
 }
 
 export interface PlaceholderPBRMaps {
@@ -2528,6 +2583,7 @@ export class StylizedMaterialLibrary {
   private readonly imagePromiseCache: Map<string, Promise<HTMLImageElement>>;
   private readonly previewCache: Map<string, GeneratedPBRPreviewUrls>;
   private readonly ownsSharedPool: boolean;
+  private readonly ownedPbrCacheContainer: PbrCacheContainer | null;
   private readonly requestedPreviewTargets = new Set<string>();
   private readonly pendingTextureLoads = new Set<Promise<void>>();
   private availableTextures: { slug: string; files: Set<string> } | null = null;
@@ -2622,6 +2678,7 @@ export class StylizedMaterialLibrary {
       this.buildingRotCS = sharedPool.buildingRotCS;
       this.buildingDeformGlobals = sharedPool.buildingDeformGlobals;
       this.ownsSharedPool = false;
+      this.ownedPbrCacheContainer = null;
     } else {
       this.sharedPbrByUrl = new Map();
       this.imagePromiseCache = new Map();
@@ -2636,6 +2693,12 @@ export class StylizedMaterialLibrary {
         paramsC: { value: new THREE.Vector4(0, 0, 0, 1) },
       };
       this.ownsSharedPool = true;
+      this.ownedPbrCacheContainer = {
+        sharedPbrByUrl: this.sharedPbrByUrl,
+        imagePromiseCache: this.imagePromiseCache,
+        previewCache: this.previewCache,
+      };
+      activePbrCacheContainers.add(this.ownedPbrCacheContainer);
     }
   }
 
@@ -3890,13 +3953,18 @@ gl_Position = projectionMatrix * mvPosition;`,
     this.materialCache.clear();
 
     if (this.ownsSharedPool) {
-      for (const shared of this.sharedPbrByUrl.values()) {
-        shared.albedoTexture.dispose();
-        shared.pbr.dispose();
+      if (this.ownedPbrCacheContainer) {
+        activePbrCacheContainers.delete(this.ownedPbrCacheContainer);
+        clearPbrCacheContainer(this.ownedPbrCacheContainer);
+      } else {
+        for (const shared of this.sharedPbrByUrl.values()) {
+          shared.albedoTexture.dispose();
+          shared.pbr.dispose();
+        }
+        this.sharedPbrByUrl.clear();
+        this.imagePromiseCache.clear();
+        this.previewCache.clear();
       }
-      this.sharedPbrByUrl.clear();
-      this.imagePromiseCache.clear();
-      this.previewCache.clear();
     }
 
     for (const dm of this.deformDepthMaterialCache.values()) {

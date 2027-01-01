@@ -9,10 +9,127 @@ import {
   Pin,
   PinOff,
   GripHorizontal,
+  GitCompareArrows,
+  Loader2,
+  ChevronDown,
+  ChevronRight,
 } from 'lucide-react';
 import { useStudioStore } from '../store/studioStore';
 import { ParamResetButton, isParamModified } from './ParamResetButton';
 import { EditableNumber } from './EditableNumber';
+
+interface CompareHint {
+  target: string;
+  severity: string;
+  message: string;
+}
+
+interface CompareViewMetrics {
+  iou_pct: number;
+  edge_alignment_pct?: number;
+  color_delta_e?: number;
+}
+
+interface CompareMetrics {
+  mean_iou_pct?: number;
+  mean_edge_alignment_pct?: number;
+  mean_color_delta_e?: number;
+  views?: Record<string, CompareViewMetrics>;
+  actionable_hints?: CompareHint[];
+}
+
+interface CompareReferenceResponse {
+  ok: boolean;
+  refFile?: string;
+  overlayDataUrl?: string;
+  metrics?: CompareMetrics;
+  error?: string;
+}
+
+type CompareViewMode = 'front' | 'rear' | 'left' | 'right' | 'top' | 'viewport';
+
+const COMPARE_VIEW_OPTIONS: Array<{ id: CompareViewMode; label: string }> = [
+  { id: 'front', label: 'Фронт' },
+  { id: 'rear', label: 'Сзади' },
+  { id: 'left', label: 'Слева' },
+  { id: 'right', label: 'Справа' },
+  { id: 'top', label: 'Сверху' },
+  { id: 'viewport', label: 'Кадр' },
+];
+
+interface ResolvedDiffResult {
+  refFile: string | null;
+  viewLabel: string;
+  overlayDataUrl: string | null;
+  iouPct: number | null;
+  edgePct: number | null;
+  deltaE: number | null;
+  hints: CompareHint[];
+}
+
+function asFiniteNumber(v: unknown): number | null {
+  return typeof v === 'number' && Number.isFinite(v) ? v : null;
+}
+
+function resolveDiffResult(data: CompareReferenceResponse, viewLabel: string): ResolvedDiffResult {
+  const m = data.metrics;
+  const views = m?.views ? Object.values(m.views) : [];
+  const firstView = views.length > 0 ? views[0] : undefined;
+
+  const iouPct = asFiniteNumber(m?.mean_iou_pct) ?? asFiniteNumber(firstView?.iou_pct);
+  const edgePct =
+    asFiniteNumber(m?.mean_edge_alignment_pct) ?? asFiniteNumber(firstView?.edge_alignment_pct);
+  const deltaE =
+    asFiniteNumber(m?.mean_color_delta_e) ?? asFiniteNumber(firstView?.color_delta_e);
+
+  const rawHints = Array.isArray(m?.actionable_hints) ? m.actionable_hints : [];
+  const hints: CompareHint[] = rawHints
+    .filter(
+      (h): h is CompareHint =>
+        Boolean(h) && typeof h.message === 'string' && h.message.trim().length > 0,
+    )
+    .slice(0, 3);
+
+  return {
+    refFile: typeof data.refFile === 'string' ? data.refFile : null,
+    viewLabel,
+    overlayDataUrl:
+      typeof data.overlayDataUrl === 'string' && data.overlayDataUrl.length > 0
+        ? data.overlayDataUrl
+        : null,
+    iouPct,
+    edgePct,
+    deltaE,
+    hints,
+  };
+}
+
+function getHigherBetterTone(value: number, goodThreshold: number, warnThreshold: number): string {
+  if (value >= goodThreshold) {
+    return 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30';
+  }
+  if (value >= warnThreshold) {
+    return 'bg-amber-500/15 text-amber-300 border-amber-500/30';
+  }
+  return 'bg-rose-500/15 text-rose-300 border-rose-500/30';
+}
+
+function getLowerBetterTone(value: number, goodThreshold: number, warnThreshold: number): string {
+  if (value <= goodThreshold) {
+    return 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30';
+  }
+  if (value <= warnThreshold) {
+    return 'bg-amber-500/15 text-amber-300 border-amber-500/30';
+  }
+  return 'bg-rose-500/15 text-rose-300 border-rose-500/30';
+}
+
+function getHintDotClass(severity: string): string {
+  const norm = severity.toLowerCase();
+  if (norm === 'high' || norm === 'error' || norm === 'critical') return 'bg-rose-400';
+  if (norm === 'medium' || norm === 'warn' || norm === 'warning') return 'bg-amber-400';
+  return 'bg-sky-400';
+}
 
 interface RefWindowLayout {
   x: number;
@@ -65,6 +182,11 @@ export const ReferencePreview: React.FC = React.memo(() => {
   const [draggingFile, setDraggingFile] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [activeDrag, setActiveDrag] = useState<'move' | 'resize' | null>(null);
+  const [comparing, setComparing] = useState(false);
+  const [compareView, setCompareView] = useState<CompareViewMode>('front');
+  const [diffResult, setDiffResult] = useState<ResolvedDiffResult | null>(null);
+  const [viewMode, setViewMode] = useState<'reference' | 'diff'>('reference');
+  const [hintsOpen, setHintsOpen] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const cardRef = useRef<HTMLDivElement>(null);
@@ -83,9 +205,29 @@ export const ReferencePreview: React.FC = React.memo(() => {
 
   const open = useStudioStore((s) => s.referencePreviewOpen);
   const referenceUrl = useStudioStore((s) => s.referenceUrl);
+  const activeSlug = useStudioStore((s) => s.activeSlug);
+  const bridgeConnected = useStudioStore((s) => s.bridgeStatus.connected);
+  const portableMode = useStudioStore((s) => s.portableMode);
+  const sceneController = useStudioStore((s) => s.sceneController);
+  const cameraPreset = useStudioStore((s) => s.studioState?.camera.preset ?? 'trimetric_25_50');
+  const pushToast = useStudioStore((s) => s.pushToast);
   const setOpen = useStudioStore((s) => s.setReferencePreviewOpen);
   const uploadReferenceImage = useStudioStore((s) => s.uploadReferenceImage);
   const clearReferenceImage = useStudioStore((s) => s.clearReferenceImage);
+
+  const canCompare =
+    bridgeConnected &&
+    !portableMode &&
+    Boolean(activeSlug) &&
+    Boolean(sceneController) &&
+    Boolean(referenceUrl);
+
+  // Clear stale diff results when active building or reference changes
+  useEffect(() => {
+    setDiffResult(null);
+    setViewMode('reference');
+    setHintsOpen(false);
+  }, [activeSlug, referenceUrl]);
 
   // Persist layout across reloads
   useEffect(() => {
@@ -201,6 +343,72 @@ export const ReferencePreview: React.FC = React.memo(() => {
     }
   };
 
+  const handleCompareReference = async (overrideView?: CompareViewMode) => {
+    if (!canCompare || !activeSlug || !sceneController || comparing) return;
+    const targetView = overrideView ?? compareView;
+    const viewLabel =
+      COMPARE_VIEW_OPTIONS.find((opt) => opt.id === targetView)?.label ?? targetView;
+    setComparing(true);
+    try {
+      const renderDataUrl =
+        targetView === 'viewport'
+          ? await sceneController.exportPng({
+              resolution: 512,
+              includeGroundShadow: false,
+              framing: 'autofit',
+              marginRatio: 0.06,
+              enforceLockedAngle: false,
+              cameraPreset,
+            })
+          : await sceneController.capturePreview(512, targetView, true);
+
+      const res = await fetch(
+        `/api/buildings/${encodeURIComponent(activeSlug)}/compare-reference`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            renderDataUrl,
+            view: targetView,
+            stripShadow: targetView === 'viewport',
+            label: targetView,
+          }),
+        },
+      );
+
+      let data: CompareReferenceResponse | null = null;
+      try {
+        data = (await res.json()) as CompareReferenceResponse;
+      } catch {
+        data = null;
+      }
+
+      if (!res.ok || !data?.ok) {
+        pushToast(
+          'error',
+          data?.error || `Ошибка сравнения с референсом (HTTP ${res.status})`,
+        );
+        return;
+      }
+
+      const resolved = resolveDiffResult(data, viewLabel);
+      setDiffResult(resolved);
+      setViewMode(resolved.overlayDataUrl ? 'diff' : 'reference');
+      setHintsOpen(false);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Сетевая ошибка';
+      pushToast('error', `Не удалось выполнить сравнение: ${msg}`);
+    } finally {
+      setComparing(false);
+    }
+  };
+
+  const clearDiff = () => {
+    setDiffResult(null);
+    setViewMode('reference');
+    setHintsOpen(false);
+  };
+
   const isExpanded = layout.width >= 340;
   const toggleQuickSize = () => {
     setLayout((prev) =>
@@ -275,6 +483,28 @@ export const ReferencePreview: React.FC = React.memo(() => {
         </span>
 
         <div className="flex items-center gap-0.5 shrink-0">
+          {canCompare && (
+            <button
+              type="button"
+              disabled={comparing}
+              onClick={() => void handleCompareReference()}
+              className={`h-6 px-1.5 rounded-md flex items-center gap-1 text-[13px] font-medium transition-colors duration-150 disabled:opacity-50 cursor-pointer ${
+                diffResult
+                  ? 'bg-[#272c36] text-[#4d88ff] hover:text-[#8eb5ff]'
+                  : 'text-[#9aa3b2] hover:text-[#f3f5f8] hover:bg-[#1f232b]'
+              }`}
+              title="Сравнить 3D-вид с референсом (IoU, рёбра, ΔE)"
+              aria-label="Сравнить с референсом"
+            >
+              {comparing ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin text-[#4d88ff] shrink-0" strokeWidth={1.8} />
+              ) : (
+                <GitCompareArrows className="w-3.5 h-3.5 shrink-0" strokeWidth={1.6} />
+              )}
+              <span>{layout.width >= 300 ? 'Сравнить' : 'Diff'}</span>
+            </button>
+          )}
+
           <button
             type="button"
             aria-pressed={layout.pinned}
@@ -363,15 +593,189 @@ export const ReferencePreview: React.FC = React.memo(() => {
       {/* Image Body or Upload Dropzone */}
       {referenceUrl ? (
         <>
+          {canCompare && (
+            <div className="px-2 py-1.5 border-b border-white/[0.08] bg-[#14171d] flex flex-wrap items-center gap-1 shrink-0">
+              <select
+                value={compareView}
+                disabled={comparing}
+                onChange={(e) => {
+                  const next = e.target.value as CompareViewMode;
+                  setCompareView(next);
+                  if (diffResult) {
+                    void handleCompareReference(next);
+                  }
+                }}
+                aria-label="Ракурс для сравнения с референсом"
+                title="Выберите прямой орто-вид (для turnaround-листа) или «Кадр» (для одиночного концепт-арта)"
+                className="h-6 px-1.5 rounded bg-[#111317] border border-white/[0.10] text-[13px] text-[#f3f5f8] outline-none focus:border-[#4d88ff] cursor-pointer"
+              >
+                {COMPARE_VIEW_OPTIONS.map((opt) => (
+                  <option key={opt.id} value={opt.id}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+
+              {diffResult ? (
+                <>
+                  <div className="flex-1 min-w-[140px] grid grid-cols-2 gap-0.5 p-0.5 rounded-md bg-[#111317] border border-white/[0.08]">
+                    <button
+                      type="button"
+                      onClick={() => setViewMode('reference')}
+                      className={`h-6 px-1.5 rounded text-[13px] font-medium transition-colors duration-150 cursor-pointer truncate ${
+                        viewMode === 'reference'
+                          ? 'bg-[#272c36] text-[#f3f5f8]'
+                          : 'text-[#9aa3b2] hover:text-[#f3f5f8]'
+                      }`}
+                    >
+                      Референс
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!diffResult.overlayDataUrl}
+                      onClick={() => setViewMode('diff')}
+                      className={`h-6 px-1.5 rounded text-[13px] font-medium transition-colors duration-150 disabled:opacity-40 cursor-pointer truncate ${
+                        viewMode === 'diff'
+                          ? 'bg-[#272c36] text-[#f3f5f8]'
+                          : 'text-[#9aa3b2] hover:text-[#f3f5f8]'
+                      }`}
+                    >
+                      Diff-оверлей
+                    </button>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={clearDiff}
+                    className="h-6 w-6 rounded-md flex items-center justify-center text-[#9aa3b2] hover:text-[#f3f5f8] hover:bg-[#1f232b] transition-colors duration-150 cursor-pointer shrink-0"
+                    title="Очистить результаты сравнения"
+                    aria-label="Очистить сравнение"
+                  >
+                    <X className="w-3.5 h-3.5" strokeWidth={1.6} />
+                  </button>
+                </>
+              ) : (
+                <span className="text-[13px] text-[#9aa3b2] truncate">
+                  {compareView === 'viewport'
+                    ? 'Сравнит текущий кадр с рефом'
+                    : 'Сравнит прямой орто-вид с рефом'}
+                </span>
+              )}
+            </div>
+          )}
+
           <div className="flex-1 min-h-0 bg-[#111317] flex items-center justify-center overflow-hidden p-1">
             <img
-              src={referenceUrl}
-              alt="Референс здания"
+              src={
+                viewMode === 'diff' && diffResult?.overlayDataUrl
+                  ? diffResult.overlayDataUrl
+                  : referenceUrl
+              }
+              onLoad={(e) => {
+                if (viewMode === 'reference' && !diffResult) {
+                  const el = e.currentTarget;
+                  if (el.naturalWidth > 0 && el.naturalHeight > 0) {
+                    const isTurnaroundSheet = el.naturalWidth / el.naturalHeight >= 1.25;
+                    setCompareView(isTurnaroundSheet ? 'front' : 'viewport');
+                  }
+                }
+              }}
+              alt={viewMode === 'diff' ? 'Diff-оверлей сравнения с референсом' : 'Референс здания'}
               draggable={false}
               style={{ opacity: opacity / 100 }}
               className="w-full h-full object-contain block"
             />
           </div>
+
+          {diffResult && viewMode === 'diff' && (
+            <div className="px-2.5 py-1 border-t border-white/[0.06] bg-[#14171d] flex flex-wrap items-center justify-between gap-1.5 text-[13px] text-[#9aa3b2] shrink-0">
+              <span className="flex items-center gap-2">
+                <span className="inline-flex items-center gap-1">
+                  <span className="w-2 h-2 rounded-full bg-[#3b82f6]" aria-hidden="true" />
+                  <span>не хватает</span>
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <span className="w-2 h-2 rounded-full bg-[#f43f5e]" aria-hidden="true" />
+                  <span>лишний объём</span>
+                </span>
+              </span>
+              {diffResult.refFile && (
+                <span className="truncate text-[#9aa3b2]/80" title={diffResult.refFile}>
+                  {diffResult.viewLabel}: {diffResult.refFile.split('/').pop()}
+                </span>
+              )}
+            </div>
+          )}
+
+          {diffResult &&
+            (diffResult.iouPct !== null ||
+              diffResult.edgePct !== null ||
+              diffResult.deltaE !== null) && (
+              <div className="px-2.5 py-1.5 border-t border-white/[0.08] bg-[#14171d] flex flex-wrap items-center gap-1.5 shrink-0">
+                {diffResult.iouPct !== null && (
+                  <span
+                    className={`px-1.5 py-0.5 rounded border text-[13px] font-medium leading-tight ${getHigherBetterTone(diffResult.iouPct, 80, 65)}`}
+                    title="Совпадение силуэта (Silhouette IoU)"
+                  >
+                    IoU {Math.round(diffResult.iouPct)}%
+                  </span>
+                )}
+                {diffResult.edgePct !== null && (
+                  <span
+                    className={`px-1.5 py-0.5 rounded border text-[13px] font-medium leading-tight ${getHigherBetterTone(diffResult.edgePct, 70, 50)}`}
+                    title="Совпадение внутренних рёбер и деталей"
+                  >
+                    Рёбра {Math.round(diffResult.edgePct)}%
+                  </span>
+                )}
+                {diffResult.deltaE !== null && (
+                  <span
+                    className={`px-1.5 py-0.5 rounded border text-[13px] font-medium leading-tight ${getLowerBetterTone(diffResult.deltaE, 8, 16)}`}
+                    title="Цветовое отклонение CIE Lab ΔE (меньше лучше)"
+                  >
+                    ΔE {diffResult.deltaE.toFixed(1)}
+                  </span>
+                )}
+              </div>
+            )}
+
+          {diffResult && diffResult.hints.length > 0 && (
+            <div className="border-t border-white/[0.08] bg-[#14171d] shrink-0">
+              <button
+                type="button"
+                onClick={() => setHintsOpen((v) => !v)}
+                aria-expanded={hintsOpen}
+                className="w-full px-2.5 py-1.5 flex items-center justify-between gap-2 text-left text-[13px] text-[#9aa3b2] hover:text-[#f3f5f8] hover:bg-[#1f232b]/60 transition-colors duration-150 cursor-pointer"
+              >
+                <span>Подсказки ({diffResult.hints.length})</span>
+                {hintsOpen ? (
+                  <ChevronDown className="w-3.5 h-3.5 shrink-0" strokeWidth={1.6} />
+                ) : (
+                  <ChevronRight className="w-3.5 h-3.5 shrink-0" strokeWidth={1.6} />
+                )}
+              </button>
+              {hintsOpen && (
+                <ul className="px-2.5 pb-2 space-y-1.5 max-h-28 overflow-y-auto">
+                  {diffResult.hints.map((hint, idx) => (
+                    <li
+                      key={`${hint.target}-${idx}`}
+                      className="flex items-start gap-1.5 text-[13px] leading-snug text-[#9aa3b2]"
+                    >
+                      <span
+                        className={`mt-1.5 w-1.5 h-1.5 rounded-full shrink-0 ${getHintDotClass(hint.severity)}`}
+                        aria-hidden="true"
+                      />
+                      <span className="min-w-0 break-words">
+                        {hint.target ? (
+                          <span className="text-[#f3f5f8] font-medium">{hint.target}: </span>
+                        ) : null}
+                        {hint.message}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
 
           <div className="px-3 py-2 border-t border-white/[0.08] flex items-center gap-2 shrink-0 pr-5">
             <span className="text-[13px] text-[#9aa3b2] shrink-0">Прозрачность</span>

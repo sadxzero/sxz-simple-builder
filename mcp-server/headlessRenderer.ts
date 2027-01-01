@@ -1,4 +1,4 @@
-import { spawn, type ChildProcess } from 'node:child_process';
+import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
 import fsSync from 'node:fs';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -167,10 +167,22 @@ export class HeadlessStudioRenderer {
     this.exitHookRegistered = true;
 
     const killSync = () => {
-      try {
-        this.browserProc?.kill();
-      } catch {
-        // ignore
+      const pid = this.browserProc?.pid;
+      if (process.platform === 'win32' && typeof pid === 'number' && pid > 0) {
+        try {
+          execFileSync('taskkill', ['/PID', String(pid), '/T', '/F'], {
+            stdio: 'ignore',
+            windowsHide: true,
+          });
+        } catch {
+          // Process tree may already have exited
+        }
+      } else {
+        try {
+          this.browserProc?.kill();
+        } catch {
+          // ignore
+        }
       }
       if (this.profileDir) {
         try {
@@ -331,6 +343,7 @@ export class HeadlessStudioRenderer {
     const proc = this.browserProc;
     this.browserProc = null;
     if (proc && proc.exitCode === null) {
+      const pid = proc.pid;
       await new Promise<void>((resolve) => {
         let settled = false;
         const finish = () => {
@@ -339,16 +352,52 @@ export class HeadlessStudioRenderer {
           resolve();
         };
         proc.once('exit', finish);
-        try {
-          proc.kill();
-        } catch {
-          finish();
+        if (process.platform === 'win32' && typeof pid === 'number' && pid > 0) {
+          try {
+            const killer = spawn('taskkill', ['/PID', String(pid), '/T', '/F'], {
+              stdio: 'ignore',
+              windowsHide: true,
+            });
+            killer.once('exit', finish);
+            killer.once('error', () => {
+              try {
+                proc.kill();
+              } catch {
+                // ignore
+              }
+              finish();
+            });
+          } catch {
+            try {
+              proc.kill();
+            } catch {
+              // ignore
+            }
+            finish();
+          }
+        } else {
+          try {
+            proc.kill();
+          } catch {
+            finish();
+          }
         }
         const forceTimer = setTimeout(() => {
-          try {
-            proc.kill('SIGKILL');
-          } catch {
-            // ignore
+          if (process.platform === 'win32' && typeof pid === 'number' && pid > 0) {
+            try {
+              execFileSync('taskkill', ['/PID', String(pid), '/T', '/F'], {
+                stdio: 'ignore',
+                windowsHide: true,
+              });
+            } catch {
+              // already exited
+            }
+          } else {
+            try {
+              proc.kill('SIGKILL');
+            } catch {
+              // ignore
+            }
           }
           finish();
         }, 1500);

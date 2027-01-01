@@ -27,6 +27,7 @@ export class RasterCanvas implements RgbaImage {
 export function decodePng(buf: Buffer): RgbaImage;
 export function encodePng(width: number, height: number, rgba: Uint8Array, opts?: { alpha?: boolean; level?: number }): Buffer;
 export function decodeJpegBaseline(buf: Buffer): RgbaImage;
+export function decodeViaOsFallback(filePath: string): RgbaImage;
 export function loadImage(filePath: string): RgbaImage;
 export function savePng(filePath: string, img: RgbaImage, opts?: { alpha?: boolean; level?: number }): void;
 export function compositeOnWhite(img: RgbaImage): RgbaImage;

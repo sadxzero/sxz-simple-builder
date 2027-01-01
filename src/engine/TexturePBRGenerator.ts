@@ -72,7 +72,10 @@ const imageBaseCache = new WeakMap<object, Map<number, CachedImagePBRBase>>();
 const urlBaseCache = new Map<string, CachedImagePBRBase>();
 const MAX_URL_CACHE_ENTRIES = 32;
 
+declare const __PORTABLE_BUILD__: boolean | undefined;
+
 let pbrWorkerInstance: Worker | null = null;
+let pbrWorkerPromise: Promise<Worker | null> | null = null;
 let pbrWorkerFailed = false;
 let pbrWorkerReqSeq = 1;
 const pendingPbrRequests = new Map<
@@ -83,45 +86,55 @@ const pendingPbrRequests = new Map<
   }
 >();
 
-function getPbrWorker(): Worker | null {
-  if (pbrWorkerFailed || typeof Worker === 'undefined') return null;
-  if (pbrWorkerInstance) return pbrWorkerInstance;
-  try {
-    const worker = new Worker(new URL('./workers/pbrWorker.ts', import.meta.url), {
-      type: 'module',
-    });
-    worker.onmessage = (event: MessageEvent<{
-      id: number;
-      ok: boolean;
-      result?: CachedImagePBRBase;
-      error?: string;
-    }>) => {
-      const { id, ok, result, error } = event.data;
-      const pending = pendingPbrRequests.get(id);
-      if (!pending) return;
-      pendingPbrRequests.delete(id);
-      if (ok && result) {
-        lumMeanCache.set(result.lum, result.meanLum);
-        pending.resolve(result);
-      } else {
-        pending.reject(new Error(error || 'PBR worker failed'));
-      }
-    };
-    worker.onerror = () => {
-      pbrWorkerFailed = true;
-      for (const [id, pending] of pendingPbrRequests.entries()) {
-        pendingPbrRequests.delete(id);
-        pending.reject(new Error('PBR worker error'));
-      }
-      worker.terminate();
-      if (pbrWorkerInstance === worker) pbrWorkerInstance = null;
-    };
-    pbrWorkerInstance = worker;
-    return worker;
-  } catch {
-    pbrWorkerFailed = true;
+async function getPbrWorkerAsync(): Promise<Worker | null> {
+  if (typeof __PORTABLE_BUILD__ !== 'undefined' && __PORTABLE_BUILD__) {
     return null;
   }
+  if (pbrWorkerFailed || typeof Worker === 'undefined') return null;
+  if (pbrWorkerInstance) return pbrWorkerInstance;
+  if (pbrWorkerPromise) return pbrWorkerPromise;
+
+  pbrWorkerPromise = (async () => {
+    try {
+      const { default: PbrWorkerCtor } = await import('./workers/pbrWorker.ts?worker');
+      const worker = new PbrWorkerCtor();
+      worker.onmessage = (event: MessageEvent<{
+        id: number;
+        ok: boolean;
+        result?: CachedImagePBRBase;
+        error?: string;
+      }>) => {
+        const { id, ok, result, error } = event.data;
+        const pending = pendingPbrRequests.get(id);
+        if (!pending) return;
+        pendingPbrRequests.delete(id);
+        if (ok && result) {
+          lumMeanCache.set(result.lum, result.meanLum);
+          pending.resolve(result);
+        } else {
+          pending.reject(new Error(error || 'PBR worker failed'));
+        }
+      };
+      worker.onerror = () => {
+        pbrWorkerFailed = true;
+        for (const [id, pending] of pendingPbrRequests.entries()) {
+          pendingPbrRequests.delete(id);
+          pending.reject(new Error('PBR worker error'));
+        }
+        worker.terminate();
+        if (pbrWorkerInstance === worker) pbrWorkerInstance = null;
+      };
+      pbrWorkerInstance = worker;
+      return worker;
+    } catch {
+      pbrWorkerFailed = true;
+      return null;
+    } finally {
+      pbrWorkerPromise = null;
+    }
+  })();
+
+  return pbrWorkerPromise;
 }
 
 /**
@@ -137,7 +150,7 @@ export async function computeBasePBRAsync(
     16,
     Math.min(2048, Math.round(maxResolution || DEFAULT_PBR_MAX_RESOLUTION)),
   );
-  const worker = getPbrWorker();
+  const worker = await getPbrWorkerAsync();
   if (!worker) {
     return computeBasePBRFromRGBA(input, maxRes);
   }
@@ -575,8 +588,16 @@ export function generatePBRBuffersFromRGBA(
   return { width: w, height: h, normal, roughness, ao, heightMap };
 }
 
-export function clearPBRImageCache(): void {
-  urlBaseCache.clear();
+export function clearPBRImageCache(urlPrefix?: string): void {
+  if (!urlPrefix) {
+    urlBaseCache.clear();
+    return;
+  }
+  for (const key of Array.from(urlBaseCache.keys())) {
+    if (key.startsWith(urlPrefix)) {
+      urlBaseCache.delete(key);
+    }
+  }
 }
 
 export function getOrComputeCachedImagePBRBase(

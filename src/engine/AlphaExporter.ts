@@ -16,6 +16,7 @@ import {
 } from './CameraRig';
 import type { LightingRig } from './LightingRig';
 import type { SelectiveBloomPass } from './SelectiveBloomPass';
+import type { StylizedIllustrationPass } from './StylizedIllustrationPass';
 
 const VALID_RESOLUTIONS: readonly ExportResolution[] = [512, 1024, 2048] as const;
 
@@ -46,6 +47,12 @@ function clampByte(v: number): number {
  * `whiteRef` defaults to 255 (exact sRGB white). Under nonlinear tone mapping
  * (like AgX) where linear (1,1,1) maps to ~215 sRGB, pass the measured empty
  * white background luminance so empty sky extracts to exact alpha = 0.
+ *
+ * When `stylizedOnBlack` is provided (rendered over pure black with
+ * `StylizedIllustrationPass` enabled while `beautyOnWhite`/`beautyOnBlack` were
+ * rendered in matte-safe mode), alpha is extracted cleanly from the matte pair
+ * while final RGB preserves full stylized ink outlines, SSGI, atmosphere, and
+ * paper tooth with zero jagged halo or low-alpha edge blowout.
  */
 export function compositeCleanAlphaBuffer(
   beautyOnWhite: Uint8ClampedArray,
@@ -53,11 +60,13 @@ export function compositeCleanAlphaBuffer(
   width: number,
   height: number,
   whiteRef: number = 255,
+  stylizedOnBlack?: Uint8ClampedArray,
 ): Uint8ClampedArray<ArrayBuffer> {
   const pixelCount = Math.max(0, Math.floor(width) * Math.floor(height));
   const out = new Uint8ClampedArray(pixelCount * 4);
   const safeWhite = Math.max(16, Math.min(255, whiteRef));
   const invWhite = 1 / safeWhite;
+  const colorSrc = stylizedOnBlack ?? beautyOnBlack;
 
   for (let i = 0; i < pixelCount; i++) {
     const p = i * 4;
@@ -83,18 +92,26 @@ export function compositeCleanAlphaBuffer(
       continue;
     }
 
+    const sr = colorSrc[p];
+    const sg = colorSrc[p + 1];
+    const sb = colorSrc[p + 2];
+
     if (alpha >= 0.996) {
-      out[p] = br;
-      out[p + 1] = bg;
-      out[p + 2] = bb;
+      out[p] = sr;
+      out[p + 1] = sg;
+      out[p + 2] = sb;
       out[p + 3] = 255;
       continue;
     }
 
-    // Recover straight unpremultiplied color cleanly from black-backdrop pass
-    out[p] = clampByte(br / alpha);
-    out[p + 1] = clampByte(bg / alpha);
-    out[p + 2] = clampByte(bb / alpha);
+    // Recover straight unpremultiplied color cleanly from black-backdrop pass.
+    // Darkening stylized effects (ink outlines, contact shadows) scale premultiplied
+    // cleanly via sr / alpha; brightening effects (SSGI bounce, mist, gouache ridge)
+    // add their un-amplified delta on top of matte straight RGB so low-alpha 1px
+    // silhouette edges never blow out into a bright fringe.
+    out[p] = clampByte(sr <= br ? sr / alpha : br / alpha + (sr - br));
+    out[p + 1] = clampByte(sg <= bg ? sg / alpha : bg / alpha + (sg - bg));
+    out[p + 2] = clampByte(sb <= bb ? sb / alpha : bb / alpha + (sb - bb));
     out[p + 3] = clampByte(alpha * 255);
   }
 
@@ -605,6 +622,7 @@ export interface CaptureSquareAlphaPNGParams {
   helpersToHide: THREE.Object3D[];
   options: ExportOptions;
   bloomPass?: SelectiveBloomPass;
+  illustrationPass?: StylizedIllustrationPass;
 }
 
 function renderAndReadCanvas(
@@ -637,6 +655,7 @@ export async function captureSquareAlphaPNG(
     helpersToHide,
     options,
     bloomPass,
+    illustrationPass,
   } = params;
 
   const size = validateExportResolution(options.resolution);
@@ -656,14 +675,20 @@ export async function captureSquareAlphaPNG(
   const prevBloomEnabled = bloomPass?.enabled ?? false;
   const prevBloomOnly = bloomPass?.bloomOnly ?? false;
   const prevBloomBackdrop = bloomPass?.getBackdropColor() ?? null;
+  const prevIllustrationEnabled = illustrationPass?.enabled ?? false;
+  const prevIllustrationAlphaMatte = illustrationPass?.alphaMatteMode ?? false;
   let restoredShadowNeedsUpdate = false;
   const helperVisibilities = helpersToHide.map((h) => ({ obj: h, visible: h.visible }));
 
   try {
-    // Disable bloom during white/black difference-matting passes so alpha extraction stays exact
+    // Disable bloom and put StylizedIllustrationPass in alpha-matte bypass during
+    // white/black difference-matting passes so alpha extraction stays exact on 1px MSAA edges
     if (bloomPass) {
       bloomPass.enabled = false;
       bloomPass.bloomOnly = false;
+    }
+    if (illustrationPass) {
+      illustrationPass.setAlphaMatteMode(true);
     }
     // 1. Hide all viewport helpers (grid, selection boxes, transform gizmo, sun handle)
     for (const h of helpersToHide) {
@@ -782,10 +807,18 @@ export async function captureSquareAlphaPNG(
     renderer.setClearColor(0xffffff, 1);
     const beautyOnWhite = renderAndReadCanvas(renderer, composer, captureCtx, size);
 
-    // 8. Render beauty + N8AO + AgX over pure black
+    // 8. Render matte-safe beauty + N8AO + AgX over pure black
     scene.background = new THREE.Color(0x000000);
     renderer.setClearColor(0x000000, 1);
     const beautyOnBlack = renderAndReadCanvas(renderer, composer, captureCtx, size);
+
+    // 8b. When StylizedIllustrationPass is active, render full stylized pass (ink, SSGI,
+    // atmosphere, paper tooth) over pure black to pair with the clean difference-matte alpha
+    let stylizedOnBlack: Uint8ClampedArray = beautyOnBlack;
+    if (illustrationPass && prevIllustrationEnabled) {
+      illustrationPass.setAlphaMatteMode(false);
+      stylizedOnBlack = renderAndReadCanvas(renderer, composer, captureCtx, size);
+    }
 
     // 9. Extract clean straight-alpha buffer
     let alphaPixels = compositeCleanAlphaBuffer(
@@ -794,6 +827,7 @@ export async function captureSquareAlphaPNG(
       size,
       size,
       whiteRef,
+      stylizedOnBlack,
     );
 
     // 9b. Viewport-identical SelectiveBloomPass over pure black (linear HDR bloom BEFORE AgX!)
@@ -804,7 +838,7 @@ export async function captureSquareAlphaPNG(
       const beautyWithBloomOnBlack = renderAndReadCanvas(renderer, composer, captureCtx, size);
       alphaPixels = compositeToneMappedBloomIntoStraightAlpha(
         alphaPixels,
-        beautyOnBlack,
+        stylizedOnBlack,
         beautyWithBloomOnBlack,
         size,
         size,
@@ -836,6 +870,10 @@ export async function captureSquareAlphaPNG(
       bloomPass.bloomOnly = prevBloomOnly;
       bloomPass.enabled = prevBloomEnabled;
       bloomPass.setBackdropColor(prevBloomBackdrop);
+    }
+    if (illustrationPass) {
+      illustrationPass.setAlphaMatteMode(prevIllustrationAlphaMatte);
+      illustrationPass.enabled = prevIllustrationEnabled;
     }
     for (const item of helperVisibilities) {
       item.obj.visible = item.visible;

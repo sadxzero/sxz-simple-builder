@@ -74,10 +74,10 @@ async function copyBuildingCleanly(srcBuildingDir, dstBuildingDir) {
     const dstPath = path.join(dstBuildingDir, entry.name);
 
     if (entry.isFile()) {
-      // Copy blueprint.json and reference.* (skip local developer studio-state.json)
+      // Copy blueprint.json and reference* images (skip local developer studio-state.json)
       if (
         entry.name === 'blueprint.json' ||
-        /^reference\.(png|jpe?g|webp)$/i.test(entry.name)
+        /^reference(_hero)?\.(png|jpe?g|webp)$/i.test(entry.name)
       ) {
         await fs.copyFile(srcPath, dstPath);
       }
@@ -85,6 +85,26 @@ async function copyBuildingCleanly(srcBuildingDir, dstBuildingDir) {
       const subFiles = await fs.readdir(srcPath);
       if (subFiles.length > 0) {
         await fs.cp(srcPath, dstPath, { recursive: true });
+      }
+    } else if (entry.isDirectory() && entry.name === 'reference-views') {
+      // Copy cropped turnaround views & analysis.json so Portable Diff & --palette-json work out of the box
+      const allowedViewFiles = new Set([
+        'front.png',
+        'rear.png',
+        'left.png',
+        'right.png',
+        'top.png',
+        'iso.png',
+        'metrics.json',
+        'analysis.json',
+      ]);
+      const subFiles = await fs.readdir(srcPath);
+      const toCopy = subFiles.filter((f) => allowedViewFiles.has(f));
+      if (toCopy.length > 0) {
+        await fs.mkdir(dstPath, { recursive: true });
+        for (const f of toCopy) {
+          await fs.copyFile(path.join(srcPath, f), path.join(dstPath, f));
+        }
       }
     }
   }
@@ -98,7 +118,7 @@ async function bundleNodeEntry(entryPoint, outFile, extraDefine = {}) {
     platform: 'node',
     format: 'cjs',
     target: 'node20',
-    minify: false,
+    minify: true,
     sourcemap: false,
     banner: { js: IMPORT_META_URL_BANNER },
     define: {
@@ -120,11 +140,12 @@ function buildStartStudioBat() {
     'set "BUILDING_STUDIO_ROOT=%STUDIO_ROOT%"',
     'set "BUILDING_STUDIO_STATIC_DIR=%STUDIO_ROOT%app\\web"',
     'set "BUILDING_STUDIO_PORTABLE=1"',
+    'set "BUILDING_STUDIO_OPEN_BROWSER=1"',
     '',
     'echo =====================================================================',
     'echo   sxz simple builder — Portable Edition',
     'echo =====================================================================',
-    'echo   Студия (UI + Bridge API): http://127.0.0.1:%PORT%',
+    'echo   Студия (UI + Bridge API): http://127.0.0.1:%PORT% (авто-подбор при занятом порте)',
     'echo   Папка данных:             %STUDIO_ROOT%buildings',
     'echo   Запуск MCP для агентов:   %STUDIO_ROOT%Run-MCP.cmd',
     'echo.',
@@ -134,8 +155,7 @@ function buildStartStudioBat() {
     'echo =====================================================================',
     'echo.',
     '',
-    'start "" /b cmd /c "ping -n 3 127.0.0.1 >nul & start http://127.0.0.1:%PORT%"',
-    '"%STUDIO_ROOT%runtime\\node.exe" "%STUDIO_ROOT%app\\studio-server.cjs"',
+    '"%STUDIO_ROOT%runtime\\node.exe" "%STUDIO_ROOT%app\\studio-server.cjs" --open',
     'set "EXIT_CODE=%ERRORLEVEL%"',
     'if not "%EXIT_CODE%"=="0" (',
     '  echo.',
@@ -222,7 +242,7 @@ function buildReadmePortableTxt() {
     '  runtime\\node.exe               — встроенный Node.js runtime',
     '  app\\web\\                       — собранный веб-интерфейс студии',
     '  app\\studio-server.cjs          — автономный HTTP/WebSocket сервер',
-    '  app\\mcp-server.cjs             — автономный MCP-сервер (15 инструментов)',
+    '  app\\mcp-server.cjs             — автономный MCP-сервер (21 инструмент + headless-рендер)',
     '  app\\glb-pipeline.cjs           — автономный Node.js GLB-пайплайн (модули, батчинг draw calls, QA, авто-LOD1/2)',
     '  app\\generate-textures.cjs      — автономный Node.js генератор 512px Height-First PBR-текстур (albedo + _normal + _orm)',
     '  app\\crop-reference-sheet.cjs   — нарезка multi-view turnaround листов + метрическая сетка (0 Python)',

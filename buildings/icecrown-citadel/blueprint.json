@@ -79,8 +79,8 @@
         "texture": {
           "url": "/api/buildings/icecrown-citadel/textures/saronite_armor.png",
           "repeat": [
-            2.0,
-            2.0
+            2,
+            2
           ],
           "offset": [
             0,
@@ -384,7 +384,7 @@
       "groupId": "glacial_terrain",
       "position": [
         0.1092,
-        0.0,
+        0,
         0.0383
       ],
       "rotation": [
@@ -415,7 +415,17 @@
           "dark_iron": "wood"
         },
         "autoBoxUV": true,
-        "uvScale": 1
+        "uvScale": 1,
+        "lods": [
+          {
+            "maxDetail": 65,
+            "url": "/api/buildings/icecrown-citadel/assets/glacial_cliff_lod1.glb"
+          },
+          {
+            "maxDetail": 30,
+            "url": "/api/buildings/icecrown-citadel/assets/glacial_cliff_lod2.glb"
+          }
+        ]
       }
     },
     {
@@ -425,8 +435,8 @@
       "minDetail": 0,
       "groupId": "glacial_terrain",
       "position": [
-        0.0,
-        0.0,
+        0,
+        0,
         2.72
       ],
       "rotation": [
@@ -457,7 +467,17 @@
           "dark_iron": "wood"
         },
         "autoBoxUV": true,
-        "uvScale": 1
+        "uvScale": 1,
+        "lods": [
+          {
+            "maxDetail": 65,
+            "url": "/api/buildings/icecrown-citadel/assets/ice_bridge_lod1.glb"
+          },
+          {
+            "maxDetail": 30,
+            "url": "/api/buildings/icecrown-citadel/assets/ice_bridge_lod2.glb"
+          }
+        ]
       }
     },
     {
@@ -468,7 +488,7 @@
       "groupId": "glacial_crags",
       "position": [
         -3.27,
-        0.0,
+        0,
         0.02
       ],
       "rotation": [
@@ -499,7 +519,17 @@
           "dark_iron": "wood"
         },
         "autoBoxUV": true,
-        "uvScale": 1
+        "uvScale": 1,
+        "lods": [
+          {
+            "maxDetail": 65,
+            "url": "/api/buildings/icecrown-citadel/assets/crag_left_lod1.glb"
+          },
+          {
+            "maxDetail": 30,
+            "url": "/api/buildings/icecrown-citadel/assets/crag_left_lod2.glb"
+          }
+        ]
       }
     },
     {
@@ -510,7 +540,7 @@
       "groupId": "glacial_crags",
       "position": [
         3.265,
-        0.0,
+        0,
         -0.0304
       ],
       "rotation": [
@@ -541,7 +571,17 @@
           "dark_iron": "wood"
         },
         "autoBoxUV": true,
-        "uvScale": 1
+        "uvScale": 1,
+        "lods": [
+          {
+            "maxDetail": 65,
+            "url": "/api/buildings/icecrown-citadel/assets/crag_right_lod1.glb"
+          },
+          {
+            "maxDetail": 30,
+            "url": "/api/buildings/icecrown-citadel/assets/crag_right_lod2.glb"
+          }
+        ]
       }
     },
     {
@@ -552,7 +592,7 @@
       "groupId": "glacial_crags",
       "position": [
         0.015,
-        0.0,
+        0,
         -2.9032
       ],
       "rotation": [
@@ -583,7 +623,17 @@
           "dark_iron": "wood"
         },
         "autoBoxUV": true,
-        "uvScale": 1
+        "uvScale": 1,
+        "lods": [
+          {
+            "maxDetail": 65,
+            "url": "/api/buildings/icecrown-citadel/assets/crag_rear_lod1.glb"
+          },
+          {
+            "maxDetail": 30,
+            "url": "/api/buildings/icecrown-citadel/assets/crag_rear_lod2.glb"
+          }
+        ]
       }
     },
     {
@@ -625,7 +675,17 @@
           "dark_iron": "wood"
         },
         "autoBoxUV": true,
-        "uvScale": 1
+        "uvScale": 1,
+        "lods": [
+          {
+            "maxDetail": 65,
+            "url": "/api/buildings/icecrown-citadel/assets/pylon_fl_1_lod1.glb"
+          },
+          {
+            "maxDetail": 30,
+            "url": "/api/buildings/icecrown-citadel/assets/pylon_fl_1_lod2.glb"
+          }
+        ]
       }
     },
     {
@@ -667,7 +727,17 @@
           "dark_iron": "wood"
         },
         "autoBoxUV": true,
-        "uvScale": 1
+        "uvScale": 1,
+        "lods": [
+          {
+            "maxDetail": 65,
+            "url": "/api/buildings/icecrown-citadel/assets/pylon_fr_1_lod1.glb"
+          },
+          {
+            "maxDetail": 30,
+            "url": "/api/buildings/icecrown-citadel/assets/pylon_fr_1_lod2.glb"
+          }
+        ]
       }
     },
     {
@@ -709,7 +779,17 @@
           "dark_iron": "wood"
         },
         "autoBoxUV": true,
-        "uvScale": 1
+        "uvScale": 1,
+        "lods": [
+          {
+            "maxDetail": 65,
+            "url": "/api/buildings/icecrown-citadel/assets/pylon_fl_2_lod1.glb"
+          },
+          {
+            "maxDetail": 30,
+            "url": "/api/buildings/icecrown-citadel/assets/pylon_fl_2_lod2.glb"
+          }
+        ]
       }
     },
     {
@@ -751,7 +831,17 @@
           "dark_iron": "wood"
         },
         "autoBoxUV": true,
-        "uvScale": 1
+        "uvScale": 1,
+        "lods": [
+          {
+            "maxDetail": 65,
+            "url": "/api/buildings/icecrown-citadel/assets/pylon_fr_2_lod1.glb"
+          },
+          {
+            "maxDetail": 30,
+            "url": "/api/buildings/icecrown-citadel/assets/pylon_fr_2_lod2.glb"
+          }
+        ]
       }
     },
     {
@@ -793,7 +883,17 @@
           "dark_iron": "wood"
         },
         "autoBoxUV": true,
-        "uvScale": 1
+        "uvScale": 1,
+        "lods": [
+          {
+            "maxDetail": 65,
+            "url": "/api/buildings/icecrown-citadel/assets/pylon_fl_3_lod1.glb"
+          },
+          {
+            "maxDetail": 30,
+            "url": "/api/buildings/icecrown-citadel/assets/pylon_fl_3_lod2.glb"
+          }
+        ]
       }
     },
     {
@@ -835,7 +935,17 @@
           "dark_iron": "wood"
         },
         "autoBoxUV": true,
-        "uvScale": 1
+        "uvScale": 1,
+        "lods": [
+          {
+            "maxDetail": 65,
+            "url": "/api/buildings/icecrown-citadel/assets/pylon_fr_3_lod1.glb"
+          },
+          {
+            "maxDetail": 30,
+            "url": "/api/buildings/icecrown-citadel/assets/pylon_fr_3_lod2.glb"
+          }
+        ]
       }
     },
     {
@@ -845,7 +955,7 @@
       "minDetail": 0,
       "groupId": "citadel_lower",
       "position": [
-        0.0,
+        0,
         1.18,
         -0.25
       ],
@@ -877,7 +987,17 @@
           "dark_iron": "wood"
         },
         "autoBoxUV": true,
-        "uvScale": 1
+        "uvScale": 1,
+        "lods": [
+          {
+            "maxDetail": 65,
+            "url": "/api/buildings/icecrown-citadel/assets/bastion_drum_lod1.glb"
+          },
+          {
+            "maxDetail": 30,
+            "url": "/api/buildings/icecrown-citadel/assets/bastion_drum_lod2.glb"
+          }
+        ]
       }
     },
     {
@@ -887,7 +1007,7 @@
       "minDetail": 15,
       "groupId": "citadel_lower",
       "position": [
-        0.0,
+        0,
         2.515,
         -0.4617
       ],
@@ -919,7 +1039,17 @@
           "dark_iron": "wood"
         },
         "autoBoxUV": true,
-        "uvScale": 1
+        "uvScale": 1,
+        "lods": [
+          {
+            "maxDetail": 65,
+            "url": "/api/buildings/icecrown-citadel/assets/bastion_spikes_lod1.glb"
+          },
+          {
+            "maxDetail": 30,
+            "url": "/api/buildings/icecrown-citadel/assets/bastion_spikes_lod2.glb"
+          }
+        ]
       }
     },
     {
@@ -929,7 +1059,7 @@
       "minDetail": 10,
       "groupId": "citadel_lower",
       "position": [
-        0.0,
+        0,
         1.24,
         0.1
       ],
@@ -961,7 +1091,17 @@
           "dark_iron": "wood"
         },
         "autoBoxUV": true,
-        "uvScale": 1
+        "uvScale": 1,
+        "lods": [
+          {
+            "maxDetail": 65,
+            "url": "/api/buildings/icecrown-citadel/assets/bastion_wings_lod1.glb"
+          },
+          {
+            "maxDetail": 30,
+            "url": "/api/buildings/icecrown-citadel/assets/bastion_wings_lod2.glb"
+          }
+        ]
       }
     },
     {
@@ -971,7 +1111,7 @@
       "minDetail": 0,
       "groupId": "citadel_lower",
       "position": [
-        0.0,
+        0,
         1.16,
         1.6358
       ],
@@ -1003,7 +1143,17 @@
           "dark_iron": "wood"
         },
         "autoBoxUV": true,
-        "uvScale": 1
+        "uvScale": 1,
+        "lods": [
+          {
+            "maxDetail": 65,
+            "url": "/api/buildings/icecrown-citadel/assets/gatehouse_portal_lod1.glb"
+          },
+          {
+            "maxDetail": 30,
+            "url": "/api/buildings/icecrown-citadel/assets/gatehouse_portal_lod2.glb"
+          }
+        ]
       }
     },
     {
@@ -1013,7 +1163,7 @@
       "minDetail": 0,
       "groupId": "citadel_upper",
       "position": [
-        0.0,
+        0,
         2.75,
         -0.25
       ],
@@ -1045,7 +1195,17 @@
           "dark_iron": "wood"
         },
         "autoBoxUV": true,
-        "uvScale": 1
+        "uvScale": 1,
+        "lods": [
+          {
+            "maxDetail": 65,
+            "url": "/api/buildings/icecrown-citadel/assets/mid_keep_lod1.glb"
+          },
+          {
+            "maxDetail": 30,
+            "url": "/api/buildings/icecrown-citadel/assets/mid_keep_lod2.glb"
+          }
+        ]
       }
     },
     {
@@ -1055,7 +1215,7 @@
       "minDetail": 0,
       "groupId": "citadel_upper",
       "position": [
-        0.0,
+        0,
         4.5,
         -0.25
       ],
@@ -1087,7 +1247,17 @@
           "dark_iron": "wood"
         },
         "autoBoxUV": true,
-        "uvScale": 1
+        "uvScale": 1,
+        "lods": [
+          {
+            "maxDetail": 65,
+            "url": "/api/buildings/icecrown-citadel/assets/upper_drum_lod1.glb"
+          },
+          {
+            "maxDetail": 30,
+            "url": "/api/buildings/icecrown-citadel/assets/upper_drum_lod2.glb"
+          }
+        ]
       }
     },
     {
@@ -1129,7 +1299,17 @@
           "dark_iron": "wood"
         },
         "autoBoxUV": true,
-        "uvScale": 1
+        "uvScale": 1,
+        "lods": [
+          {
+            "maxDetail": 65,
+            "url": "/api/buildings/icecrown-citadel/assets/crown_spires_lod1.glb"
+          },
+          {
+            "maxDetail": 30,
+            "url": "/api/buildings/icecrown-citadel/assets/crown_spires_lod2.glb"
+          }
+        ]
       }
     },
     {
@@ -1139,7 +1319,7 @@
       "minDetail": 0,
       "groupId": "spire",
       "position": [
-        0.0,
+        0,
         6.32,
         -0.25
       ],
@@ -1171,7 +1351,17 @@
           "dark_iron": "wood"
         },
         "autoBoxUV": true,
-        "uvScale": 1
+        "uvScale": 1,
+        "lods": [
+          {
+            "maxDetail": 65,
+            "url": "/api/buildings/icecrown-citadel/assets/central_needle_lod1.glb"
+          },
+          {
+            "maxDetail": 30,
+            "url": "/api/buildings/icecrown-citadel/assets/central_needle_lod2.glb"
+          }
+        ]
       }
     },
     {
@@ -1181,7 +1371,7 @@
       "minDetail": 5,
       "groupId": "spire",
       "position": [
-        0.0,
+        0,
         6.15,
         -0.3603
       ],
@@ -1213,7 +1403,17 @@
           "dark_iron": "wood"
         },
         "autoBoxUV": true,
-        "uvScale": 1
+        "uvScale": 1,
+        "lods": [
+          {
+            "maxDetail": 65,
+            "url": "/api/buildings/icecrown-citadel/assets/spire_blade_fins_lod1.glb"
+          },
+          {
+            "maxDetail": 30,
+            "url": "/api/buildings/icecrown-citadel/assets/spire_blade_fins_lod2.glb"
+          }
+        ]
       }
     },
     {
@@ -1223,7 +1423,7 @@
       "minDetail": 0,
       "groupId": "spire",
       "position": [
-        0.0,
+        0,
         7.84,
         0.09
       ],
@@ -1265,7 +1465,7 @@
       "minDetail": 15,
       "groupId": "northrend_vfx",
       "position": [
-        0.0,
+        0,
         8.32,
         0.14
       ],
@@ -1299,7 +1499,7 @@
       "minDetail": 15,
       "groupId": "northrend_vfx",
       "position": [
-        0.0,
+        0,
         2.55,
         2.38
       ],
@@ -1323,7 +1523,7 @@
         "haloOpacity": 0.62,
         "castPointLight": true,
         "lightIntensity": 1.6,
-        "lightDistance": 3.0
+        "lightDistance": 3
       }
     },
     {
@@ -1357,7 +1557,7 @@
         "haloOpacity": 0.58,
         "castPointLight": true,
         "lightIntensity": 1.1,
-        "lightDistance": 2.0
+        "lightDistance": 2
       }
     },
     {
@@ -1391,7 +1591,7 @@
         "haloOpacity": 0.58,
         "castPointLight": true,
         "lightIntensity": 1.1,
-        "lightDistance": 2.0
+        "lightDistance": 2
       }
     },
     {
@@ -1401,7 +1601,7 @@
       "minDetail": 30,
       "groupId": "northrend_vfx",
       "position": [
-        0.0,
+        0,
         8.28,
         -0.22
       ],
@@ -1442,7 +1642,7 @@
       "minDetail": 25,
       "groupId": "northrend_vfx",
       "position": [
-        0.0,
+        0,
         4.4,
         0.2
       ],

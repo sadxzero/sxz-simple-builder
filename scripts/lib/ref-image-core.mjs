@@ -671,19 +671,24 @@ export function decodeJpegBaseline(buf) {
   throw new Error('Incomplete JPEG stream');
 }
 
-function decodeViaOsFallback(filePath) {
+export function decodeViaOsFallback(filePath) {
   const tmpPng = path.join(os.tmpdir(), `sxz-img-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}.png`);
   try {
     if (process.platform === 'win32') {
       const psScript = [
         'Add-Type -AssemblyName System.Drawing;',
-        '$img = [System.Drawing.Image]::FromFile($args[0]);',
-        '$img.Save($args[1], [System.Drawing.Imaging.ImageFormat]::Png);',
+        '$img = [System.Drawing.Image]::FromFile($env:SXZ_IMG_SRC);',
+        '$img.Save($env:SXZ_IMG_DST, [System.Drawing.Imaging.ImageFormat]::Png);',
         '$img.Dispose();',
       ].join(' ');
-      execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', psScript, filePath, tmpPng], {
+      execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', psScript], {
         stdio: 'pipe',
         timeout: 15_000,
+        env: {
+          ...process.env,
+          SXZ_IMG_SRC: path.resolve(filePath),
+          SXZ_IMG_DST: tmpPng,
+        },
       });
     } else if (process.platform === 'darwin') {
       execFileSync('sips', ['-s', 'format', 'png', filePath, '--out', tmpPng], {

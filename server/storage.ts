@@ -936,6 +936,34 @@ export class BuildingStorage {
     };
   }
 
+  /**
+   * Permanently deletes buildings/<slug> after strict slug validation and a
+   * safety guard that refuses to remove the last remaining building.
+   */
+  public async deleteBuilding(
+    slug: string,
+  ): Promise<{ slug: string; buildings: BuildingSummary[] }> {
+    const safeSlug = assertValidSlug(slug);
+    if (!(await this.buildingExists(safeSlug))) {
+      throw new StorageError(`Building "${safeSlug}" not found`, 404);
+    }
+
+    const existing = await this.listBuildings();
+    if (existing.length <= 1) {
+      throw new StorageError(
+        'Cannot delete the last remaining building in buildings/',
+        400,
+      );
+    }
+
+    const buildingDir = this.getBuildingDir(safeSlug);
+    await fs.rm(buildingDir, { recursive: true, force: true });
+    this.invalidateSummaryCache(safeSlug);
+
+    const remaining = await this.listBuildings();
+    return { slug: safeSlug, buildings: remaining };
+  }
+
   public async getReferenceImagePath(slug: string): Promise<string | null> {
     const safeSlug = assertValidSlug(slug);
     const buildingDir = this.getBuildingDir(safeSlug);

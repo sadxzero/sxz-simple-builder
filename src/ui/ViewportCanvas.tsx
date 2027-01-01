@@ -467,6 +467,7 @@ const HoverCursorTooltip: React.FC<HoverCursorTooltipProps> = React.memo(({ view
 type M4SceneManagerExt = SceneManager & {
   setAvailableTextures?: (slug: string | null, textures: readonly string[]) => void;
   requestPBRPreviews?: (targetKey: string, textureUrl: string) => Promise<PBRPreviewMaps | null>;
+  invalidateAssetCaches?: (urlPrefix?: string) => void;
 };
 
 export const ViewportCanvas: React.FC = React.memo(() => {
@@ -601,6 +602,10 @@ export const ViewportCanvas: React.FC = React.memo(() => {
         viewfinderSyncRef.current?.();
       },
       exportPng: (options) => manager.exportPng(options),
+      exportGlb: () => manager.exportGlb(),
+      exportFourAngles: (options) => manager.exportFourAngles(options),
+      exportOrthoViews: (options) => manager.exportOrthoViews(options),
+      exportVfxSpritesheet: (options) => manager.exportVfxSpritesheet(options),
       capturePreview: (resolution, view, transparent) =>
         manager.capturePreview(resolution, view, transparent),
       getExportFrameRect: (options) => manager.getExportFrameRect(options),
@@ -612,6 +617,9 @@ export const ViewportCanvas: React.FC = React.memo(() => {
       requestPBRPreviews: (targetKey, textureUrl) =>
         (manager as M4SceneManagerExt).requestPBRPreviews?.(targetKey, textureUrl) ??
         Promise.resolve(null),
+      invalidateAssetCaches: (urlPrefix) => {
+        (manager as M4SceneManagerExt).invalidateAssetCaches?.(urlPrefix);
+      },
     } as Parameters<typeof registerSceneController>[0]);
 
     // Apply current store snapshot immediately after mounting

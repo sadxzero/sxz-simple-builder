@@ -110,16 +110,20 @@ async function main() {
   if (matched.name.endsWith('.zip') || matched.name.endsWith('.tar.gz')) {
     const archivePath = path.join(targetDir, matched.name);
     await fs.writeFile(archivePath, buf);
-    if (matched.name.endsWith('.zip') && process.platform === 'win32') {
-      execFileSync(
-        'powershell.exe',
-        [
-          '-NoProfile',
-          '-Command',
-          `Expand-Archive -LiteralPath '${archivePath.replace(/'/g, "''")}' -DestinationPath '${targetDir.replace(/'/g, "''")}' -Force`,
-        ],
-        { stdio: 'inherit' },
-      );
+    if (matched.name.endsWith('.zip')) {
+      if (process.platform === 'win32') {
+        execFileSync(
+          'powershell.exe',
+          [
+            '-NoProfile',
+            '-Command',
+            `Expand-Archive -LiteralPath '${archivePath.replace(/'/g, "''")}' -DestinationPath '${targetDir.replace(/'/g, "''")}' -Force`,
+          ],
+          { stdio: 'inherit' },
+        );
+      } else {
+        execFileSync('unzip', ['-o', archivePath, '-d', targetDir], { stdio: 'inherit' });
+      }
     } else if (matched.name.endsWith('.tar.gz')) {
       execFileSync('tar', ['-xzf', archivePath, '-C', targetDir], { stdio: 'inherit' });
     }

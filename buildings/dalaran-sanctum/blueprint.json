@@ -42,7 +42,7 @@
     "exposure": 1.08,
     "handPaintStrength": 0.64,
     "handPaintStyle": "combo",
-    "envIntensity": 0.30,
+    "envIntensity": 0.3,
     "painterlyLighting": 0.58,
     "painterlyBands": 0.34,
     "painterlyShadowColor": "#3e3a7e",
@@ -209,7 +209,7 @@
         "texture": {
           "url": "/api/buildings/dalaran-sanctum/textures/dalaran_plinth.png",
           "repeat": [
-            2.0,
+            2,
             1.2
           ],
           "offset": [
@@ -303,7 +303,7 @@
           "normalStrength": 0.9,
           "normalInvertY": false,
           "roughnessLevel": 0.22,
-          "roughnessContrast": 1.0,
+          "roughnessContrast": 1,
           "aoStrength": 0.75,
           "bumpScale": 0.012,
           "tint": "#ffffff"
@@ -355,7 +355,7 @@
           "normalInvertY": false,
           "roughnessLevel": 0.76,
           "roughnessContrast": 1.05,
-          "aoStrength": 1.0,
+          "aoStrength": 1,
           "bumpScale": 0.02,
           "tint": "#ffffff"
         }
@@ -426,7 +426,7 @@
       "groupId": "main_hall",
       "position": [
         -0.1,
-        0.0,
+        0,
         1.45
       ],
       "rotation": [
@@ -457,7 +457,17 @@
           "accent_canopy": "accent"
         },
         "autoBoxUV": true,
-        "uvScale": 1
+        "uvScale": 1,
+        "lods": [
+          {
+            "maxDetail": 65,
+            "url": "/api/buildings/dalaran-sanctum/assets/hall_structure_lod1.glb"
+          },
+          {
+            "maxDetail": 30,
+            "url": "/api/buildings/dalaran-sanctum/assets/hall_structure_lod2.glb"
+          }
+        ]
       }
     },
     {
@@ -499,7 +509,17 @@
           "accent_canopy": "accent"
         },
         "autoBoxUV": true,
-        "uvScale": 1
+        "uvScale": 1,
+        "lods": [
+          {
+            "maxDetail": 65,
+            "url": "/api/buildings/dalaran-sanctum/assets/hall_roof_lod1.glb"
+          },
+          {
+            "maxDetail": 30,
+            "url": "/api/buildings/dalaran-sanctum/assets/hall_roof_lod2.glb"
+          }
+        ]
       }
     },
     {
@@ -541,7 +561,17 @@
           "accent_canopy": "accent"
         },
         "autoBoxUV": true,
-        "uvScale": 1
+        "uvScale": 1,
+        "lods": [
+          {
+            "maxDetail": 65,
+            "url": "/api/buildings/dalaran-sanctum/assets/hall_eye_medallion_lod1.glb"
+          },
+          {
+            "maxDetail": 30,
+            "url": "/api/buildings/dalaran-sanctum/assets/hall_eye_medallion_lod2.glb"
+          }
+        ]
       }
     },
     {
@@ -583,7 +613,17 @@
           "accent_canopy": "accent"
         },
         "autoBoxUV": true,
-        "uvScale": 1
+        "uvScale": 1,
+        "lods": [
+          {
+            "maxDetail": 65,
+            "url": "/api/buildings/dalaran-sanctum/assets/hall_dormers_lod1.glb"
+          },
+          {
+            "maxDetail": 30,
+            "url": "/api/buildings/dalaran-sanctum/assets/hall_dormers_lod2.glb"
+          }
+        ]
       }
     },
     {
@@ -625,7 +665,17 @@
           "accent_canopy": "accent"
         },
         "autoBoxUV": true,
-        "uvScale": 1
+        "uvScale": 1,
+        "lods": [
+          {
+            "maxDetail": 65,
+            "url": "/api/buildings/dalaran-sanctum/assets/hall_balconies_front_lod1.glb"
+          },
+          {
+            "maxDetail": 30,
+            "url": "/api/buildings/dalaran-sanctum/assets/hall_balconies_front_lod2.glb"
+          }
+        ]
       }
     },
     {
@@ -667,7 +717,17 @@
           "accent_canopy": "accent"
         },
         "autoBoxUV": true,
-        "uvScale": 1
+        "uvScale": 1,
+        "lods": [
+          {
+            "maxDetail": 65,
+            "url": "/api/buildings/dalaran-sanctum/assets/hall_balconies_rear_lod1.glb"
+          },
+          {
+            "maxDetail": 30,
+            "url": "/api/buildings/dalaran-sanctum/assets/hall_balconies_rear_lod2.glb"
+          }
+        ]
       }
     },
     {
@@ -709,7 +769,17 @@
           "accent_canopy": "accent"
         },
         "autoBoxUV": true,
-        "uvScale": 1
+        "uvScale": 1,
+        "lods": [
+          {
+            "maxDetail": 65,
+            "url": "/api/buildings/dalaran-sanctum/assets/hall_balconies_left_lod1.glb"
+          },
+          {
+            "maxDetail": 30,
+            "url": "/api/buildings/dalaran-sanctum/assets/hall_balconies_left_lod2.glb"
+          }
+        ]
       }
     },
     {
@@ -751,7 +821,17 @@
           "accent_canopy": "accent"
         },
         "autoBoxUV": true,
-        "uvScale": 1
+        "uvScale": 1,
+        "lods": [
+          {
+            "maxDetail": 65,
+            "url": "/api/buildings/dalaran-sanctum/assets/hall_balconies_right_lod1.glb"
+          },
+          {
+            "maxDetail": 30,
+            "url": "/api/buildings/dalaran-sanctum/assets/hall_balconies_right_lod2.glb"
+          }
+        ]
       }
     },
     {
@@ -793,7 +873,17 @@
           "accent_canopy": "accent"
         },
         "autoBoxUV": true,
-        "uvScale": 1
+        "uvScale": 1,
+        "lods": [
+          {
+            "maxDetail": 65,
+            "url": "/api/buildings/dalaran-sanctum/assets/hall_crystals_lod1.glb"
+          },
+          {
+            "maxDetail": 30,
+            "url": "/api/buildings/dalaran-sanctum/assets/hall_crystals_lod2.glb"
+          }
+        ]
       }
     },
     {
@@ -804,7 +894,7 @@
       "groupId": "right_wing",
       "position": [
         2.52,
-        0.0,
+        0,
         -1.315
       ],
       "rotation": [
@@ -835,7 +925,17 @@
           "accent_canopy": "accent"
         },
         "autoBoxUV": true,
-        "uvScale": 1
+        "uvScale": 1,
+        "lods": [
+          {
+            "maxDetail": 65,
+            "url": "/api/buildings/dalaran-sanctum/assets/wing_r_structure_lod1.glb"
+          },
+          {
+            "maxDetail": 30,
+            "url": "/api/buildings/dalaran-sanctum/assets/wing_r_structure_lod2.glb"
+          }
+        ]
       }
     },
     {
@@ -877,7 +977,17 @@
           "accent_canopy": "accent"
         },
         "autoBoxUV": true,
-        "uvScale": 1
+        "uvScale": 1,
+        "lods": [
+          {
+            "maxDetail": 65,
+            "url": "/api/buildings/dalaran-sanctum/assets/wing_r_roof_lod1.glb"
+          },
+          {
+            "maxDetail": 30,
+            "url": "/api/buildings/dalaran-sanctum/assets/wing_r_roof_lod2.glb"
+          }
+        ]
       }
     },
     {
@@ -919,7 +1029,17 @@
           "accent_canopy": "accent"
         },
         "autoBoxUV": true,
-        "uvScale": 1
+        "uvScale": 1,
+        "lods": [
+          {
+            "maxDetail": 65,
+            "url": "/api/buildings/dalaran-sanctum/assets/wing_r_chimneys_lod1.glb"
+          },
+          {
+            "maxDetail": 30,
+            "url": "/api/buildings/dalaran-sanctum/assets/wing_r_chimneys_lod2.glb"
+          }
+        ]
       }
     },
     {
@@ -961,7 +1081,17 @@
           "accent_canopy": "accent"
         },
         "autoBoxUV": true,
-        "uvScale": 1
+        "uvScale": 1,
+        "lods": [
+          {
+            "maxDetail": 65,
+            "url": "/api/buildings/dalaran-sanctum/assets/wing_r_balconies_lod1.glb"
+          },
+          {
+            "maxDetail": 30,
+            "url": "/api/buildings/dalaran-sanctum/assets/wing_r_balconies_lod2.glb"
+          }
+        ]
       }
     },
     {
@@ -1003,7 +1133,17 @@
           "accent_canopy": "accent"
         },
         "autoBoxUV": true,
-        "uvScale": 1
+        "uvScale": 1,
+        "lods": [
+          {
+            "maxDetail": 65,
+            "url": "/api/buildings/dalaran-sanctum/assets/wing_r_crystals_lod1.glb"
+          },
+          {
+            "maxDetail": 30,
+            "url": "/api/buildings/dalaran-sanctum/assets/wing_r_crystals_lod2.glb"
+          }
+        ]
       }
     },
     {
@@ -1045,7 +1185,17 @@
           "accent_canopy": "accent"
         },
         "autoBoxUV": true,
-        "uvScale": 1
+        "uvScale": 1,
+        "lods": [
+          {
+            "maxDetail": 65,
+            "url": "/api/buildings/dalaran-sanctum/assets/tower_purple_tall_lod1.glb"
+          },
+          {
+            "maxDetail": 30,
+            "url": "/api/buildings/dalaran-sanctum/assets/tower_purple_tall_lod2.glb"
+          }
+        ]
       }
     },
     {
@@ -1087,7 +1237,17 @@
           "accent_canopy": "accent"
         },
         "autoBoxUV": true,
-        "uvScale": 1
+        "uvScale": 1,
+        "lods": [
+          {
+            "maxDetail": 65,
+            "url": "/api/buildings/dalaran-sanctum/assets/tower_gold_onion_lod1.glb"
+          },
+          {
+            "maxDetail": 30,
+            "url": "/api/buildings/dalaran-sanctum/assets/tower_gold_onion_lod2.glb"
+          }
+        ]
       }
     },
     {
@@ -1098,7 +1258,7 @@
       "groupId": "courtyard",
       "position": [
         -1.14,
-        0.0,
+        0,
         -0.925
       ],
       "rotation": [
@@ -1129,7 +1289,17 @@
           "accent_canopy": "accent"
         },
         "autoBoxUV": true,
-        "uvScale": 1
+        "uvScale": 1,
+        "lods": [
+          {
+            "maxDetail": 65,
+            "url": "/api/buildings/dalaran-sanctum/assets/courtyard_walls_lod1.glb"
+          },
+          {
+            "maxDetail": 30,
+            "url": "/api/buildings/dalaran-sanctum/assets/courtyard_walls_lod2.glb"
+          }
+        ]
       }
     },
     {
@@ -1140,7 +1310,7 @@
       "groupId": "courtyard",
       "position": [
         -3.62,
-        0.0,
+        0,
         -1.65
       ],
       "rotation": [
@@ -1171,7 +1341,17 @@
           "accent_canopy": "accent"
         },
         "autoBoxUV": true,
-        "uvScale": 1
+        "uvScale": 1,
+        "lods": [
+          {
+            "maxDetail": 65,
+            "url": "/api/buildings/dalaran-sanctum/assets/courtyard_eye_gate_lod1.glb"
+          },
+          {
+            "maxDetail": 30,
+            "url": "/api/buildings/dalaran-sanctum/assets/courtyard_eye_gate_lod2.glb"
+          }
+        ]
       }
     },
     {
@@ -1182,7 +1362,7 @@
       "groupId": "courtyard",
       "position": [
         -2.49,
-        0.0,
+        0,
         -0.56
       ],
       "rotation": [
@@ -1213,7 +1393,17 @@
           "accent_canopy": "accent"
         },
         "autoBoxUV": true,
-        "uvScale": 1
+        "uvScale": 1,
+        "lods": [
+          {
+            "maxDetail": 65,
+            "url": "/api/buildings/dalaran-sanctum/assets/left_annex_lod1.glb"
+          },
+          {
+            "maxDetail": 30,
+            "url": "/api/buildings/dalaran-sanctum/assets/left_annex_lod2.glb"
+          }
+        ]
       }
     },
     {
@@ -1255,7 +1445,17 @@
           "accent_canopy": "accent"
         },
         "autoBoxUV": true,
-        "uvScale": 1
+        "uvScale": 1,
+        "lods": [
+          {
+            "maxDetail": 65,
+            "url": "/api/buildings/dalaran-sanctum/assets/merchant_cart_lod1.glb"
+          },
+          {
+            "maxDetail": 30,
+            "url": "/api/buildings/dalaran-sanctum/assets/merchant_cart_lod2.glb"
+          }
+        ]
       }
     },
     {

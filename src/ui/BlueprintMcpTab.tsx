@@ -5,6 +5,7 @@ import {
   RotateCcw,
   AlertCircle,
   RefreshCw,
+  Trash2,
 } from 'lucide-react';
 import { countManualEdits, useStudioStore } from '../store/studioStore';
 
@@ -24,10 +25,12 @@ const MCP_SNIPPET = JSON.stringify(
 
 export const BlueprintMcpTab: React.FC = React.memo(() => {
   const blueprint = useStudioStore((s) => s.blueprint);
+  const buildingsCount = useStudioStore((s) => s.buildings.length);
   const editCount = useStudioStore((s) => countManualEdits(s.blueprint, s.studioState));
   const portableMode = useStudioStore((s) => s.portableMode);
   const bridgeStatus = useStudioStore((s) => s.bridgeStatus);
   const resetManualEdits = useStudioStore((s) => s.resetManualEdits);
+  const deleteBuilding = useStudioStore((s) => s.deleteBuilding);
   const applyBlueprintJson = useStudioStore((s) => s.applyBlueprintJson);
   const initBridge = useStudioStore((s) => s.initBridge);
 
@@ -37,6 +40,12 @@ export const BlueprintMcpTab: React.FC = React.memo(() => {
   const [applying, setApplying] = useState(false);
   const [copiedMcp, setCopiedMcp] = useState(false);
   const [copiedJson, setCopiedJson] = useState(false);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+
+  useEffect(() => {
+    setConfirmingDelete(false);
+  }, [blueprint?.slug]);
 
   useEffect(() => {
     if (!blueprint || jsonDirty) return;
@@ -145,6 +154,58 @@ export const BlueprintMcpTab: React.FC = React.memo(() => {
           <RotateCcw className="w-3.5 h-3.5" strokeWidth={1.6} />
           <span>Сбросить правки</span>
         </button>
+
+        {!confirmingDelete ? (
+          <button
+            type="button"
+            disabled={!blueprint || buildingsCount <= 1 || deleting}
+            onClick={() => setConfirmingDelete(true)}
+            className="w-full flex items-center justify-center gap-1.5 h-8 px-3 rounded-lg text-[14px] font-medium bg-[#1f232b] hover:bg-[#2b1d21] border border-white/[0.08] hover:border-[#e05d5d]/45 text-[#e05d5d] transition-colors duration-150 disabled:opacity-35 cursor-pointer"
+            title={
+              buildingsCount <= 1
+                ? 'Нельзя удалить единственное оставшееся здание'
+                : 'Удалить текущее здание'
+            }
+          >
+            <Trash2 className="w-3.5 h-3.5" strokeWidth={1.6} />
+            <span>Удалить здание</span>
+          </button>
+        ) : (
+          <div className="p-2.5 rounded-lg bg-[#23191d] border border-[#e05d5d]/40 space-y-2">
+            <p className="text-[13px] text-[#f3f5f8] leading-snug">
+              Удалить «{blueprint?.name}» без возможности восстановления?
+            </p>
+            <div className="grid grid-cols-2 gap-1.5">
+              <button
+                type="button"
+                disabled={deleting || !blueprint}
+                onClick={async () => {
+                  if (!blueprint) return;
+                  setDeleting(true);
+                  try {
+                    const res = await deleteBuilding(blueprint.slug);
+                    if (res.ok) {
+                      setConfirmingDelete(false);
+                    }
+                  } finally {
+                    setDeleting(false);
+                  }
+                }}
+                className="h-8 px-2.5 rounded-md text-[13px] font-medium bg-[#d14949] hover:bg-[#be3c3c] text-white transition-colors duration-150 disabled:opacity-45 cursor-pointer"
+              >
+                {deleting ? 'Удаление...' : 'Подтвердить удаление'}
+              </button>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => setConfirmingDelete(false)}
+                className="h-8 px-2.5 rounded-md text-[13px] font-medium bg-[#1f232b] hover:bg-[#272c36] border border-white/[0.08] text-[#9aa3b2] hover:text-[#f3f5f8] transition-colors duration-150 cursor-pointer"
+              >
+                Отмена
+              </button>
+            </div>
+          </div>
+        )}
       </section>
 
       {/* Server-Mode MCP Config Snippet */}

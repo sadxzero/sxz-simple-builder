@@ -17,6 +17,7 @@ import {
   type DeformConfig,
   type ElementGroup,
   type ExportOptions,
+  type ExportResolution,
   type LightingConfig,
   type MaterialSlotName,
   type StudioState,
@@ -40,12 +41,16 @@ import { SelectiveBloomPass } from './SelectiveBloomPass';
 import { StylizedIllustrationPass } from './StylizedIllustrationPass';
 import {
   StylizedMaterialLibrary,
+  clearSharedPbrCache,
   createSharedTexturePool,
   disposeSharedTexturePool,
   getPlaceholderPBRMaps,
   type SharedTexturePool,
 } from './StylizedMaterials';
-import type { GeneratedPBRPreviewUrls } from './TexturePBRGenerator';
+import {
+  clearPBRImageCache,
+  type GeneratedPBRPreviewUrls,
+} from './TexturePBRGenerator';
 import {
   mergeBlueprintWithStudioState,
   resolveMergedMaterialOverrides,
@@ -63,11 +68,19 @@ import {
   validateExportResolution,
   type ViewfinderFrameRect,
 } from './AlphaExporter';
+import {
+  buildFourAngleMetadata,
+  buildOrthoViewsMetadata,
+  buildSpritesheetMetadata,
+  exportObject3DToGlb,
+  packGridAtlas,
+} from './SceneExporter';
 import { applyBuildingHandPaintAO } from './HandPaintAO';
 import {
   BUILDING_DEFORM_GLSL_HELPERS,
   applyBuildingDeform,
   buildElementObject,
+  clearParsedGltfCache,
   composeElementBuildingMatrix,
   computeBuildingDeformBoundsFast,
   disposeObject3D,
@@ -216,6 +229,8 @@ export interface SceneManagerCallbacks {
     counts: Record<string, number>,
   ) => void;
   onViewportFrameChange?: () => void;
+  onWebGLContextLost?: () => void;
+  onWebGLContextRestored?: () => void;
 }
 
 interface CacheMeta {
@@ -812,10 +827,13 @@ export class SceneManager {
   private baseElementsById = new Map<string, BlueprintElement>();
   private readonly buildingSceneCache = new Map<string, CachedBuildingEntry>();
   private vfxUpdaters: Array<(timeSec: number) => void> = [];
-  private readonly vfxStartMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  private vfxStartMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  private vfxHiddenAtMs: number | null = null;
+  private lastVfxTickMs: number | null = null;
   private vfxPaused = false;
   private vfxFrame = 0;
   private lastRenderedVfxFrame = -1;
+  private contextLost = false;
   private lastAppliedBuildingDeform: DeformConfig | null = null;
   private lastBuildingDeformBounds: DeformBounds | null = null;
   private lastBuildingDeformActive = false;
@@ -1109,8 +1127,24 @@ export class SceneManager {
     this.setBackdrop('white');
 
     this.renderer.domElement.addEventListener('pointerdown', this.handlePointerDown);
+    this.renderer.domElement.addEventListener(
+      'webglcontextlost',
+      this.handleWebGLContextLost,
+      false,
+    );
+    this.renderer.domElement.addEventListener(
+      'webglcontextrestored',
+      this.handleWebGLContextRestored,
+      false,
+    );
     window.addEventListener('pointermove', this.handlePointerMove);
     window.addEventListener('pointerup', this.handlePointerUp);
+    if (
+      typeof document !== 'undefined' &&
+      typeof document.addEventListener === 'function'
+    ) {
+      document.addEventListener('visibilitychange', this.handleVisibilityChange);
+    }
 
     if (typeof ResizeObserver !== 'undefined') {
       this.resizeObserver = new ResizeObserver(() => this.resize());
@@ -1120,8 +1154,70 @@ export class SceneManager {
     this.requestRender(2);
   }
 
-  public requestRender(extraFrames: number = 0): void {
+  public isContextLost(): boolean {
+    return this.contextLost;
+  }
+
+  /**
+   * Invalidates all 3 asset cache layers (parsed GLB templates, shared GPU PBR
+   * texture bundles, and CPU base-PBR image buffers), optionally scoped to a URL prefix.
+   */
+  public invalidateAssetCaches(urlPrefix?: string): void {
+    clearParsedGltfCache(urlPrefix);
+    clearSharedPbrCache(urlPrefix);
+    clearPBRImageCache(urlPrefix);
+  }
+
+  private handleVisibilityChange = (): void => {
     if (this.disposed) return;
+    const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+      if (this.vfxHiddenAtMs === null) {
+        this.vfxHiddenAtMs = nowMs;
+      }
+      return;
+    }
+    // Tab returned to foreground: shift vfxStartMs by the hidden duration so water,
+    // particles, and energy VFX resume seamlessly with zero jump or stall.
+    if (this.vfxHiddenAtMs !== null) {
+      const hiddenMs = Math.max(0, nowMs - this.vfxHiddenAtMs);
+      this.vfxStartMs += hiddenMs;
+      this.vfxHiddenAtMs = null;
+    }
+    this.lastVfxTickMs = nowMs;
+    if (this.vfxUpdaters.length > 0 && !this.vfxPaused && !this.contextLost) {
+      this.requestRender(1);
+    }
+  };
+
+  private handleWebGLContextLost = (e: Event): void => {
+    e.preventDefault();
+    this.contextLost = true;
+    if (this.animationFrameId !== null) {
+      window.cancelAnimationFrame(this.animationFrameId);
+      this.animationFrameId = null;
+    }
+    this.isRenderScheduled = false;
+    if (this.hoverRafId !== null) {
+      window.cancelAnimationFrame(this.hoverRafId);
+      this.hoverRafId = null;
+    }
+    this.pendingHoverClient = null;
+    this.callbacks.onWebGLContextLost?.();
+  };
+
+  private handleWebGLContextRestored = (): void => {
+    this.contextLost = false;
+    if (this.disposed) return;
+    this.lastVfxTickMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    this.markShadowMapDirty();
+    this.resize();
+    this.callbacks.onWebGLContextRestored?.();
+    this.requestRender(2);
+  };
+
+  public requestRender(extraFrames: number = 0): void {
+    if (this.disposed || this.contextLost) return;
     this.needsRender = true;
     if (extraFrames > this.dampingFramesRemaining) {
       this.dampingFramesRemaining = extraFrames;
@@ -1139,7 +1235,7 @@ export class SceneManager {
   private renderFrame = (): void => {
     this.isRenderScheduled = false;
     this.animationFrameId = null;
-    if (this.disposed) return;
+    if (this.disposed || this.contextLost) return;
 
     const hasLiveVfx = this.vfxUpdaters.length > 0 && !this.vfxPaused;
     if (this.needsRender || this.dampingFramesRemaining > 0 || hasLiveVfx) {
@@ -1148,6 +1244,7 @@ export class SceneManager {
 
       if (this.vfxUpdaters.length > 0) {
         if (this.vfxPaused) {
+          this.lastVfxTickMs = null;
           if (this.lastRenderedVfxFrame !== this.vfxFrame) {
             const tSec = this.vfxFrame / 24;
             for (let i = 0; i < this.vfxUpdaters.length; i++) {
@@ -1157,9 +1254,17 @@ export class SceneManager {
             shouldComposite = true;
           }
         } else {
-          // Quantized 24 FPS monotonic playback (continuous for water/VFX with zero 2s jump!)
+          // Quantized 24 FPS monotonic playback with clamped delta so tab switches or
+          // background throttling never cause water/particles/energy VFX to jump!
           const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
-          const frameIdx = Math.floor(((nowMs - this.vfxStartMs) / 1000) * 24);
+          if (this.lastVfxTickMs !== null) {
+            const dtMs = nowMs - this.lastVfxTickMs;
+            if (dtMs > 250) {
+              this.vfxStartMs += dtMs - 1000 / 24;
+            }
+          }
+          this.lastVfxTickMs = nowMs;
+          const frameIdx = Math.max(0, Math.floor(((nowMs - this.vfxStartMs) / 1000) * 24));
           if (frameIdx !== this.lastRenderedVfxFrame) {
             const tSec = frameIdx / 24;
             for (let i = 0; i < this.vfxUpdaters.length; i++) {
@@ -2927,12 +3032,15 @@ export class SceneManager {
       this.vfxPaused = nextVfxPaused;
       this.vfxFrame = nextVfxFrame;
       if (this.vfxUpdaters.length > 0 && this.vfxPaused) {
+        this.lastVfxTickMs = null;
         const tSec = this.vfxFrame / 24;
         for (let i = 0; i < this.vfxUpdaters.length; i++) {
           this.vfxUpdaters[i](tSec);
         }
         this.lastRenderedVfxFrame = this.vfxFrame;
       } else {
+        this.lastVfxTickMs =
+          typeof performance !== 'undefined' ? performance.now() : Date.now();
         this.lastRenderedVfxFrame = -1;
       }
     }
@@ -3951,6 +4059,7 @@ export class SceneManager {
         helpersToHide: this.getHelpersToHide(),
         options,
         bloomPass: this.bloomPass,
+        illustrationPass: this.illustrationPass,
       });
     } finally {
       this.materialLibrary.setHoveredMaterialSlot(prevHoverSlot);
@@ -3984,8 +4093,252 @@ export class SceneManager {
     return dataUrl;
   }
 
+  public async exportGlb(): Promise<ArrayBuffer> {
+    if (this.deformAoTimerId !== null) {
+      clearTimeout(this.deformAoTimerId);
+      this.deformAoTimerId = null;
+      applyBuildingHandPaintAO(this.buildingRoot);
+    }
+    this.buildingRoot.updateMatrixWorld(true);
+    return exportObject3DToGlb(this.buildingRoot);
+  }
+
+  public async exportOrthoViews(options: {
+    resolution: ExportResolution;
+    imageName?: string;
+    onProgress?: (step: number, total: number, label: string) => void;
+  }): Promise<{
+    atlasDataUrl: string;
+    metadataJson: string;
+    cols: number;
+    rows: number;
+    width: number;
+    height: number;
+    tileSize: number;
+    views: Array<{
+      view: 'front' | 'rear' | 'left' | 'right' | 'top';
+      label: string;
+      dataUrl: string;
+    }>;
+  }> {
+    const captureRes = validateExportResolution(options.resolution);
+    const tileSize = captureRes > 1024 ? 1024 : captureRes;
+    const specs: Array<{ view: 'front' | 'rear' | 'left' | 'right' | 'top'; label: string }> = [
+      { view: 'front', label: 'Спереди' },
+      { view: 'rear', label: 'Сзади' },
+      { view: 'left', label: 'Слева' },
+      { view: 'right', label: 'Справа' },
+      { view: 'top', label: 'Сверху' },
+    ];
+    const views: Array<{
+      view: 'front' | 'rear' | 'left' | 'right' | 'top';
+      label: string;
+      dataUrl: string;
+    }> = [];
+
+    for (let i = 0; i < specs.length; i++) {
+      const spec = specs[i];
+      options.onProgress?.(i + 1, specs.length, spec.label);
+      const dataUrl = await this.capturePreview(captureRes, spec.view, true);
+      views.push({ view: spec.view, label: spec.label, dataUrl });
+    }
+
+    const packed = await packGridAtlas(
+      views.map((v) => ({ label: v.view, dataUrl: v.dataUrl })),
+      tileSize,
+      3,
+    );
+    const slug = this.currentBlueprint?.slug ?? 'building';
+    const imageName = options.imageName ?? `${slug}_ortho_5views_${tileSize}.png`;
+    const metadata = buildOrthoViewsMetadata({
+      image: imageName,
+      tileSize,
+      width: packed.width,
+      height: packed.height,
+      cols: packed.cols,
+      rows: packed.rows,
+      frames: packed.frames.map((frame, idx) => ({
+        view: views[idx].view,
+        label: views[idx].label,
+        x: frame.x,
+        y: frame.y,
+        w: frame.w,
+        h: frame.h,
+      })),
+    });
+
+    return {
+      atlasDataUrl: packed.atlasDataUrl,
+      metadataJson: JSON.stringify(metadata, null, 2),
+      cols: packed.cols,
+      rows: packed.rows,
+      width: packed.width,
+      height: packed.height,
+      tileSize,
+      views,
+    };
+  }
+
+  public async exportFourAngles(
+    options: ExportOptions & {
+      imageName?: string;
+      onProgress?: (step: number, total: number, label: string) => void;
+    },
+  ): Promise<{
+    atlasDataUrl: string;
+    metadataJson: string;
+    angles: Array<{ label: string; deg: number; dataUrl: string }>;
+  }> {
+    const prevRotationDeg = this.buildingRotationYDeg;
+    const tileSize = validateExportResolution(options.resolution);
+    const angleSpecs: ReadonlyArray<{ label: 'N' | 'E' | 'S' | 'W'; deg: number }> = [
+      { label: 'N', deg: 0 },
+      { label: 'E', deg: 90 },
+      { label: 'S', deg: 180 },
+      { label: 'W', deg: 270 },
+    ];
+    const angles: Array<{ label: string; deg: number; dataUrl: string }> = [];
+
+    try {
+      for (let i = 0; i < angleSpecs.length; i++) {
+        const spec = angleSpecs[i];
+        options.onProgress?.(i + 1, angleSpecs.length, spec.label);
+        this.setBuildingRotationY(spec.deg);
+        this.markShadowMapDirty();
+        const dataUrl = await this.exportPng(options);
+        angles.push({ label: spec.label, deg: spec.deg, dataUrl });
+      }
+
+      const packed = await packGridAtlas(
+        angles.map((a) => ({ label: a.label, dataUrl: a.dataUrl })),
+        tileSize,
+        2,
+      );
+      const slug = this.currentBlueprint?.slug ?? 'building';
+      const imageName = options.imageName ?? `${slug}_4views_${tileSize}.png`;
+      const metadata = buildFourAngleMetadata({
+        image: imageName,
+        tileSize,
+        width: packed.width,
+        height: packed.height,
+        cols: packed.cols,
+        rows: packed.rows,
+        frames: packed.frames.map((frame, idx) => ({
+          label: frame.label,
+          deg: angles[idx].deg,
+          x: frame.x,
+          y: frame.y,
+          w: frame.w,
+          h: frame.h,
+        })),
+      });
+
+      return {
+        atlasDataUrl: packed.atlasDataUrl,
+        metadataJson: JSON.stringify(metadata, null, 2),
+        angles,
+      };
+    } finally {
+      this.setBuildingRotationY(prevRotationDeg);
+      if (this.aoIdleTimerId !== null) {
+        clearTimeout(this.aoIdleTimerId);
+        this.aoIdleTimerId = null;
+      }
+      this.n8aoPass.configuration.halfRes = false;
+      this.requestRender(1);
+    }
+  }
+
+  public async exportVfxSpritesheet(
+    options: ExportOptions & {
+      frameCount: number;
+      tileSize: 256 | 512;
+      fps?: number;
+      imageName?: string;
+      onProgress?: (step: number, total: number, label: string) => void;
+    },
+  ): Promise<{
+    atlasDataUrl: string;
+    metadataJson: string;
+    frameCount: number;
+    cols: number;
+    rows: number;
+  }> {
+    const prevVfxPaused = this.vfxPaused;
+    const prevVfxFrame = this.vfxFrame;
+    const frameCount = Math.max(1, Math.min(48, Math.round(options.frameCount)));
+    const tileSize: 256 | 512 = options.tileSize === 256 ? 256 : 512;
+    const fps =
+      typeof options.fps === 'number' && Number.isFinite(options.fps) && options.fps > 0
+        ? Math.round(options.fps)
+        : 24;
+    // AlphaExporter validates 512 | 1024 | 2048; capture at 512 and downscale cleanly for 256px tiles
+    const captureResolution = 512 as const;
+    const captured: Array<{ label: string; vfxFrame: number; dataUrl: string }> = [];
+
+    try {
+      this.vfxPaused = true;
+      for (let i = 0; i < frameCount; i++) {
+        const vfxFrame = Math.round((i * 48) / frameCount) % 48;
+        const label = `frame_${String(i).padStart(2, '0')}`;
+        options.onProgress?.(i + 1, frameCount, label);
+        this.vfxFrame = vfxFrame;
+        const dataUrl = await this.exportPng({
+          ...options,
+          resolution: captureResolution,
+        });
+        captured.push({ label, vfxFrame, dataUrl });
+      }
+
+      const packed = await packGridAtlas(
+        captured.map((f) => ({ label: f.label, dataUrl: f.dataUrl })),
+        tileSize,
+      );
+      const slug = this.currentBlueprint?.slug ?? 'building';
+      const imageName = options.imageName ?? `${slug}_vfx_${frameCount}f.png`;
+      const metadata = buildSpritesheetMetadata({
+        image: imageName,
+        tileSize,
+        width: packed.width,
+        height: packed.height,
+        cols: packed.cols,
+        rows: packed.rows,
+        fps,
+        loopFrames: 48,
+        frames: packed.frames.map((frame, idx) => ({
+          label: frame.label,
+          vfxFrame: captured[idx].vfxFrame,
+          x: frame.x,
+          y: frame.y,
+          w: frame.w,
+          h: frame.h,
+        })),
+      });
+
+      return {
+        atlasDataUrl: packed.atlasDataUrl,
+        metadataJson: JSON.stringify(metadata, null, 2),
+        frameCount,
+        cols: packed.cols,
+        rows: packed.rows,
+      };
+    } finally {
+      this.vfxPaused = prevVfxPaused;
+      this.vfxFrame = prevVfxFrame;
+      this.lastRenderedVfxFrame = -1;
+      if (this.vfxUpdaters.length > 0 && this.vfxPaused) {
+        const tSec = this.vfxFrame / 24;
+        for (let i = 0; i < this.vfxUpdaters.length; i++) {
+          this.vfxUpdaters[i](tSec);
+        }
+        this.lastRenderedVfxFrame = this.vfxFrame;
+      }
+      this.requestRender(1);
+    }
+  }
+
   public async capturePreview(
-    resolution: 512 | 1024 = 1024,
+    resolution: ExportResolution = 1024,
     view?: CaptureView,
     transparent: boolean = false,
   ): Promise<string> {
@@ -4460,8 +4813,24 @@ export class SceneManager {
     this.resizeObserver = null;
 
     this.renderer.domElement.removeEventListener('pointerdown', this.handlePointerDown);
+    this.renderer.domElement.removeEventListener(
+      'webglcontextlost',
+      this.handleWebGLContextLost,
+      false,
+    );
+    this.renderer.domElement.removeEventListener(
+      'webglcontextrestored',
+      this.handleWebGLContextRestored,
+      false,
+    );
     window.removeEventListener('pointermove', this.handlePointerMove);
     window.removeEventListener('pointerup', this.handlePointerUp);
+    if (
+      typeof document !== 'undefined' &&
+      typeof document.removeEventListener === 'function'
+    ) {
+      document.removeEventListener('visibilitychange', this.handleVisibilityChange);
+    }
 
     this.cameraRig.controls.removeEventListener('start', this.handleCameraControlStart);
     this.cameraRig.controls.removeEventListener('change', this.handleCameraControlChange);

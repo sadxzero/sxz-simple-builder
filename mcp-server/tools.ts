@@ -1,5 +1,10 @@
+import { execFile } from 'node:child_process';
+import fsSync from 'node:fs';
 import fs from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 import {
   BuildingBlueprintSchema,
   CATEGORY_DEFAULT_MIN_DETAIL,
@@ -16,6 +21,7 @@ import {
   ORNATE_CROWN_STYLES,
   PROCEDURAL_SURFACE_TYPES,
   PROP_VARIANTS,
+  SlugSchema,
   StudioStateSchema,
   type BackdropMode,
   type BlueprintElementInput,
@@ -132,6 +138,14 @@ export interface BakeBuildingCopyResult {
   studioState: StudioState;
   elementCount: number;
   referenceUrl: string | null;
+  bridgeSynced: boolean;
+}
+
+export interface DeleteBuildingResult {
+  ok: true;
+  slug: string;
+  remainingCount: number;
+  buildings: BuildingSummary[];
   bridgeSynced: boolean;
 }
 
@@ -354,6 +368,169 @@ export interface RenderToolResult {
   filename?: string;
   headless?: boolean;
   error?: string;
+  _imageBase64?: string;
+  _imageMimeType?: string;
+}
+
+export interface RunScultaBuildInput {
+  slug: string;
+  scultaPath?: string;
+  modulesPath?: string;
+  autoSpec?: boolean;
+  emitBlueprint?: boolean;
+  creaseAngle?: number;
+  renderQuad?: boolean;
+}
+
+export interface RunScultaBuildResult {
+  ok: true;
+  slug: string;
+  rawGlb: string;
+  quadPreviewPath?: string;
+  manifest: unknown;
+  qa: unknown;
+  stdout: string;
+}
+
+export interface AnalyzeReferenceInput {
+  slug: string;
+  inputPath?: string;
+  mode?: 'auto' | 'turnaround' | 'single';
+  layout?: string;
+  grid?: string;
+  labels?: string;
+  footprint?: number;
+  depth?: number;
+  datum?: 'auto' | 'ground' | 'floating';
+}
+
+export interface AnalyzeReferenceResult {
+  ok: true;
+  slug: string;
+  outDir: string;
+  analysisSheetPath: string | null;
+  analysis: Record<string, unknown>;
+}
+
+export interface CompareViewsInput {
+  slug: string;
+  mode?: 'turnaround' | 'single_ref';
+  refPath?: string;
+  renderDir?: string;
+  renderPrefix?: string;
+  renderPath?: string;
+  views?: string[];
+  stripShadow?: boolean;
+  outPng?: string;
+  returnImage?: boolean;
+}
+
+export interface CompareViewsResult {
+  ok: true;
+  slug: string;
+  mode: 'turnaround' | 'single_ref';
+  comparePngPath: string;
+  metrics: Record<string, unknown>;
+  _imageBase64?: string;
+  _imageMimeType?: string;
+}
+
+export interface GeneratePbrTexturesInput {
+  slug: string;
+  preset?: 'medieval' | 'cliffside' | 'goldshire' | 'arcane' | 'all' | 'medieval_tavern' | 'violet_citadel';
+  size?: 64 | 128 | 256 | 512;
+  seed?: number;
+  paletteFromAnalysis?: boolean;
+  paletteJsonPath?: string;
+}
+
+export interface GeneratePbrTexturesResult {
+  ok: true;
+  slug: string;
+  preset: string;
+  size: number;
+  seed: number;
+  texturesDir: string;
+  textures: string[];
+  usedPaletteJson: string | null;
+}
+
+const execFileAsync = promisify(execFile);
+
+function getToolsModulePath(): string | null {
+  if (typeof __filename === 'string' && __filename.length > 0) {
+    return path.resolve(__filename);
+  }
+  try {
+    const metaUrl = import.meta?.url;
+    if (typeof metaUrl === 'string' && metaUrl.length > 0) {
+      return path.resolve(fileURLToPath(metaUrl));
+    }
+  } catch {
+    // ignore
+  }
+  return null;
+}
+
+function resolveToolchainScript(rootDir: string, baseName: string): string {
+  if (!/^[a-z0-9-]+$/i.test(baseName)) {
+    throw new StorageError(`Invalid toolchain script name "${baseName}"`, 400);
+  }
+  const candidates: string[] = [
+    path.join(rootDir, 'app', `${baseName}.cjs`),
+    path.join(rootDir, 'scripts', `${baseName}.mjs`),
+  ];
+  const modPath = getToolsModulePath();
+  if (modPath) {
+    const modDir = path.dirname(modPath);
+    candidates.push(
+      path.resolve(modDir, `${baseName}.cjs`),
+      path.resolve(modDir, '..', 'app', `${baseName}.cjs`),
+      path.resolve(modDir, '..', 'scripts', `${baseName}.mjs`),
+    );
+  }
+  candidates.push(
+    path.join(process.cwd(), 'app', `${baseName}.cjs`),
+    path.join(process.cwd(), 'scripts', `${baseName}.mjs`),
+  );
+  for (const candidate of candidates) {
+    if (fsSync.existsSync(candidate)) {
+      return candidate;
+    }
+  }
+  throw new StorageError(
+    `Toolchain script "${baseName}" not found (checked app/${baseName}.cjs and scripts/${baseName}.mjs)`,
+    500,
+  );
+}
+
+function resolveScultaBinary(rootDir: string): string {
+  const binName = process.platform === 'win32' ? 'sculta.exe' : 'sculta';
+  const candidates: string[] = [
+    path.join(rootDir, 'tools', 'sculta', binName),
+  ];
+  const modPath = getToolsModulePath();
+  if (modPath) {
+    const modDir = path.dirname(modPath);
+    candidates.push(
+      path.resolve(modDir, '..', 'tools', 'sculta', binName),
+      path.resolve(modDir, '..', '..', 'tools', 'sculta', binName),
+    );
+  }
+  candidates.push(path.join(process.cwd(), 'tools', 'sculta', binName));
+  for (const candidate of candidates) {
+    if (fsSync.existsSync(candidate)) {
+      return candidate;
+    }
+  }
+  throw new StorageError(
+    `Sculta binary "${binName}" not found under tools/sculta/.`,
+    500,
+  );
+}
+
+function resolveInputPath(rootDir: string, candidate: string): string {
+  return path.isAbsolute(candidate) ? path.resolve(candidate) : path.resolve(rootDir, candidate);
 }
 
 const DEFAULT_BRIDGE_URL = 'http://127.0.0.1:4174';
@@ -396,7 +573,7 @@ const GENERATOR_PARAM_GUIDE: Record<string, string> = {
     '{ points: [[x,y], ...], depth?, bevelSize?, bevelThickness?, bevelSegments?, centerZ? }',
   custom_lathe: '{ profile: [[radius,y], ...], segments?, flatShaded?, uvMode?: "box"|"lathe" }',
   glb_mesh:
-    '{ url, targetHeight?, centerBottom?, materialMappingMode?: "auto"|"explicit"|"preserve", materialSlotMap?: Record<string, MaterialSlot>, autoBoxUV?: boolean, uvScale?: number, lods?: [{ maxDetail: number, url: string }] } (use Sculta -> Crater -> sxz pipeline via scripts/crater-pipeline.py for pivot-centered modular GLBs, draw-call batching, 3D watertight QA, and native detailLevel multi-LOD)',
+    '{ url, targetHeight?, centerBottom?, materialMappingMode?: "auto"|"explicit"|"preserve", materialSlotMap?: Record<string, MaterialSlot>, autoBoxUV?: boolean, uvScale?: number, lods?: [{ maxDetail: number, url: string }] } (use Sculta -> Node GLB Pipeline -> sxz via scripts/glb-pipeline.mjs for pivot-centered modular GLBs, draw-call batching, 3D watertight QA, and native detailLevel multi-LOD — pure Node.js, zero Python)',
   energy_vfx:
     '{ style?: "lightning_ring"|"lightning_arcs"|"plasma_aura", radius?, outerRadius?, height?, boltCount?, branches?, thickness?, color?, coreColor?, glowOpacity?, lightIntensity?, lightDistance?, sparkCount?, animate?, seed? }',
   tapered_curve:
@@ -720,6 +897,8 @@ export function createMcpToolHandlers(config: McpToolsConfig = {}) {
     async get_building_schema() {
       return {
         schemaVersion: 1,
+        studioVersion: '0.8.1',
+        generatorCount: GENERATOR_TYPES.length,
         camera: {
           projection: 'orthographic_trimetric',
           presets: ['trimetric_25_50', 'isometric'],
@@ -776,7 +955,7 @@ export function createMcpToolHandlers(config: McpToolsConfig = {}) {
         },
         texturePipeline: {
           blueprintField: 'defaultMaterialOverrides (auto-loaded & bundled in portable builds; element colorOverride multiplies cleanly with neutral slot textures)',
-          generatorScript: 'node scripts/generate-textures.mjs --out buildings/<slug>/textures --preset medieval --size 512 --seed 42',
+          generatorScript: 'node scripts/generate-textures.mjs --out buildings/<slug>/textures --preset medieval --size 512 --seed 42 [--palette-json buildings/<slug>/reference-views/analysis.json]',
           builtInPresets: ['plaster_wall.png', 'stone_wall.png', 'carved_trim.png', 'roof_shingles.png', 'terracotta_tiles.png', 'cliff_rock.png', 'wood_planks.png', 'meadow_turf.png', 'amber_glass.png'],
           crystalSlotNote: 'Use materialSlot="crystal" for glowing faceted gems/crystals (dedicated Fresnel jewel shader); keep gold metalness around 0.46-0.60 with luminous warm trim.',
         },
@@ -787,7 +966,34 @@ export function createMcpToolHandlers(config: McpToolsConfig = {}) {
         },
         turnaroundWorkflow: {
           batchCaptureTool: 'capture_views (front, rear, left, right, top, trimetric_25_50 in one call)',
+          cropSheetScript: 'node scripts/crop-reference-sheet.mjs buildings/<slug>/reference.jpg buildings/<slug>/reference-views --footprint 5.0',
+          analyzeReferenceScript: 'node scripts/analyze-reference.mjs buildings/<slug>/reference-views --footprint 5.0',
+          compareViewsScript: 'node scripts/compare-views.mjs buildings/<slug>/reference-views <render_dir> exports/<slug>_compare.png --json-out exports/<slug>_compare.json',
+          zeroExternalDeps: '100% pure Node.js (0 Python; bundled as app/*.cjs in portable edition)',
         },
+        mcpTools: [
+          'list_buildings',
+          'get_building_schema',
+          'get_active_scene',
+          'create_or_update_building',
+          'patch_elements',
+          'set_studio_params',
+          'bake_building_copy',
+          'delete_building',
+          'apply_texture',
+          'set_material_layers',
+          'manage_groups',
+          'scatter_foliage',
+          'scatter_ivy',
+          'build_polygon_mesh',
+          'capture_preview',
+          'capture_views',
+          'export_png',
+          'run_sculta_build',
+          'analyze_reference',
+          'compare_views',
+          'generate_pbr_textures',
+        ],
         detailConsolidationRules: {
           high_70_to_100: 'Full authored opening count, mullions enabled, all secondary details visible',
           medium_35_to_69:
@@ -993,6 +1199,51 @@ export function createMcpToolHandlers(config: McpToolsConfig = {}) {
         studioState: baked.studioState,
         elementCount: baked.blueprint.elements.length,
         referenceUrl: baked.referenceUrl,
+        bridgeSynced: false,
+      };
+    },
+
+    async delete_building(input: { slug: string }): Promise<DeleteBuildingResult> {
+      const slug = input.slug?.trim();
+      if (!slug) {
+        throw new StorageError('Building slug is required', 400);
+      }
+
+      const bridgeRes = await callBridge<{
+        ok?: boolean;
+        slug?: string;
+        buildings?: BuildingSummary[];
+        error?: string;
+      }>(
+        bridgeUrl,
+        `/api/buildings/${encodeURIComponent(slug)}`,
+        { method: 'DELETE' },
+        bridgeTimeoutMs,
+      );
+
+      if (bridgeRes.reachable) {
+        if (!bridgeRes.ok) {
+          throw new StorageError(
+            bridgeRes.data?.error ?? `Bridge rejected delete_building (HTTP ${bridgeRes.status})`,
+            bridgeRes.status,
+          );
+        }
+        const buildings = Array.isArray(bridgeRes.data.buildings) ? bridgeRes.data.buildings : [];
+        return {
+          ok: true,
+          slug: bridgeRes.data.slug ?? slug,
+          remainingCount: buildings.length,
+          buildings,
+          bridgeSynced: true,
+        };
+      }
+
+      const deleted = await storage.deleteBuilding(slug);
+      return {
+        ok: true,
+        slug: deleted.slug,
+        remainingCount: deleted.buildings.length,
+        buildings: deleted.buildings,
         bridgeSynced: false,
       };
     },
@@ -1895,6 +2146,7 @@ export function createMcpToolHandlers(config: McpToolsConfig = {}) {
         view?: CaptureView;
         transparent?: boolean;
         filename?: string;
+        returnImage?: boolean;
       } = {},
     ): Promise<RenderToolResult> {
       const resolution = input.resolution ?? 512;
@@ -1929,11 +2181,26 @@ export function createMcpToolHandlers(config: McpToolsConfig = {}) {
             'Studio browser tab is not connected — open http://localhost:5173 to capture previews.',
         };
       }
+
+      let imageFields: { _imageBase64?: string; _imageMimeType?: string } = {};
+      if (input.returnImage && bridgeRes.data.path) {
+        try {
+          const imgBuf = await fs.readFile(bridgeRes.data.path);
+          imageFields = {
+            _imageBase64: imgBuf.toString('base64'),
+            _imageMimeType: 'image/png',
+          };
+        } catch {
+          // Ignore image read failure and still return path metadata
+        }
+      }
+
       return {
         ok: true,
         path: bridgeRes.data.path,
         filename: bridgeRes.data.filename,
         ...(headless ? { headless: true } : {}),
+        ...imageFields,
       };
     },
 
@@ -2050,6 +2317,426 @@ export function createMcpToolHandlers(config: McpToolsConfig = {}) {
         path: bridgeRes.data.path,
         filename: bridgeRes.data.filename,
         ...(headless ? { headless: true } : {}),
+      };
+    },
+
+    async run_sculta_build(input: RunScultaBuildInput): Promise<RunScultaBuildResult> {
+      const safeSlug = SlugSchema.parse(input.slug);
+      const scultaBin = resolveScultaBinary(rootDir);
+      const glbPipelineScript = resolveToolchainScript(rootDir, 'glb-pipeline');
+
+      const scultaFile = input.scultaPath
+        ? resolveInputPath(rootDir, input.scultaPath)
+        : path.join(rootDir, 'sculta', `${safeSlug}.sculta`);
+      if (!fsSync.existsSync(scultaFile)) {
+        throw new StorageError(`Sculta source file not found: "${scultaFile}"`, 404);
+      }
+
+      await fs.mkdir(storage.exportsDir, { recursive: true });
+      const assetsDir = storage.getAssetsDir(safeSlug);
+      await fs.mkdir(assetsDir, { recursive: true });
+      const scultaMetaDir = path.join(rootDir, 'sculta');
+      await fs.mkdir(scultaMetaDir, { recursive: true });
+
+      const rawGlb = path.join(storage.exportsDir, `${safeSlug}_raw.glb`);
+      const quadPreviewPath = input.renderQuad
+        ? path.join(storage.exportsDir, `${safeSlug}_quad.png`)
+        : undefined;
+      const manifestPath = path.join(scultaMetaDir, `${safeSlug}-manifest.json`);
+      const qaPath = path.join(scultaMetaDir, `${safeSlug}-qa.json`);
+
+      const scultaArgs = [
+        'eval',
+        '--strict',
+        '--critique',
+        '--profile',
+        'visual',
+        '--scene',
+        '--out',
+        rawGlb,
+      ];
+      if (quadPreviewPath) {
+        scultaArgs.push('--render', quadPreviewPath, '--view', 'quad', '--size', '1024');
+      }
+      scultaArgs.push(scultaFile);
+
+      let scultaStdout = '';
+      try {
+        const res = await execFileAsync(scultaBin, scultaArgs, {
+          cwd: rootDir,
+          maxBuffer: 20 * 1024 * 1024,
+          timeout: 180_000,
+          windowsHide: true,
+        });
+        scultaStdout = String(res.stdout ?? '').trim();
+      } catch (err) {
+        const stderr = (err as { stderr?: string }).stderr;
+        const msg = err instanceof Error ? err.message : String(err);
+        throw new StorageError(`sculta eval failed: ${stderr?.trim() || msg}`, 500);
+      }
+
+      const pipelineArgs = [
+        glbPipelineScript,
+        rawGlb,
+        assetsDir,
+        '--url-prefix',
+        `/api/buildings/${safeSlug}/assets`,
+        '--manifest',
+        manifestPath,
+        '--qa-out',
+        qaPath,
+        '--crease-angle',
+        String(input.creaseAngle ?? 45),
+      ];
+
+      if (input.modulesPath) {
+        const resolvedModules = resolveInputPath(rootDir, input.modulesPath);
+        if (!fsSync.existsSync(resolvedModules)) {
+          throw new StorageError(`Modules spec file not found: "${resolvedModules}"`, 404);
+        }
+        pipelineArgs.push('--spec', resolvedModules);
+      } else {
+        const defaultModules = path.join(rootDir, 'sculta', `${safeSlug}-modules.json`);
+        if (input.autoSpec !== true && fsSync.existsSync(defaultModules)) {
+          pipelineArgs.push('--spec', defaultModules);
+        } else {
+          pipelineArgs.push('--auto-spec');
+        }
+      }
+
+      if (input.emitBlueprint) {
+        await fs.mkdir(storage.getBuildingDir(safeSlug), { recursive: true });
+        pipelineArgs.push('--emit-blueprint', storage.getBlueprintPath(safeSlug));
+      }
+
+      let pipelineStdout = '';
+      try {
+        const res = await execFileAsync(process.execPath, pipelineArgs, {
+          cwd: rootDir,
+          maxBuffer: 20 * 1024 * 1024,
+          timeout: 180_000,
+          windowsHide: true,
+        });
+        pipelineStdout = String(res.stdout ?? '').trim();
+      } catch (err) {
+        const stderr = (err as { stderr?: string }).stderr;
+        const msg = err instanceof Error ? err.message : String(err);
+        throw new StorageError(`glb-pipeline failed: ${stderr?.trim() || msg}`, 500);
+      }
+
+      storage.invalidateSummaryCache(safeSlug);
+
+      const [manifestRaw, qaRaw] = await Promise.all([
+        fs.readFile(manifestPath, 'utf8'),
+        fs.readFile(qaPath, 'utf8'),
+      ]);
+      const manifest = JSON.parse(manifestRaw) as unknown;
+      const qa = JSON.parse(qaRaw) as unknown;
+      const stdout = [scultaStdout, pipelineStdout].filter(Boolean).join('\n');
+
+      return {
+        ok: true,
+        slug: safeSlug,
+        rawGlb,
+        ...(quadPreviewPath ? { quadPreviewPath } : {}),
+        manifest,
+        qa,
+        stdout,
+      };
+    },
+
+    async analyze_reference(input: AnalyzeReferenceInput): Promise<AnalyzeReferenceResult> {
+      const safeSlug = SlugSchema.parse(input.slug);
+      const buildingDir = storage.getBuildingDir(safeSlug);
+      const outDir = path.join(buildingDir, 'reference-views');
+      await fs.mkdir(outDir, { recursive: true });
+
+      let resolvedInput: string | null = null;
+      if (input.inputPath) {
+        resolvedInput = resolveInputPath(rootDir, input.inputPath);
+        if (!fsSync.existsSync(resolvedInput)) {
+          throw new StorageError(`Reference input not found: "${resolvedInput}"`, 404);
+        }
+      } else {
+        const refImg = await storage.getReferenceImagePath(safeSlug);
+        if (refImg) {
+          resolvedInput = refImg;
+        } else if (fsSync.existsSync(path.join(outDir, 'front.png'))) {
+          resolvedInput = outDir;
+        } else {
+          throw new StorageError(
+            `No reference image or reference-views/ found for "${safeSlug}". Pass inputPath explicitly or upload buildings/${safeSlug}/reference.jpg.`,
+            404,
+          );
+        }
+      }
+
+      const inputStat = await fs.stat(resolvedInput);
+      const isFile = inputStat.isFile();
+      const requestedMode = input.mode ?? 'auto';
+      const shouldCropTurnaround =
+        isFile &&
+        (requestedMode === 'turnaround' ||
+          Boolean(input.layout) ||
+          Boolean(input.grid) ||
+          Boolean(input.labels));
+
+      let analyzeTarget = resolvedInput;
+      let analyzeMode: 'auto' | 'turnaround' | 'single' = requestedMode;
+
+      if (shouldCropTurnaround) {
+        const cropScript = resolveToolchainScript(rootDir, 'crop-reference-sheet');
+        const cropArgs = [cropScript, resolvedInput, outDir];
+        if (input.layout) cropArgs.push('--layout', input.layout);
+        if (input.grid) cropArgs.push('--grid', input.grid);
+        if (input.labels) cropArgs.push('--labels', input.labels);
+        if (input.footprint !== undefined) cropArgs.push('--footprint', String(input.footprint));
+        if (input.depth !== undefined) cropArgs.push('--depth', String(input.depth));
+        if (input.datum) cropArgs.push('--datum', input.datum);
+
+        try {
+          await execFileAsync(process.execPath, cropArgs, {
+            cwd: rootDir,
+            maxBuffer: 20 * 1024 * 1024,
+            timeout: 120_000,
+            windowsHide: true,
+          });
+        } catch (err) {
+          const stderr = (err as { stderr?: string }).stderr;
+          const msg = err instanceof Error ? err.message : String(err);
+          throw new StorageError(`crop-reference-sheet failed: ${stderr?.trim() || msg}`, 500);
+        }
+
+        analyzeTarget = outDir;
+        analyzeMode = 'turnaround';
+      }
+
+      const analyzeScript = resolveToolchainScript(rootDir, 'analyze-reference');
+      const analyzeArgs = [analyzeScript, analyzeTarget, '--mode', analyzeMode, '--out', outDir];
+      if (input.footprint !== undefined) analyzeArgs.push('--footprint', String(input.footprint));
+      if (input.depth !== undefined) analyzeArgs.push('--depth', String(input.depth));
+      if (input.datum) analyzeArgs.push('--datum', input.datum);
+
+      try {
+        await execFileAsync(process.execPath, analyzeArgs, {
+          cwd: rootDir,
+          maxBuffer: 20 * 1024 * 1024,
+          timeout: 120_000,
+          windowsHide: true,
+        });
+      } catch (err) {
+        const stderr = (err as { stderr?: string }).stderr;
+        const msg = err instanceof Error ? err.message : String(err);
+        throw new StorageError(`analyze-reference failed: ${stderr?.trim() || msg}`, 500);
+      }
+
+      const analysisJsonPath = path.join(outDir, 'analysis.json');
+      const analysisRaw = await fs.readFile(analysisJsonPath, 'utf8');
+      const analysis = JSON.parse(analysisRaw) as Record<string, unknown>;
+      const sheetCandidate = path.join(outDir, 'analysis_sheet.png');
+      const analysisSheetPath = fsSync.existsSync(sheetCandidate) ? sheetCandidate : null;
+
+      return {
+        ok: true,
+        slug: safeSlug,
+        outDir,
+        analysisSheetPath,
+        analysis,
+      };
+    },
+
+    async compare_views(input: CompareViewsInput): Promise<CompareViewsResult> {
+      const safeSlug = SlugSchema.parse(input.slug);
+      const buildingDir = storage.getBuildingDir(safeSlug);
+      const mode: 'turnaround' | 'single_ref' =
+        input.mode ?? (input.renderPath ? 'single_ref' : 'turnaround');
+      const compareScript = resolveToolchainScript(rootDir, 'compare-views');
+
+      const outPng = input.outPng
+        ? resolveInputPath(rootDir, input.outPng)
+        : path.join(storage.exportsDir, `${safeSlug}_compare.png`);
+      await fs.mkdir(path.dirname(outPng), { recursive: true });
+
+      const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'sxz-mcp-compare-'));
+      const tmpJson = path.join(tmpDir, 'metrics.json');
+
+      try {
+        const cliArgs: string[] = [compareScript];
+        if (mode === 'single_ref') {
+          let refImgPath: string | null = null;
+          if (input.refPath) {
+            refImgPath = resolveInputPath(rootDir, input.refPath);
+          } else {
+            for (const cand of [
+              path.join(buildingDir, 'reference_hero.png'),
+              path.join(buildingDir, 'reference_hero.jpg'),
+              path.join(buildingDir, 'reference_hero.jpeg'),
+              path.join(buildingDir, 'reference_hero.webp'),
+              path.join(buildingDir, 'reference-views', 'iso.png'),
+            ]) {
+              if (fsSync.existsSync(cand)) {
+                refImgPath = cand;
+                break;
+              }
+            }
+            if (!refImgPath) {
+              refImgPath = await storage.getReferenceImagePath(safeSlug);
+            }
+            if (!refImgPath) {
+              const frontCand = path.join(buildingDir, 'reference-views', 'front.png');
+              if (fsSync.existsSync(frontCand)) refImgPath = frontCand;
+            }
+          }
+          if (!refImgPath || !fsSync.existsSync(refImgPath)) {
+            throw new StorageError(`Reference image not found for "${safeSlug}"`, 404);
+          }
+          if (!input.renderPath) {
+            throw new StorageError('compare_views in single_ref mode requires "renderPath"', 400);
+          }
+          const renderImgPath = resolveInputPath(rootDir, input.renderPath);
+          if (!fsSync.existsSync(renderImgPath)) {
+            throw new StorageError(`Render image not found: "${renderImgPath}"`, 404);
+          }
+
+          cliArgs.push('--single-ref', refImgPath, renderImgPath, outPng, '--json-out', tmpJson);
+        } else {
+          const refDir = input.refPath
+            ? resolveInputPath(rootDir, input.refPath)
+            : path.join(buildingDir, 'reference-views');
+          const renDir = input.renderDir
+            ? resolveInputPath(rootDir, input.renderDir)
+            : storage.exportsDir;
+          if (!fsSync.existsSync(refDir)) {
+            throw new StorageError(`Reference views directory not found: "${refDir}"`, 404);
+          }
+          if (!fsSync.existsSync(renDir)) {
+            throw new StorageError(`Render directory not found: "${renDir}"`, 404);
+          }
+
+          cliArgs.push(refDir, renDir, outPng, '--json-out', tmpJson);
+          if (input.renderPrefix) cliArgs.push('--render-prefix', input.renderPrefix);
+          if (input.views && input.views.length > 0) cliArgs.push('--views', input.views.join(','));
+        }
+
+        if (input.stripShadow) {
+          cliArgs.push('--strip-shadow');
+        }
+
+        try {
+          await execFileAsync(process.execPath, cliArgs, {
+            cwd: rootDir,
+            maxBuffer: 20 * 1024 * 1024,
+            timeout: 120_000,
+            windowsHide: true,
+          });
+        } catch (err) {
+          const stderr = (err as { stderr?: string }).stderr;
+          const msg = err instanceof Error ? err.message : String(err);
+          throw new StorageError(`compare-views failed: ${stderr?.trim() || msg}`, 500);
+        }
+
+        const metricsRaw = await fs.readFile(tmpJson, 'utf8');
+        const metrics = JSON.parse(metricsRaw) as Record<string, unknown>;
+
+        let imageFields: { _imageBase64?: string; _imageMimeType?: string } = {};
+        if (input.returnImage && fsSync.existsSync(outPng)) {
+          const imgBuf = await fs.readFile(outPng);
+          imageFields = {
+            _imageBase64: imgBuf.toString('base64'),
+            _imageMimeType: 'image/png',
+          };
+        }
+
+        return {
+          ok: true,
+          slug: safeSlug,
+          mode,
+          comparePngPath: outPng,
+          metrics,
+          ...imageFields,
+        };
+      } finally {
+        await fs.rm(tmpDir, { recursive: true, force: true }).catch(() => {});
+      }
+    },
+
+    async generate_pbr_textures(
+      input: GeneratePbrTexturesInput,
+    ): Promise<GeneratePbrTexturesResult> {
+      const safeSlug = SlugSchema.parse(input.slug);
+      if (!(await storage.buildingExists(safeSlug))) {
+        throw new StorageError(`Building "${safeSlug}" not found`, 404);
+      }
+
+      const preset = input.preset ?? 'medieval';
+      const size = input.size ?? 512;
+      const seed = input.seed ?? 42;
+      const scriptPath = resolveToolchainScript(rootDir, 'generate-textures');
+      const texturesDir = storage.getTexturesDir(safeSlug);
+      await fs.mkdir(texturesDir, { recursive: true });
+
+      let usedPaletteJson: string | null = null;
+      if (input.paletteJsonPath) {
+        const resolvedPal = resolveInputPath(rootDir, input.paletteJsonPath);
+        if (!fsSync.existsSync(resolvedPal)) {
+          throw new StorageError(`Palette JSON not found: "${resolvedPal}"`, 404);
+        }
+        usedPaletteJson = resolvedPal;
+      } else if (input.paletteFromAnalysis) {
+        const analysisPath = path.join(
+          storage.getBuildingDir(safeSlug),
+          'reference-views',
+          'analysis.json',
+        );
+        if (fsSync.existsSync(analysisPath)) {
+          usedPaletteJson = analysisPath;
+        }
+      }
+
+      const cliArgs = [
+        scriptPath,
+        '--out',
+        texturesDir,
+        '--preset',
+        preset,
+        '--size',
+        String(size),
+        '--seed',
+        String(seed),
+      ];
+      if (usedPaletteJson) {
+        cliArgs.push('--palette-json', usedPaletteJson);
+      }
+
+      try {
+        await execFileAsync(process.execPath, cliArgs, {
+          cwd: rootDir,
+          maxBuffer: 20 * 1024 * 1024,
+          timeout: 120_000,
+          windowsHide: true,
+        });
+      } catch (err) {
+        const stderr = (err as { stderr?: string }).stderr;
+        const msg = err instanceof Error ? err.message : String(err);
+        throw new StorageError(`generate-textures failed: ${stderr?.trim() || msg}`, 500);
+      }
+
+      storage.invalidateSummaryCache(safeSlug);
+      const entries = await fs.readdir(texturesDir, { withFileTypes: true });
+      const textures = entries
+        .filter((e) => e.isFile() && /\.(png|jpe?g|webp)$/i.test(e.name))
+        .map((e) => e.name)
+        .sort((a, b) => a.localeCompare(b));
+
+      return {
+        ok: true,
+        slug: safeSlug,
+        preset,
+        size,
+        seed,
+        texturesDir,
+        textures,
+        usedPaletteJson,
       };
     },
   };

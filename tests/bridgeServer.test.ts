@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import WebSocket from 'ws';
 import { BuildingStorage } from '../server/storage';
 import { createBridgeServer } from '../server/index';
@@ -11,6 +12,62 @@ import { resolveMcpRuntimeConfig, resolvePortableMcpRootDir } from '../mcp-serve
 const TINY_PNG_BASE64 =
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
 const TINY_PNG_DATA_URL = `data:image/png;base64,${TINY_PNG_BASE64}`;
+
+function makeSyntheticHousePng(
+  size = 64,
+  roofRgb: [number, number, number] = [52, 54, 125],
+  wallRgb: [number, number, number] = [220, 209, 188],
+  plinthRgb: [number, number, number] = [138, 134, 132],
+): Buffer {
+  const bpp = 3;
+  const rowBytes = size * bpp;
+  const raw = Buffer.alloc((rowBytes + 1) * size);
+  for (let y = 0; y < size; y++) {
+    const rowOff = y * (rowBytes + 1);
+    raw[rowOff] = 0;
+    for (let x = 0; x < size; x++) {
+      let r = 255;
+      let g = 255;
+      let b = 255;
+      const nx = x / size;
+      const ny = y / size;
+      if (ny >= 0.14 && ny < 0.44) {
+        const halfW = 0.04 + ((ny - 0.14) / 0.30) * 0.34;
+        if (Math.abs(nx - 0.5) <= halfW) {
+          [r, g, b] = roofRgb;
+        }
+      } else if (ny >= 0.44 && ny < 0.78 && Math.abs(nx - 0.5) <= 0.30) {
+        [r, g, b] = wallRgb;
+      } else if (ny >= 0.78 && ny < 0.88 && Math.abs(nx - 0.5) <= 0.33) {
+        [r, g, b] = plinthRgb;
+      }
+      const p = rowOff + 1 + x * 3;
+      raw[p] = r;
+      raw[p + 1] = g;
+      raw[p + 2] = b;
+    }
+  }
+  const chunk = (type: string, data: Buffer) => {
+    const typeBuf = Buffer.from(type, 'ascii');
+    const lenBuf = Buffer.alloc(4);
+    lenBuf.writeUInt32BE(data.length, 0);
+    const body = Buffer.concat([typeBuf, data]);
+    const crcBuf = Buffer.alloc(4);
+    crcBuf.writeUInt32BE(zlib.crc32(body) >>> 0, 0);
+    return Buffer.concat([lenBuf, body, crcBuf]);
+  };
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(size, 0);
+  ihdr.writeUInt32BE(size, 4);
+  ihdr[8] = 8;
+  ihdr[9] = 2;
+  return Buffer.concat([
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+    chunk('IHDR', ihdr),
+    chunk('IDAT', zlib.deflateSync(raw)),
+    chunk('IEND', Buffer.alloc(0)),
+  ]);
+}
 
 function openWs(url: string): Promise<WebSocket> {
   return new Promise((resolve, reject) => {
@@ -958,5 +1015,404 @@ describe('BuildingStorage & Bridge Server', () => {
 
     const defaulted = resolveMcpRuntimeConfig({}, bundledMcpPath, {}, tmpDir);
     expect(defaulted.bridgeUrl).toBe('http://127.0.0.1:4174');
+  });
+
+  it('enforces localhost-only CORS and WebSocket /ws Origin validation', async () => {
+    const bridge = createBridgeServer({ rootDir: tmpDir, port: 0, enableWatcher: false });
+    const port = await bridge.start();
+    const base = `http://127.0.0.1:${port}`;
+    let allowedWs: WebSocket | null = null;
+    try {
+      // 1. Absent Origin (native/MCP) succeeds
+      const noOriginRes = await fetch(`${base}/api/status`);
+      expect(noOriginRes.status).toBe(200);
+
+      // 2. Localhost Origin succeeds with matching Access-Control-Allow-Origin
+      const localRes = await fetch(`${base}/api/status`, {
+        headers: { Origin: 'http://localhost:5173' },
+      });
+      expect(localRes.status).toBe(200);
+      expect(localRes.headers.get('access-control-allow-origin')).toBe('http://localhost:5173');
+
+      const loopbackRes = await fetch(`${base}/api/status`, {
+        headers: { Origin: 'http://127.0.0.1:4174' },
+      });
+      expect(loopbackRes.status).toBe(200);
+      expect(loopbackRes.headers.get('access-control-allow-origin')).toBe('http://127.0.0.1:4174');
+
+      // 3. Third-party Origin is rejected on HTTP with 403 and zero ACAO header
+      const evilRes = await fetch(`${base}/api/status`, {
+        headers: { Origin: 'https://evil.example' },
+      });
+      expect(evilRes.status).toBe(403);
+      expect(evilRes.headers.get('access-control-allow-origin')).toBeNull();
+
+      // 4. Localhost Origin succeeds on WebSocket /ws
+      allowedWs = await new Promise<WebSocket>((resolve, reject) => {
+        const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`, {
+          headers: { Origin: 'http://localhost:5173' },
+        });
+        ws.once('open', () => resolve(ws));
+        ws.once('error', reject);
+      });
+      expect(allowedWs.readyState).toBe(WebSocket.OPEN);
+
+      // 5. Third-party Origin is rejected on WebSocket /ws handshake
+      const evilWsStatus = await new Promise<number>((resolve, reject) => {
+        const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`, {
+          headers: { Origin: 'https://evil.example' },
+        });
+        ws.once('unexpected-response', (_req, res) => {
+          resolve(res.statusCode ?? 0);
+        });
+        ws.once('open', () => {
+          ws.close();
+          reject(new Error('Expected third-party WS origin to be rejected'));
+        });
+        ws.once('error', () => {
+          // Handled via unexpected-response
+        });
+      });
+      expect(evilWsStatus).toBe(403);
+    } finally {
+      allowedWs?.close();
+      await bridge.close();
+    }
+  });
+
+  it('supports DELETE /api/buildings/:slug with last-building safety guard and WS broadcast', async () => {
+    const bridge = createBridgeServer({ rootDir: tmpDir, port: 0, enableWatcher: false });
+    const port = await bridge.start();
+    const base = `http://127.0.0.1:${port}`;
+    let ws: WebSocket | null = null;
+    try {
+      ws = await openWs(`ws://127.0.0.1:${port}/ws`);
+
+      // Seed 1 building
+      await fetch(`${base}/api/buildings/solo-house/blueprint`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          blueprint: {
+            slug: 'solo-house',
+            name: 'Solo House',
+            footprint: { width: 4, depth: 4 },
+            elements: [],
+          },
+        }),
+      });
+
+      // Must refuse to delete the last remaining building
+      const refuseRes = await fetch(`${base}/api/buildings/solo-house`, { method: 'DELETE' });
+      expect(refuseRes.status).toBe(400);
+
+      // Seed a second building
+      await fetch(`${base}/api/buildings/second-keep/blueprint`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          blueprint: {
+            slug: 'second-keep',
+            name: 'Second Keep',
+            footprint: { width: 5, depth: 5 },
+            elements: [],
+          },
+        }),
+      });
+
+      // Missing building returns 404
+      const missingRes = await fetch(`${base}/api/buildings/does-not-exist`, { method: 'DELETE' });
+      expect(missingRes.status).toBe(404);
+
+      // Delete second-keep cleanly and verify WS buildings_updated broadcast
+      const wsUpdated = waitForWsMessage(
+        ws,
+        (m) => m.type === 'buildings_updated' && m.deletedSlug === 'second-keep',
+      );
+      const delRes = await fetch(`${base}/api/buildings/second-keep`, { method: 'DELETE' });
+      expect(delRes.status).toBe(200);
+      const delJson = (await delRes.json()) as {
+        ok: boolean;
+        slug: string;
+        buildings: Array<{ slug: string }>;
+      };
+      expect(delJson.ok).toBe(true);
+      expect(delJson.slug).toBe('second-keep');
+      expect(delJson.buildings.map((b) => b.slug)).toEqual(['solo-house']);
+
+      await wsUpdated;
+
+      // Directory is gone on disk
+      await expect(fs.access(path.join(tmpDir, 'buildings', 'second-keep'))).rejects.toThrow();
+    } finally {
+      ws?.close();
+      await bridge.close();
+    }
+  });
+
+  it('watches buildings/<slug>/assets/*.glb and textures/*.png and broadcasts debounced asset_updated events', async () => {
+    const storage = new BuildingStorage(tmpDir);
+    await storage.saveBlueprint({
+      slug: 'hot-demo',
+      name: 'Hot Demo',
+      footprint: { width: 3, depth: 3 },
+      elements: [],
+    });
+    await fs.mkdir(path.join(tmpDir, 'buildings', 'hot-demo', 'assets'), { recursive: true });
+    await fs.mkdir(path.join(tmpDir, 'buildings', 'hot-demo', 'textures'), { recursive: true });
+
+    const bridge = createBridgeServer({ rootDir: tmpDir, port: 0, enableWatcher: true });
+    const port = await bridge.start();
+    let ws: WebSocket | null = null;
+    try {
+      ws = await openWs(`ws://127.0.0.1:${port}/ws`);
+      await new Promise((r) => setTimeout(r, 250));
+
+      const assetEventPromise = waitForWsMessage(
+        ws,
+        (m) =>
+          m.type === 'asset_updated' &&
+          m.slug === 'hot-demo' &&
+          m.kind === 'asset' &&
+          m.file === 'roof.glb',
+        6000,
+      );
+      await fs.writeFile(
+        path.join(tmpDir, 'buildings', 'hot-demo', 'assets', 'roof.glb'),
+        Buffer.from('glTF\x02\x00\x00\x00'),
+      );
+      const assetMsg = await assetEventPromise;
+      expect(assetMsg.kind).toBe('asset');
+
+      const texEventPromise = waitForWsMessage(
+        ws,
+        (m) =>
+          m.type === 'asset_updated' &&
+          m.slug === 'hot-demo' &&
+          m.kind === 'texture' &&
+          m.file === 'wall.png',
+        6000,
+      );
+      await fs.writeFile(
+        path.join(tmpDir, 'buildings', 'hot-demo', 'textures', 'wall.png'),
+        Buffer.from(TINY_PNG_BASE64, 'base64'),
+      );
+      const texMsg = await texEventPromise;
+      expect(texMsg.kind).toBe('texture');
+    } finally {
+      ws?.close();
+      await bridge.close();
+    }
+  });
+
+  it('supports POST /api/exports for .glb and .json (UTF-8 + base64 dataUrl) with strict path traversal safety', async () => {
+    const bridge = createBridgeServer({ rootDir: tmpDir, port: 0, enableWatcher: false });
+    const port = await bridge.start();
+    const base = `http://127.0.0.1:${port}`;
+    try {
+      // .glb via dataUrl
+      const fakeGlb = Buffer.from('glTF\x02\x00\x00\x00\x20\x00\x00\x00');
+      const glbRes = await fetch(`${base}/api/exports`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          filename: 'citadel.glb',
+          dataUrl: `data:model/gltf-binary;base64,${fakeGlb.toString('base64')}`,
+        }),
+      });
+      expect(glbRes.status).toBe(200);
+      const glbJson = (await glbRes.json()) as { path: string; filename: string };
+      expect(glbJson.filename).toBe('citadel.glb');
+      const glbWritten = await fs.readFile(glbJson.path);
+      expect(glbWritten.equals(fakeGlb)).toBe(true);
+
+      // .json via UTF-8 string
+      const rawJsonText = JSON.stringify({ slug: 'citadel', score: 92.5 });
+      const jsonUtf8Res = await fetch(`${base}/api/exports`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ filename: 'report_utf8.json', dataUrl: rawJsonText }),
+      });
+      expect(jsonUtf8Res.status).toBe(200);
+      const jsonUtf8 = (await jsonUtf8Res.json()) as { path: string; filename: string };
+      expect(jsonUtf8.filename).toBe('report_utf8.json');
+      expect(JSON.parse(await fs.readFile(jsonUtf8.path, 'utf8'))).toEqual({
+        slug: 'citadel',
+        score: 92.5,
+      });
+
+      // .json via base64 dataUrl
+      const jsonB64Res = await fetch(`${base}/api/exports`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          filename: 'report_b64.json',
+          dataUrl: `data:application/json;base64,${Buffer.from('{"ok":true}', 'utf8').toString('base64')}`,
+        }),
+      });
+      expect(jsonB64Res.status).toBe(200);
+      const jsonB64 = (await jsonB64Res.json()) as { path: string; filename: string };
+      expect(JSON.parse(await fs.readFile(jsonB64.path, 'utf8'))).toEqual({ ok: true });
+
+      // Reject path traversal & unsupported extensions
+      const traversalRes = await fetch(`${base}/api/exports`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ filename: '../escape.json', dataUrl: '{}' }),
+      });
+      expect(traversalRes.status).toBe(400);
+
+      const badExtRes = await fetch(`${base}/api/exports`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ filename: 'script.exe', base64: fakeGlb.toString('base64') }),
+      });
+      expect(badExtRes.status).toBe(400);
+    } finally {
+      await bridge.close();
+    }
+  });
+
+  it('supports POST /api/buildings/:slug/generate-textures (with paletteFromAnalysis) and POST /api/buildings/:slug/compare-reference', async () => {
+    const bridge = createBridgeServer({ rootDir: tmpDir, port: 0, enableWatcher: false });
+    const port = await bridge.start();
+    const base = `http://127.0.0.1:${port}`;
+    let ws: WebSocket | null = null;
+    try {
+      ws = await openWs(`ws://127.0.0.1:${port}/ws`);
+
+      // Seed building
+      const putRes = await fetch(`${base}/api/buildings/inn-test/blueprint`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          blueprint: {
+            slug: 'inn-test',
+            name: 'Inn Test',
+            footprint: { width: 4, depth: 4 },
+            elements: [],
+          },
+        }),
+      });
+      expect(putRes.status).toBe(200);
+
+      // Write synthetic analysis.json with a bold indigo roof palette
+      const refViewsDir = path.join(tmpDir, 'buildings', 'inn-test', 'reference-views');
+      await fs.mkdir(refViewsDir, { recursive: true });
+      await fs.writeFile(
+        path.join(refViewsDir, 'analysis.json'),
+        JSON.stringify({
+          sculta_spec: {
+            material_palette: {
+              roof: '#2d3b9e',
+              wall: '#e6d8be',
+              wood: '#543828',
+              stone: '#8f8c94',
+              grass: '#4c8e38',
+            },
+          },
+        }),
+        'utf8',
+      );
+
+      // Generate PBR textures with paletteFromAnalysis=true & size=128
+      const wsTexEvent = waitForWsMessage(
+        ws,
+        (m) => m.type === 'asset_updated' && m.slug === 'inn-test' && m.kind === 'texture',
+      );
+      const genRes = await fetch(`${base}/api/buildings/inn-test/generate-textures`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          preset: 'goldshire',
+          size: 128,
+          seed: 42,
+          paletteFromAnalysis: true,
+        }),
+      });
+      expect(genRes.status).toBe(200);
+      const genJson = (await genRes.json()) as {
+        ok: boolean;
+        slug: string;
+        preset: string;
+        seed: number;
+        usedPaletteJson: string | null;
+        textures: string[];
+        stdout: string;
+      };
+      expect(genJson.ok).toBe(true);
+      expect(genJson.slug).toBe('inn-test');
+      expect(genJson.preset).toBe('goldshire');
+      expect(genJson.seed).toBe(42);
+      expect(genJson.usedPaletteJson).toContain('analysis.json');
+      expect(genJson.textures).toContain('roof_shingles_blue.png');
+      expect(genJson.textures).toContain('roof_shingles_blue_normal.png');
+      expect(genJson.textures).toContain('roof_shingles_blue_orm.png');
+      expect(genJson.stdout).toMatch(/palette-keyed/i);
+      await wsTexEvent;
+
+      // Upload synthetic reference PNG and compare against a slightly shifted render PNG
+      const refPng = makeSyntheticHousePng(64, [52, 54, 125], [220, 209, 188], [138, 134, 132]);
+      const renPng = makeSyntheticHousePng(64, [60, 62, 132], [216, 204, 184], [132, 130, 128]);
+      const upRef = await fetch(`${base}/api/buildings/inn-test/reference`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          filename: 'reference.png',
+          dataUrl: `data:image/png;base64,${refPng.toString('base64')}`,
+        }),
+      });
+      expect(upRef.status).toBe(200);
+
+      const cmpRes = await fetch(`${base}/api/buildings/inn-test/compare-reference`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          renderDataUrl: `data:image/png;base64,${renPng.toString('base64')}`,
+          stripShadow: true,
+          label: 'hero',
+        }),
+      });
+      expect(cmpRes.status).toBe(200);
+      const cmpJson = (await cmpRes.json()) as {
+        ok: boolean;
+        refFile: string;
+        overlayDataUrl: string;
+        metrics: {
+          mode: string;
+          views: Record<string, { iou_pct: number; edge_alignment_pct: number; color_delta_e: number }>;
+        };
+      };
+      expect(cmpJson.ok).toBe(true);
+      expect(cmpJson.refFile).toBe('reference.png');
+      expect(cmpJson.overlayDataUrl.startsWith('data:image/png;base64,')).toBe(true);
+      expect(cmpJson.metrics.mode).toBe('single_ref');
+      expect(cmpJson.metrics.views.hero.iou_pct).toBeGreaterThan(90);
+      expect(cmpJson.metrics.views.hero.color_delta_e).toBeLessThan(12);
+
+      // Verify cardinal view selection prefers reference-views/front.png over turnaround reference.png
+      await fs.writeFile(path.join(refViewsDir, 'front.png'), refPng);
+      const cmpFrontRes = await fetch(`${base}/api/buildings/inn-test/compare-reference`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          renderDataUrl: `data:image/png;base64,${renPng.toString('base64')}`,
+          view: 'front',
+          label: 'front',
+        }),
+      });
+      expect(cmpFrontRes.status).toBe(200);
+      const cmpFrontJson = (await cmpFrontRes.json()) as {
+        ok: boolean;
+        refFile: string;
+        metrics: { views: Record<string, { iou_pct: number }> };
+      };
+      expect(cmpFrontJson.ok).toBe(true);
+      expect(cmpFrontJson.refFile).toBe('reference-views/front.png');
+      expect(cmpFrontJson.metrics.views.front.iou_pct).toBeGreaterThan(90);
+    } finally {
+      ws?.close();
+      await bridge.close();
+    }
   });
 });

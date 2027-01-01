@@ -51,22 +51,39 @@ function pngChunk(type, data) {
   return Buffer.concat([lenBuf, crcInput, crcBuf]);
 }
 
+function paethPredictor(a, b, c) {
+  const p = a + b - c;
+  const pa = p >= a ? p - a : a - p;
+  const pb = p >= b ? p - b : b - p;
+  const pc = p >= c ? p - c : c - p;
+  if (pa <= pb && pa <= pc) return a;
+  if (pb <= pc) return b;
+  return c;
+}
+
 function writeRgbPng(filePath, width, height, rgb) {
-  const rowBytes = width * 3;
+  const bpp = 3;
+  const rowBytes = width * bpp;
   const raw = Buffer.alloc((rowBytes + 1) * height);
   const srcBuf = Buffer.isBuffer(rgb) ? rgb : Buffer.from(rgb.buffer, rgb.byteOffset, rgb.byteLength);
   for (let y = 0; y < height; y++) {
     const rowOff = y * (rowBytes + 1);
-    raw[rowOff] = 0;
     const srcOff = y * rowBytes;
-    srcBuf.copy(raw, rowOff + 1, srcOff, srcOff + rowBytes);
+    const prevOff = (y - 1) * rowBytes;
+    raw[rowOff] = 4; // PNG Paeth filter (lossless)
+    for (let x = 0; x < rowBytes; x++) {
+      const a = x >= bpp ? srcBuf[srcOff + x - bpp] : 0;
+      const b = y > 0 ? srcBuf[prevOff + x] : 0;
+      const c = x >= bpp && y > 0 ? srcBuf[prevOff + x - bpp] : 0;
+      raw[rowOff + 1 + x] = (srcBuf[srcOff + x] - paethPredictor(a, b, c)) & 0xff;
+    }
   }
   const ihdr = Buffer.alloc(13);
   ihdr.writeUInt32BE(width, 0);
   ihdr.writeUInt32BE(height, 4);
   ihdr[8] = 8; // bit depth
   ihdr[9] = 2; // RGB
-  const idat = zlib.deflateSync(raw, { level: 2 });
+  const idat = zlib.deflateSync(raw, { level: 9 });
   const png = Buffer.concat([
     Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
     pngChunk('IHDR', ihdr),
@@ -175,6 +192,133 @@ function prepareOklabStops(stops) {
   }
   return out;
 }
+
+function parseHexRgb(hex) {
+  if (typeof hex !== 'string') return null;
+  const cleaned = hex.trim().replace(/^#/, '');
+  if (/^[0-9a-f]{3}$/i.test(cleaned)) {
+    return [
+      parseInt(cleaned[0] + cleaned[0], 16),
+      parseInt(cleaned[1] + cleaned[1], 16),
+      parseInt(cleaned[2] + cleaned[2], 16),
+    ];
+  }
+  if (/^[0-9a-f]{6}$/i.test(cleaned)) {
+    return [
+      parseInt(cleaned.slice(0, 2), 16),
+      parseInt(cleaned.slice(2, 4), 16),
+      parseInt(cleaned.slice(4, 6), 16),
+    ];
+  }
+  return null;
+}
+
+function oklabToSrgbRgb(L, a, b) {
+  const l_ = L + 0.3963377774 * a + 0.2158037573 * b;
+  const m_ = L - 0.1055613458 * a - 0.0638541728 * b;
+  const s_ = L - 0.0894841775 * a - 1.2914855480 * b;
+  const l = l_ * l_ * l_;
+  const m = m_ * m_ * m_;
+  const s = s_ * s_ * s_;
+  return [
+    linearToSrgbByteFast(+4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s),
+    linearToSrgbByteFast(-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s),
+    linearToSrgbByteFast(-0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s),
+  ];
+}
+
+/**
+ * Re-keys a 5-stop OKLab stylized ramp toward a target reference palette RGB color
+ * while preserving the material's natural shadow-to-highlight contrast curve.
+ */
+function rekeyStopsToTarget(baseStops, targetRgb) {
+  const baseLab = prepareOklabStops(baseStops);
+  const bodyIdx = Math.min(baseLab.length - 1, Math.floor(baseLab.length / 2));
+  const [, bL, bA, bB] = baseLab[bodyIdx];
+  const [tL, tA, tB] = srgbRgbToOklab(targetRgb);
+
+  const scaleDown = Math.min(1.0, Math.max(0.32, tL / Math.max(bL, 0.15)));
+  const scaleUp = Math.min(1.0, Math.max(0.32, (0.98 - tL) / Math.max(0.98 - bL, 0.08)));
+
+  const out = new Array(baseLab.length);
+  for (let i = 0; i < baseLab.length; i++) {
+    const [pos, oL, oA, oB] = baseLab[i];
+    const dL = oL - bL;
+    const newL = clamp(tL + dL * (dL < 0 ? scaleDown : scaleUp), 0.06, 0.98);
+    const distFromBody = Math.abs(i - bodyIdx);
+    const chromaWeight =
+      i === bodyIdx
+        ? 1.0
+        : i < bodyIdx
+          ? Math.max(0.68, 1.0 - distFromBody * 0.14)
+          : Math.max(0.42, 1.0 - distFromBody * 0.28);
+    const shiftA = clamp(oA - bA, -0.024, 0.024) * 0.45;
+    const shiftB = clamp(oB - bB, -0.032, 0.032) * 0.45;
+    const newA = clamp(tA * chromaWeight + shiftA, -0.32, 0.32);
+    const newB = clamp(tB * chromaWeight + shiftB, -0.32, 0.32);
+    out[i] = [pos, oklabToSrgbRgb(newL, newA, newB)];
+  }
+  return out;
+}
+
+function loadPaletteJson(filePath) {
+  const raw = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+  if (!raw || typeof raw !== 'object') {
+    throw new Error(`Invalid palette JSON in "${filePath}"`);
+  }
+  const slotRgb = Object.create(null);
+  const assignSlot = (slot, hex, overwrite = false) => {
+    if (typeof slot !== 'string' || typeof hex !== 'string') return;
+    const key = slot.trim().toLowerCase();
+    if (!key) return;
+    if (!overwrite && slotRgb[key]) return;
+    const rgb = parseHexRgb(hex);
+    if (rgb) slotRgb[key] = rgb;
+  };
+
+  if (Array.isArray(raw.palette_zones)) {
+    for (const zone of raw.palette_zones) {
+      if (zone && typeof zone === 'object' && typeof zone.hex === 'string' && Array.isArray(zone.suggested_slots)) {
+        if (zone.suggested_slots.length > 0) assignSlot(zone.suggested_slots[0], zone.hex, false);
+      }
+    }
+    for (const zone of raw.palette_zones) {
+      if (zone && typeof zone === 'object' && typeof zone.hex === 'string' && Array.isArray(zone.suggested_slots)) {
+        for (let i = 1; i < zone.suggested_slots.length; i++) {
+          assignSlot(zone.suggested_slots[i], zone.hex, false);
+        }
+      }
+    }
+  }
+
+  if (
+    raw.sculta_spec &&
+    typeof raw.sculta_spec === 'object' &&
+    raw.sculta_spec.material_palette &&
+    typeof raw.sculta_spec.material_palette === 'object'
+  ) {
+    for (const [k, v] of Object.entries(raw.sculta_spec.material_palette)) {
+      assignSlot(k, v, true);
+    }
+  }
+  if (raw.material_palette && typeof raw.material_palette === 'object') {
+    for (const [k, v] of Object.entries(raw.material_palette)) {
+      assignSlot(k, v, true);
+    }
+  }
+
+  for (const [k, v] of Object.entries(raw)) {
+    if (typeof v === 'string') {
+      assignSlot(k, v, true);
+    }
+  }
+
+  return slotRgb;
+}
+
+// Active palette target RGB for synchronous per-material albedo re-keying (null when --palette-json omitted)
+let activePaletteRgb = null;
+let activeUnderPaletteRgb = null;
 
 /**
  * 5-stop perceptual OKLab color ramp:
@@ -948,7 +1092,8 @@ function synthesizePbrFromHeight(height, size, rng, opts) {
 
   const orm = packOrmBuffer(ao, roughness, height, size);
 
-  const labStops = prepareOklabStops(stops);
+  const effectiveStops = activePaletteRgb ? rekeyStopsToTarget(stops, activePaletteRgb) : stops;
+  const labStops = prepareOklabStops(effectiveStops);
   const albedo = Buffer.allocUnsafe(n * 3);
   const tmpLab = [0, 0, 0];
 
@@ -1586,7 +1731,8 @@ function makePlaster(size, seed, opts = {}) {
   }
 
   normalizeHeight(height, 0.12, 0.94);
-  const underLabStops = prepareOklabStops(underStops);
+  const effectiveUnderStops = activeUnderPaletteRgb ? rekeyStopsToTarget(underStops, activeUnderPaletteRgb) : underStops;
+  const underLabStops = prepareOklabStops(effectiveUnderStops);
   const uTmp = [0, 0, 0];
 
   return synthesizePbrFromHeight(height, size, rng, {
@@ -2239,29 +2385,80 @@ function makePaintedMetal(size, seed, opts = {}) {
 // ============================================================================
 
 function parseArgs(argv) {
-  const args = { out: '', size: 512, seed: 42, preset: 'medieval', help: false };
+  const args = { out: '', size: 512, seed: 42, preset: 'medieval', paletteJson: '', help: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '-h' || a === '--help') args.help = true;
     else if (a === '--out') args.out = argv[++i] ?? '';
+    else if (a.startsWith('--out=')) args.out = a.slice('--out='.length);
     else if (a === '--size') args.size = Number(argv[++i] ?? 512);
+    else if (a.startsWith('--size=')) args.size = Number(a.slice('--size='.length));
     else if (a === '--seed') args.seed = Number(argv[++i] ?? 42);
+    else if (a.startsWith('--seed=')) args.seed = Number(a.slice('--seed='.length));
     else if (a === '--preset') args.preset = argv[++i] ?? 'medieval';
+    else if (a.startsWith('--preset=')) args.preset = a.slice('--preset='.length);
+    else if (a === '--palette-json') args.paletteJson = argv[++i] ?? '';
+    else if (a.startsWith('--palette-json=')) args.paletteJson = a.slice('--palette-json='.length);
   }
   return args;
+}
+
+const MATERIAL_SLOT_PREFS = {
+  plaster_wall: ['wall'],
+  warm_plaster: ['wall'],
+  arcane_plaster: ['wall'],
+  stone_wall: ['stone'],
+  limestone_ashlar: ['stone'],
+  viaduct_weathered_stone: ['stone'],
+  cobble_stone: ['stone'],
+  arcane_stone: ['stone'],
+  cliff_rock: ['stone'],
+  cliff_crag_rock: ['stone'],
+  arcane_rock: ['stone'],
+  carved_trim: ['trim', 'stone'],
+  carved_trim_stone: ['trim', 'stone'],
+  arcane_trim: ['trim', 'stone'],
+  roof_shingles: ['roof'],
+  slate_shingles: ['roof'],
+  roof_shingles_blue: ['roof'],
+  arcane_shingles: ['roof'],
+  terracotta_tiles: ['accent', 'roof'],
+  chimney_brick: ['accent', 'stone'],
+  wood_planks: ['wood'],
+  weathered_timber: ['wood'],
+  oak_timber: ['wood'],
+  arcane_wood: ['wood'],
+  meadow_turf: ['grass', 'foliage'],
+  mossy_meadow_turf: ['grass', 'foliage'],
+  arcane_turf: ['grass', 'foliage'],
+  amber_glass: ['glass'],
+  amber_lancet_glass: ['glass'],
+  arcane_glass: ['glass'],
+  arcane_metal: ['gold', 'trim'],
+};
+
+function resolvePaletteRgbForStem(stem, paletteMap) {
+  if (!paletteMap) return null;
+  const prefs = MATERIAL_SLOT_PREFS[stem];
+  if (!prefs) return null;
+  for (const slot of prefs) {
+    if (paletteMap[slot]) return paletteMap[slot];
+  }
+  return null;
 }
 
 function main() {
   const args = parseArgs(process.argv.slice(2));
   if (args.help || !args.out) {
     console.log(
-      'Usage: node scripts/generate-textures.mjs --out <dir> [--preset medieval|cliffside|medieval_tavern|violet_citadel] [--size 512] [--seed 42]',
+      'Usage: node scripts/generate-textures.mjs --out <dir> [--preset medieval|cliffside|goldshire|arcane|all|medieval_tavern|violet_citadel] [--size 512] [--seed 42] [--palette-json <path>]',
     );
     process.exit(args.help ? 0 : 1);
   }
   const s = args.size;
   const sd = args.seed;
   const t0 = Date.now();
+  const paletteMap = args.paletteJson ? loadPaletteJson(args.paletteJson) : null;
 
   const stoneStopsCool = [
     [0.00, [48, 48, 68]],
@@ -2326,22 +2523,22 @@ function main() {
       'amber_glass.png': () => makeAmberGlass(s, sd + 9),
     },
     cliffside: {
-      'limestone_ashlar.png': () => makeAshlar(s, 101, { rows: 10, cols: 5, gap: 2.6, stops: limestoneStops, tiltStrength: 0.12 }),
-      'carved_trim_stone.png': () => makeTrimStone(s, 102),
-      'slate_shingles.png': () => makeShingles(s, 103, { rows: 9, cols: 7 }),
-      'cliff_crag_rock.png': () => makeFracturedCliffRock(s, 104),
-      'viaduct_weathered_stone.png': () => makeAshlar(s, 105, { rows: 8, cols: 4, gap: 3.4, stops: stoneStopsCool, chipIntensity: 5.4 }),
-      'terracotta_tiles.png': () => makeShingles(s, 106, { rows: 9, cols: 8, stops: terracottaStops }),
-      'weathered_timber.png': () => makeTimber(s, 107),
-      'mossy_meadow_turf.png': () => makeTurf(s, 108),
-      'amber_lancet_glass.png': () => makeAmberGlass(s, 109),
+      'limestone_ashlar.png': () => makeAshlar(s, sd + 101, { rows: 10, cols: 5, gap: 2.6, stops: limestoneStops, tiltStrength: 0.12 }),
+      'carved_trim_stone.png': () => makeTrimStone(s, sd + 102),
+      'slate_shingles.png': () => makeShingles(s, sd + 103, { rows: 9, cols: 7 }),
+      'cliff_crag_rock.png': () => makeFracturedCliffRock(s, sd + 104),
+      'viaduct_weathered_stone.png': () => makeAshlar(s, sd + 105, { rows: 8, cols: 4, gap: 3.4, stops: stoneStopsCool, chipIntensity: 5.4 }),
+      'terracotta_tiles.png': () => makeShingles(s, sd + 106, { rows: 9, cols: 8, stops: terracottaStops }),
+      'weathered_timber.png': () => makeTimber(s, sd + 107),
+      'mossy_meadow_turf.png': () => makeTurf(s, sd + 108),
+      'amber_lancet_glass.png': () => makeAmberGlass(s, sd + 109),
     },
     goldshire: {
-      'warm_plaster.png': () => makePlaster(s, 201, { peelThreshold: 0.72 }),
-      'roof_shingles_blue.png': () => makeShingles(s, 202, { rows: 9, cols: 7, stops: blueShingleStops }),
-      'oak_timber.png': () => makeTimber(s, 203, { planks: 5, horizontal: true }),
-      'cobble_stone.png': () => makeAshlar(s, 204, { rows: 7, cols: 4, gap: 3.8, stops: stoneStopsCool, tiltStrength: 0.16, chipIntensity: 5.5, crackChance: 0.42 }),
-      'chimney_brick.png': () => makeAshlar(s, 205, { rows: 12, cols: 6, gap: 2.6, stops: brickStops, tiltStrength: 0.11, chipIntensity: 3.8, crackChance: 0.26 }),
+      'warm_plaster.png': () => makePlaster(s, sd + 201, { peelThreshold: 0.72 }),
+      'roof_shingles_blue.png': () => makeShingles(s, sd + 202, { rows: 9, cols: 7, stops: blueShingleStops }),
+      'oak_timber.png': () => makeTimber(s, sd + 203, { planks: 5, horizontal: true }),
+      'cobble_stone.png': () => makeAshlar(s, sd + 204, { rows: 7, cols: 4, gap: 3.8, stops: stoneStopsCool, tiltStrength: 0.16, chipIntensity: 5.5, crackChance: 0.42 }),
+      'chimney_brick.png': () => makeAshlar(s, sd + 205, { rows: 12, cols: 6, gap: 2.6, stops: brickStops, tiltStrength: 0.11, chipIntensity: 3.8, crackChance: 0.26 }),
     },
     arcane: {
       'arcane_plaster.png': () => makePlaster(s, sd + 301, { peelThreshold: 0.70, stops: arcanePlasterStops }),
@@ -2356,26 +2553,53 @@ function main() {
     },
   };
 
+  const presetAliases = {
+    medieval_tavern: 'goldshire',
+    violet_citadel: 'arcane',
+  };
+  const resolvedPreset = presetAliases[args.preset] ?? args.preset;
   const selected =
-    packs[args.preset] ??
-    (args.preset === 'medieval_tavern'
-      ? packs.goldshire
-      : args.preset === 'violet_citadel'
-        ? packs.arcane
-        : packs.medieval);
+    resolvedPreset === 'all'
+      ? Object.assign({}, packs.medieval, packs.cliffside, packs.goldshire, packs.arcane)
+      : packs[resolvedPreset];
+  if (!selected) {
+    const valid = [...Object.keys(packs), 'all', ...Object.keys(presetAliases)].join(', ');
+    console.error(`Error: Unknown --preset "${args.preset}". Valid presets: ${valid}`);
+    process.exit(1);
+  }
   let totalFiles = 0;
+  let rekeyedCount = 0;
   for (const [fname, fn] of Object.entries(selected)) {
     const stem = fname.replace(/\.png$/i, '');
-    const maps = fn();
+    const targetRgb = resolvePaletteRgbForStem(stem, paletteMap);
+    activePaletteRgb = targetRgb;
+    activeUnderPaletteRgb =
+      targetRgb && stem.includes('plaster')
+        ? paletteMap?.stone ?? [
+            clampByte(targetRgb[0] * 0.78),
+            clampByte(targetRgb[1] * 0.74),
+            clampByte(targetRgb[2] * 0.70),
+          ]
+        : null;
+    let maps;
+    try {
+      maps = fn();
+    } finally {
+      activePaletteRgb = null;
+      activeUnderPaletteRgb = null;
+    }
+    if (targetRgb) rekeyedCount++;
     const albedoBytes = writeRgbPng(path.join(args.out, `${stem}.png`), s, s, maps.albedo);
     const normalBytes = writeRgbPng(path.join(args.out, `${stem}_normal.png`), s, s, maps.normal);
     const ormBytes = writeRgbPng(path.join(args.out, `${stem}_orm.png`), s, s, maps.orm);
     totalFiles += 3;
     console.log(
-      `  wrote ${stem.padEnd(28)} albedo=${(albedoBytes / 1024).toFixed(1).padStart(5)}KB  normal=${(normalBytes / 1024).toFixed(1).padStart(5)}KB  orm=${(ormBytes / 1024).toFixed(1).padStart(5)}KB`,
+      `  wrote ${stem.padEnd(28)} albedo=${(albedoBytes / 1024).toFixed(1).padStart(5)}KB  normal=${(normalBytes / 1024).toFixed(1).padStart(5)}KB  orm=${(ormBytes / 1024).toFixed(1).padStart(5)}KB${targetRgb ? `  [rekeyed rgb(${targetRgb.join(',')})]` : ''}`,
     );
   }
-  console.log(`Generated ${totalFiles} PNG maps (${Object.keys(selected).length} materials x 3) at ${s}x${s} in ${Date.now() - t0}ms`);
+  console.log(
+    `Generated ${totalFiles} PNG maps (${Object.keys(selected).length} materials x 3${rekeyedCount > 0 ? `, ${rekeyedCount} palette-keyed` : ''}) at ${s}x${s} in ${Date.now() - t0}ms`,
+  );
 }
 
 // Keep oklabGradientMap referenced & ready for programmatic usage

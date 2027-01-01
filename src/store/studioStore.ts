@@ -25,6 +25,7 @@ import {
   type ElementGroup,
   type ElementOverride,
   type ExportOptions,
+  type ExportResolution,
   type FoliageScatterParams,
   type LightingConfig,
   type MaterialSlotName,
@@ -34,6 +35,7 @@ import {
 import { isElementVisibleAtDetail } from '../engine/DetailResolver';
 import {
   buildElementObject,
+  clearParsedGltfCache,
   composeElementBuildingMatrix,
   computeFoliageScatterPlacements,
   disposeObject3D,
@@ -43,6 +45,7 @@ import {
   transformExclusionBoxesToLocalSpace,
   type ExclusionBox2D,
 } from '../engine/geometry';
+import { clearPBRImageCache } from '../engine/TexturePBRGenerator';
 import type { ViewfinderFrameRect } from '../engine/SceneManager';
 import {
   collectAllGroupMemberIds,
@@ -70,7 +73,18 @@ import {
   mergeBlueprintWithStudioState,
   preserveValidOverrides,
 } from '../engine/stateMerge';
-import { BUNDLED_BUILDINGS, IS_PORTABLE_BUILD } from '../portable/bundledData';
+import type { BundledBuildingEntry } from '../portable/bundledData';
+
+const IS_PORTABLE_BUILD: boolean =
+  typeof __PORTABLE_BUILD__ !== 'undefined' && Boolean(__PORTABLE_BUILD__);
+
+async function loadBundledBuildingsData(): Promise<BundledBuildingEntry[]> {
+  if (typeof __PORTABLE_BUILD__ !== 'undefined' && __PORTABLE_BUILD__) {
+    const mod = await import('../portable/bundledData');
+    return mod.BUNDLED_BUILDINGS;
+  }
+  return [];
+}
 
 export type TransformMode = 'select' | 'translate' | 'rotate' | 'scale';
 export type InspectorTab = 'elements' | 'materials' | 'lighting' | 'blueprint';
@@ -128,12 +142,66 @@ export interface ToastNotification {
   message: string;
 }
 
+export interface FourAnglesExportOptions extends ExportOptions {
+  imageName?: string;
+  onProgress?: (step: number, total: number, label: string) => void;
+}
+
+export interface FourAnglesExportResult {
+  atlasDataUrl: string;
+  metadataJson: string;
+  angles: Array<{ label: string; deg: number; dataUrl: string }>;
+}
+
+export interface OrthoViewsExportOptions {
+  resolution: ExportResolution;
+  imageName?: string;
+  onProgress?: (step: number, total: number, label: string) => void;
+}
+
+export interface OrthoViewsExportResult {
+  atlasDataUrl: string;
+  metadataJson: string;
+  cols: number;
+  rows: number;
+  width: number;
+  height: number;
+  tileSize: number;
+  views: Array<{
+    view: 'front' | 'rear' | 'left' | 'right' | 'top';
+    label: string;
+    dataUrl: string;
+  }>;
+}
+
+export interface VfxSpritesheetExportOptions extends ExportOptions {
+  frameCount: number;
+  tileSize: 256 | 512;
+  fps?: number;
+  imageName?: string;
+  onProgress?: (step: number, total: number, label: string) => void;
+}
+
+export interface VfxSpritesheetExportResult {
+  atlasDataUrl: string;
+  metadataJson: string;
+  frameCount: number;
+  cols: number;
+  rows: number;
+}
+
 export interface SceneController {
   resetCameraToLocked: (fit?: boolean) => void;
   fitCameraToBuilding: () => void;
   setCameraPreset: (preset: CameraPreset, fit?: boolean) => void;
   setBuildingRotationY: (degrees: number) => void;
   exportPng: (options: ExportOptions) => Promise<string>;
+  exportGlb?: () => Promise<ArrayBuffer>;
+  exportFourAngles?: (options: FourAnglesExportOptions) => Promise<FourAnglesExportResult>;
+  exportOrthoViews?: (options: OrthoViewsExportOptions) => Promise<OrthoViewsExportResult>;
+  exportVfxSpritesheet?: (
+    options: VfxSpritesheetExportOptions,
+  ) => Promise<VfxSpritesheetExportResult>;
   capturePreview: (
     resolution?: 512 | 1024,
     view?: CaptureView,
@@ -144,6 +212,7 @@ export interface SceneController {
   waitUntilReady?: (timeoutMs?: number) => Promise<void>;
   setAvailableTextures?: (slug: string | null, textures: string[]) => void;
   requestPBRPreviews?: (targetKey: string, textureUrl: string) => Promise<PBRPreviewMaps | null>;
+  invalidateAssetCaches?: (urlPrefix?: string) => void;
 }
 
 export const DEFAULT_EXPORT_OPTIONS: ExportOptions = ExportOptionsSchema.parse({
@@ -241,6 +310,7 @@ export interface StudioStoreState {
     depth: number;
     cloneFromCurrent?: boolean;
   }) => Promise<{ ok: boolean; error?: string }>;
+  deleteBuilding: (slug: string) => Promise<{ ok: boolean; error?: string }>;
   saveStudioStateNow: () => Promise<void>;
   registerSceneController: (controller: SceneController | null) => void;
 
@@ -459,7 +529,7 @@ export interface StudioStoreState {
   exportBlueprintJson: () => void;
   saveExportToServer: (
     filename: string,
-    dataUrl: string,
+    content: string,
   ) => Promise<{ ok: boolean; path?: string; error?: string }>;
 
   // Actions: undo/redo & notifications
@@ -1181,6 +1251,8 @@ export function createStudioStore(): StudioStore {
   let inFlightSaves = 0;
   let lastSavedServerUpdatedAt: string | null = null;
   let lastSentStudioJson: string | null = null;
+  let lastSaveErrorToastAt = 0;
+  let beforeUnloadListener: (() => void) | null = null;
   let toastSeq = 0;
 
   // Per-store local registry for portable/offline mode and unit tests
@@ -1268,12 +1340,13 @@ export function createStudioStore(): StudioStore {
       }
     };
 
-    const loadBundledAndStoredBuildings = () => {
+    const loadBundledAndStoredBuildings = async () => {
       localBlueprints.clear();
       localStates.clear();
       localReferences.clear();
 
-      for (const entry of BUNDLED_BUILDINGS) {
+      const bundledEntries = await loadBundledBuildingsData();
+      for (const entry of bundledEntries) {
         const parsed = BuildingBlueprintSchema.safeParse(entry.blueprint);
         if (!parsed.success) continue;
         localBlueprints.set(parsed.data.slug, parsed.data);
@@ -1667,6 +1740,65 @@ export function createStudioStore(): StudioStore {
                 }
                 break;
               }
+              case 'asset_updated': {
+                const msgSlug = typeof msg.slug === 'string' ? msg.slug : null;
+                const kind =
+                  msg.kind === 'asset' || msg.kind === 'texture' ? msg.kind : undefined;
+                const file = typeof msg.file === 'string' ? msg.file : undefined;
+                if (!msgSlug) break;
+
+                invalidateBuildingResponseCache(msgSlug);
+                const subDir =
+                  kind === 'asset' ? 'assets' : kind === 'texture' ? 'textures' : '';
+                const urlPrefix = subDir
+                  ? `/api/buildings/${msgSlug}/${subDir}${file ? `/${file}` : ''}`
+                  : `/api/buildings/${msgSlug}/`;
+
+                const ctrl = get().sceneController;
+                if (ctrl?.invalidateAssetCaches) {
+                  ctrl.invalidateAssetCaches(urlPrefix);
+                } else {
+                  if (kind !== 'texture') {
+                    (clearParsedGltfCache as (prefix?: string) => void)(urlPrefix);
+                  }
+                  if (kind !== 'asset') {
+                    (clearPBRImageCache as (prefix?: string) => void)(urlPrefix);
+                  }
+                }
+
+                if (msgSlug === get().activeSlug) {
+                  set({ pbrPreviews: {}, pbrPreviewTextureUrls: {} });
+                  void get().loadBuilding(msgSlug);
+                  get().pushToast(
+                    'info',
+                    kind === 'texture'
+                      ? `Текстура ${file ?? ''} обновлена`
+                      : `Ассет ${file ?? ''} обновлён`,
+                  );
+                }
+                break;
+              }
+              case 'buildings_updated': {
+                const deletedSlug =
+                  typeof msg.deletedSlug === 'string' ? msg.deletedSlug : null;
+                if (deletedSlug) {
+                  invalidateBuildingResponseCache(deletedSlug);
+                }
+                const nextBuildings: BuildingSummary[] = Array.isArray(msg.buildings)
+                  ? msg.buildings
+                  : get().buildings.filter((b) => b.slug !== deletedSlug);
+                set({ buildings: nextBuildings });
+                if (deletedSlug && deletedSlug === get().activeSlug) {
+                  const fallbackSlug =
+                    (typeof msg.activeSlug === 'string' && msg.activeSlug) ||
+                    nextBuildings[0]?.slug ||
+                    null;
+                  if (fallbackSlug) {
+                    void get().loadBuilding(fallbackSlug);
+                  }
+                }
+                break;
+              }
               case 'render_request': {
                 void handleRenderRequest(msg);
                 break;
@@ -1707,14 +1839,14 @@ export function createStudioStore(): StudioStore {
       );
     };
 
-    const enterPortableMode = () => {
+    const enterPortableMode = async () => {
       bridgeEnabled = false;
       set((s) => ({
         portableMode: true,
         bridgeStatus: { ...s.bridgeStatus, connected: false, wsConnected: false },
         errorMessage: null,
       }));
-      loadBundledAndStoredBuildings();
+      await loadBundledAndStoredBuildings();
 
       const storage = getSafeStorage();
       const lastSlug = storage?.getItem(STORAGE_ACTIVE_SLUG_KEY) ?? null;
@@ -1863,11 +1995,42 @@ export function createStudioStore(): StudioStore {
         disposed = false;
         set({ isLoading: true, errorMessage: null });
 
+        if (
+          !beforeUnloadListener &&
+          typeof window !== 'undefined' &&
+          typeof window.addEventListener === 'function'
+        ) {
+          beforeUnloadListener = () => {
+            if (saveTimer === null) return;
+            clearTimeout(saveTimer);
+            saveTimer = null;
+            const slug = get().activeSlug;
+            const st = get().studioState;
+            if (!slug || !st) return;
+            if (get().portableMode) {
+              persistPortableState(slug, st);
+              return;
+            }
+            if (!bridgeEnabled || typeof fetch !== 'function') return;
+            const payload: StudioState = {
+              ...st,
+              updatedAt: st.updatedAt ?? new Date().toISOString(),
+            };
+            void fetch(`/api/buildings/${encodeURIComponent(slug)}/studio-state`, {
+              method: 'PUT',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(payload),
+              keepalive: true,
+            }).catch(() => {});
+          };
+          window.addEventListener('beforeunload', beforeUnloadListener);
+        }
+
         const isFileProtocol =
           typeof window !== 'undefined' && window.location.protocol === 'file:';
 
         if (IS_PORTABLE_BUILD || isFileProtocol) {
-          enterPortableMode();
+          await enterPortableMode();
           set({ isLoading: false });
           return;
         }
@@ -1981,7 +2144,7 @@ export function createStudioStore(): StudioStore {
               if (targetSlug) {
                 await get().loadBuilding(targetSlug);
               } else if (!get().blueprint) {
-                enterPortableMode();
+                await enterPortableMode();
                 return;
               }
             }
@@ -2028,7 +2191,7 @@ export function createStudioStore(): StudioStore {
           ]);
 
           if (!listRes.ok && !statusRes.ok) {
-            enterPortableMode();
+            await enterPortableMode();
             return;
           }
 
@@ -2056,13 +2219,13 @@ export function createStudioStore(): StudioStore {
           if (targetSlug) {
             await get().loadBuilding(targetSlug);
           } else if (!get().blueprint) {
-            enterPortableMode();
+            await enterPortableMode();
             return;
           }
 
           connectWebSocket();
         } catch {
-          enterPortableMode();
+          await enterPortableMode();
         } finally {
           set({ isLoading: false });
         }
@@ -2071,6 +2234,14 @@ export function createStudioStore(): StudioStore {
       disposeBridge: () => {
         disposed = true;
         abortInFlightLoad();
+        if (
+          beforeUnloadListener &&
+          typeof window !== 'undefined' &&
+          typeof window.removeEventListener === 'function'
+        ) {
+          window.removeEventListener('beforeunload', beforeUnloadListener);
+          beforeUnloadListener = null;
+        }
         if (prefetchTimer) {
           clearTimeout(prefetchTimer);
           prefetchTimer = null;
@@ -2113,7 +2284,16 @@ export function createStudioStore(): StudioStore {
           activeLoadAbortController = null;
         }
 
+        const prevSlug = get().activeSlug;
         if (get().portableMode || !bridgeEnabled) {
+          if (saveTimer !== null) {
+            clearTimeout(saveTimer);
+            saveTimer = null;
+            const prevSt = get().studioState;
+            if (prevSlug && prevSlug !== slug && prevSt) {
+              persistPortableState(prevSlug, prevSt);
+            }
+          }
           const bp = localBlueprints.get(slug);
           if (!bp) {
             get().pushToast('error', `Здание «${slug}» не найдено`);
@@ -2125,19 +2305,20 @@ export function createStudioStore(): StudioStore {
           return true;
         }
 
-        // Flush pending autosave for the outgoing building before switching
-        const prevSlug = get().activeSlug;
-        if (prevSlug && prevSlug !== slug && saveTimer !== null) {
+        // Flush pending autosave for the outgoing building (or cancel stale timer on reload)
+        if (saveTimer !== null) {
           clearTimeout(saveTimer);
           saveTimer = null;
-          const prevSt = get().studioState;
-          if (prevSt) {
-            const cachedPrev = buildingResponseCache.get(prevSlug);
-            if (cachedPrev) {
-              cacheBuildingResponse(prevSlug, { ...cachedPrev, studioState: prevSt });
+          if (prevSlug && prevSlug !== slug) {
+            const prevSt = get().studioState;
+            if (prevSt) {
+              const cachedPrev = buildingResponseCache.get(prevSlug);
+              if (cachedPrev) {
+                cacheBuildingResponse(prevSlug, { ...cachedPrev, studioState: prevSt });
+              }
             }
+            void get().saveStudioStateNow();
           }
-          void get().saveStudioStateNow();
         }
 
         const cached = buildingResponseCache.get(slug);
@@ -2356,6 +2537,87 @@ export function createStudioStore(): StudioStore {
         }
       },
 
+      deleteBuilding: async (slug) => {
+        const list = get().buildings;
+        if (list.length <= 1) {
+          const error = 'Нельзя удалить последнее здание';
+          get().pushToast('warning', error);
+          return { ok: false, error };
+        }
+
+        const targetSummary = list.find((b) => b.slug === slug);
+        const targetLabel = targetSummary?.name ?? slug;
+
+        if (saveTimer !== null && get().activeSlug === slug) {
+          clearTimeout(saveTimer);
+          saveTimer = null;
+        }
+
+        if (get().portableMode || !bridgeEnabled) {
+          if (!localBlueprints.has(slug)) {
+            const error = `Здание «${slug}» не найдено`;
+            get().pushToast('error', error);
+            return { ok: false, error };
+          }
+          localBlueprints.delete(slug);
+          localStates.delete(slug);
+          localReferences.delete(slug);
+
+          if (get().portableMode) {
+            const savedBps = readStorageJson<Record<string, BuildingBlueprint>>(
+              STORAGE_BUILDINGS_KEY,
+              {},
+            );
+            delete savedBps[slug];
+            writeStorageJson(STORAGE_BUILDINGS_KEY, savedBps);
+
+            const savedSts = readStorageJson<Record<string, StudioState>>(STORAGE_STATES_KEY, {});
+            delete savedSts[slug];
+            writeStorageJson(STORAGE_STATES_KEY, savedSts);
+          }
+
+          syncLocalBuildingsList();
+          if (get().activeSlug === slug) {
+            const nextSlug = localBlueprints.keys().next().value ?? null;
+            if (nextSlug) {
+              await get().loadBuilding(nextSlug);
+            }
+          }
+          get().pushToast('success', `Здание «${targetLabel}» удалено`);
+          return { ok: true };
+        }
+
+        try {
+          const res = await fetch(`/api/buildings/${encodeURIComponent(slug)}`, {
+            method: 'DELETE',
+          });
+          const body = await res.json().catch(() => ({}));
+          if (!res.ok) {
+            throw new Error(body.error || `HTTP ${res.status}`);
+          }
+
+          invalidateBuildingResponseCache(slug);
+          const nextBuildings: BuildingSummary[] = Array.isArray(body.buildings)
+            ? body.buildings
+            : get().buildings.filter((b) => b.slug !== slug);
+          set({ buildings: nextBuildings });
+
+          if (get().activeSlug === slug) {
+            const nextSlug = nextBuildings[0]?.slug ?? null;
+            if (nextSlug) {
+              await get().loadBuilding(nextSlug);
+            }
+          }
+
+          get().pushToast('success', `Здание «${targetLabel}» удалено`);
+          return { ok: true };
+        } catch (err) {
+          const error = err instanceof Error ? err.message : String(err);
+          get().pushToast('error', `Не удалось удалить здание: ${error}`);
+          return { ok: false, error };
+        }
+      },
+
       saveStudioStateNow: async () => {
         const slug = get().activeSlug;
         const st = get().studioState;
@@ -2401,9 +2663,25 @@ export function createStudioStore(): StudioStore {
               });
             }
             set({ lastSavedAt: new Date().toISOString() });
+          } else {
+            const now = Date.now();
+            if (now - lastSaveErrorToastAt > 5000) {
+              lastSaveErrorToastAt = now;
+              get().pushToast(
+                'warning',
+                `Не удалось сохранить правки (HTTP ${res.status})`,
+              );
+            }
           }
         } catch {
-          // Bridge might be temporarily unreachable
+          const now = Date.now();
+          if (now - lastSaveErrorToastAt > 5000) {
+            lastSaveErrorToastAt = now;
+            get().pushToast(
+              'warning',
+              'Нет связи с сервером: автосохранение не выполнено',
+            );
+          }
         } finally {
           inFlightSaves = Math.max(0, inFlightSaves - 1);
           if (inFlightSaves === 0) {
@@ -6162,15 +6440,30 @@ export function createStudioStore(): StudioStore {
         get().pushToast('success', `Сохранён файл ${bp.slug}.blueprint.json`);
       },
 
-      saveExportToServer: async (filename, dataUrl) => {
+      saveExportToServer: async (filename, content) => {
         if (get().portableMode) {
           return { ok: false, error: 'Недоступно в портативном режиме' };
         }
         try {
+          const isJson = filename.toLowerCase().endsWith('.json');
+          let dataUrl = content;
+          if (isJson && !content.startsWith('data:')) {
+            const bytes = new TextEncoder().encode(content);
+            let binary = '';
+            const chunkSize = 0x8000;
+            for (let i = 0; i < bytes.length; i += chunkSize) {
+              binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+            }
+            dataUrl = `data:application/json;base64,${btoa(binary)}`;
+          }
+          const payload: Record<string, string> = { filename, dataUrl };
+          if (isJson && !content.startsWith('data:')) {
+            payload.text = content;
+          }
           const res = await fetch('/api/exports', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ filename, dataUrl }),
+            body: JSON.stringify(payload),
           });
           if (!res.ok) {
             const body = await res.json().catch(() => ({}));

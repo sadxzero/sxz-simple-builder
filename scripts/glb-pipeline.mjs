@@ -24,11 +24,13 @@ import { performance } from 'node:perf_hooks';
 
 function printHelp() {
   console.log(`Usage:
-  node scripts/glb-pipeline.mjs <input.glb> <out_dir> --spec <modules.json> [options]
+  node scripts/glb-pipeline.mjs <input.glb> <out_dir> [--spec <modules.json> | --auto-spec] [options]
 
 Options:
-  --spec <path>           Module split spec JSON (required)
-  --url-prefix <prefix>   URL prefix for manifest lods (e.g. /api/buildings/<slug>/assets)
+  --spec <path>           Module split spec JSON (if omitted, --auto-spec is used)
+  --auto-spec             Automatically group GLB leaf nodes by top-level group prefix
+  --emit-blueprint <path> Write a valid starter sxz blueprint.json with glb_mesh + lods
+  --url-prefix <prefix>   URL prefix for manifest/blueprint assets (e.g. /api/buildings/<slug>/assets)
   --manifest <path>       Output manifest JSON path
   --qa-out <path>         Output 3D QA report JSON path
   --crease-angle <deg>    Crease angle threshold in degrees (default: 45)
@@ -44,6 +46,8 @@ function parseArgs(argv) {
     inputGlb: '',
     outDir: '',
     spec: '',
+    autoSpec: false,
+    emitBlueprint: '',
     urlPrefix: '',
     manifest: '',
     qaOut: '',
@@ -60,6 +64,10 @@ function parseArgs(argv) {
       args.help = true;
     } else if (a === '--spec') {
       args.spec = argv[++i] ?? '';
+    } else if (a === '--auto-spec') {
+      args.autoSpec = true;
+    } else if (a === '--emit-blueprint') {
+      args.emitBlueprint = argv[++i] ?? '';
     } else if (a === '--url-prefix') {
       args.urlPrefix = argv[++i] ?? '';
     } else if (a === '--manifest') {
@@ -1279,17 +1287,395 @@ function aabbGap(minA, maxA, minB, maxB) {
 function sampleVerts(positions, maxSamples = 250) {
   const n = positions.length / 3;
   if (n <= maxSamples) return positions;
-  const step = Math.max(1, Math.floor(n / maxSamples));
-  const out = [];
-  for (let i = 0; i < n; i += step) {
-    out.push(positions[i * 3], positions[i * 3 + 1], positions[i * 3 + 2]);
+
+  // Always preserve bounding-box extremes so contact faces are represented even on large meshes
+  const chosen = new Set();
+  let minXi = 0, maxXi = 0, minYi = 0, maxYi = 0, minZi = 0, maxZi = 0;
+  for (let i = 1; i < n; i++) {
+    const x = positions[i * 3];
+    const y = positions[i * 3 + 1];
+    const z = positions[i * 3 + 2];
+    if (x < positions[minXi * 3]) minXi = i;
+    if (x > positions[maxXi * 3]) maxXi = i;
+    if (y < positions[minYi * 3 + 1]) minYi = i;
+    if (y > positions[maxYi * 3 + 1]) maxYi = i;
+    if (z < positions[minZi * 3 + 2]) minZi = i;
+    if (z > positions[maxZi * 3 + 2]) maxZi = i;
   }
-  return Float64Array.from(out);
+  for (const idx of [minXi, maxXi, minYi, maxYi, minZi, maxZi]) chosen.add(idx);
+
+  const stride = Math.max(1, Math.floor(n / Math.max(1, maxSamples - chosen.size)));
+  for (let i = 0; i < n && chosen.size < maxSamples; i += stride) {
+    chosen.add(i);
+  }
+  const out = new Float64Array(chosen.size * 3);
+  let k = 0;
+  for (const idx of chosen) {
+    out[k++] = positions[idx * 3];
+    out[k++] = positions[idx * 3 + 1];
+    out[k++] = positions[idx * 3 + 2];
+  }
+  return out;
+}
+
+function buildTriangleAabbs(positions, indices) {
+  const triCount = indices.length / 3;
+  const aabbs = new Float64Array(triCount * 6);
+  for (let t = 0; t < triCount; t++) {
+    const i0 = indices[t * 3] * 3;
+    const i1 = indices[t * 3 + 1] * 3;
+    const i2 = indices[t * 3 + 2] * 3;
+    const x0 = positions[i0], y0 = positions[i0 + 1], z0 = positions[i0 + 2];
+    const x1 = positions[i1], y1 = positions[i1 + 1], z1 = positions[i1 + 2];
+    const x2 = positions[i2], y2 = positions[i2 + 1], z2 = positions[i2 + 2];
+    const o = t * 6;
+    aabbs[o] = x0 < x1 ? (x0 < x2 ? x0 : x2) : (x1 < x2 ? x1 : x2);
+    aabbs[o + 1] = y0 < y1 ? (y0 < y2 ? y0 : y2) : (y1 < y2 ? y1 : y2);
+    aabbs[o + 2] = z0 < z1 ? (z0 < z2 ? z0 : z2) : (z1 < z2 ? z1 : z2);
+    aabbs[o + 3] = x0 > x1 ? (x0 > x2 ? x0 : x2) : (x1 > x2 ? x1 : x2);
+    aabbs[o + 4] = y0 > y1 ? (y0 > y2 ? y0 : y2) : (y1 > y2 ? y1 : y2);
+    aabbs[o + 5] = z0 > z1 ? (z0 > z2 ? z0 : z2) : (z1 > z2 ? z1 : z2);
+  }
+  return aabbs;
+}
+
+// Exact point-to-triangle squared distance (Christer Ericson, Real-Time Collision Detection)
+function pointToTriangleDistSq(px, py, pz, ax, ay, az, bx, by, bz, cx, cy, cz) {
+  const abx = bx - ax, aby = by - ay, abz = bz - az;
+  const acx = cx - ax, acy = cy - ay, acz = cz - az;
+  const apx = px - ax, apy = py - ay, apz = pz - az;
+  const d1 = abx * apx + aby * apy + abz * apz;
+  const d2 = acx * apx + acy * apy + acz * apz;
+  if (d1 <= 0 && d2 <= 0) return apx * apx + apy * apy + apz * apz;
+
+  const bpx = px - bx, bpy = py - by, bpz = pz - bz;
+  const d3 = abx * bpx + aby * bpy + abz * bpz;
+  const d4 = acx * bpx + acy * bpy + acz * bpz;
+  if (d3 >= 0 && d4 <= d3) return bpx * bpx + bpy * bpy + bpz * bpz;
+
+  const vc = d1 * d4 - d3 * d2;
+  if (vc <= 0 && d1 >= 0 && d3 <= 0) {
+    const v = d1 / (d1 - d3);
+    const dx = px - (ax + v * abx);
+    const dy = py - (ay + v * aby);
+    const dz = pz - (az + v * abz);
+    return dx * dx + dy * dy + dz * dz;
+  }
+
+  const cpx = px - cx, cpy = py - cy, cpz = pz - cz;
+  const d5 = abx * cpx + aby * cpy + abz * cpz;
+  const d6 = acx * cpx + acy * cpy + acz * cpz;
+  if (d6 >= 0 && d5 <= d6) return cpx * cpx + cpy * cpy + cpz * cpz;
+
+  const vb = d5 * d2 - d1 * d6;
+  if (vb <= 0 && d2 >= 0 && d6 <= 0) {
+    const w = d2 / (d2 - d6);
+    const dx = px - (ax + w * acx);
+    const dy = py - (ay + w * acy);
+    const dz = pz - (az + w * acz);
+    return dx * dx + dy * dy + dz * dz;
+  }
+
+  const va = d3 * d6 - d5 * d4;
+  if (va <= 0 && d4 - d3 >= 0 && d5 - d6 >= 0) {
+    const w = (d4 - d3) / (d4 - d3 + (d5 - d6));
+    const dx = px - (bx + w * (cx - bx));
+    const dy = py - (by + w * (cy - by));
+    const dz = pz - (bz + w * (cz - bz));
+    return dx * dx + dy * dy + dz * dz;
+  }
+
+  const denom = 1.0 / (va + vb + vc);
+  const v = vb * denom;
+  const w = vc * denom;
+  const dx = px - (ax + abx * v + acx * w);
+  const dy = py - (ay + aby * v + acy * w);
+  const dz = pz - (az + abz * v + acz * w);
+  return dx * dx + dy * dy + dz * dz;
+}
+
+function minVertsToMeshDist(sampledVerts, meshPos, meshIdx, triAabbs, earlyExitDist, maxSearchDist) {
+  let bestSq = Number.isFinite(maxSearchDist) ? maxSearchDist * maxSearchDist : Infinity;
+  const earlyExitSq = earlyExitDist * earlyExitDist;
+  const vCount = sampledVerts.length / 3;
+  const triCount = meshIdx.length / 3;
+
+  for (let i = 0; i < vCount; i++) {
+    const px = sampledVerts[i * 3];
+    const py = sampledVerts[i * 3 + 1];
+    const pz = sampledVerts[i * 3 + 2];
+
+    for (let t = 0; t < triCount; t++) {
+      const o = t * 6;
+      const dx = px < triAabbs[o] ? triAabbs[o] - px : px > triAabbs[o + 3] ? px - triAabbs[o + 3] : 0;
+      const dy = py < triAabbs[o + 1] ? triAabbs[o + 1] - py : py > triAabbs[o + 4] ? py - triAabbs[o + 4] : 0;
+      const dz = pz < triAabbs[o + 2] ? triAabbs[o + 2] - pz : pz > triAabbs[o + 5] ? pz - triAabbs[o + 5] : 0;
+      if (dx * dx + dy * dy + dz * dz >= bestSq) continue;
+
+      const i0 = meshIdx[t * 3] * 3;
+      const i1 = meshIdx[t * 3 + 1] * 3;
+      const i2 = meshIdx[t * 3 + 2] * 3;
+      const dSq = pointToTriangleDistSq(
+        px, py, pz,
+        meshPos[i0], meshPos[i0 + 1], meshPos[i0 + 2],
+        meshPos[i1], meshPos[i1 + 1], meshPos[i1 + 2],
+        meshPos[i2], meshPos[i2 + 1], meshPos[i2 + 2],
+      );
+      if (dSq < bestSq) {
+        bestSq = dSq;
+        if (bestSq <= earlyExitSq) return Math.sqrt(bestSq);
+      }
+    }
+  }
+  return Math.sqrt(bestSq);
+}
+
+function pointInsideMesh(px, py, pz, bMin, bMax, meshPos, meshIdx, triAabbs) {
+  if (
+    px < bMin[0] || px > bMax[0] ||
+    py < bMin[1] || py > bMax[1] ||
+    pz < bMin[2] || pz > bMax[2]
+  ) {
+    return false;
+  }
+  // Tiny deterministic offset avoids exact coplanar edge/vertex tie artifacts
+  const oy = py + 1.37e-6;
+  const oz = pz + 2.71e-6;
+  const triCount = meshIdx.length / 3;
+  let hits = 0;
+
+  for (let t = 0; t < triCount; t++) {
+    const o = t * 6;
+    if (triAabbs[o + 3] < px || oy < triAabbs[o + 1] || oy > triAabbs[o + 4] || oz < triAabbs[o + 2] || oz > triAabbs[o + 5]) {
+      continue;
+    }
+    const i0 = meshIdx[t * 3] * 3;
+    const i1 = meshIdx[t * 3 + 1] * 3;
+    const i2 = meshIdx[t * 3 + 2] * 3;
+    const v0x = meshPos[i0], v0y = meshPos[i0 + 1], v0z = meshPos[i0 + 2];
+    const e1x = meshPos[i1] - v0x, e1y = meshPos[i1 + 1] - v0y, e1z = meshPos[i1 + 2] - v0z;
+    const e2x = meshPos[i2] - v0x, e2y = meshPos[i2 + 1] - v0y, e2z = meshPos[i2 + 2] - v0z;
+    // Ray direction D = (1, 0, 0) => h = D x e2 = (0, -e2z, e2y)
+    const det = -e1y * e2z + e1z * e2y;
+    if (Math.abs(det) < 1e-12) continue;
+    const invDet = 1.0 / det;
+    const sx = px - v0x, sy = oy - v0y, sz = oz - v0z;
+    const u = invDet * (-sy * e2z + sz * e2y);
+    if (u < 0 || u > 1) continue;
+    // q = s x e1
+    const qx = sy * e1z - sz * e1y;
+    const qy = sz * e1x - sx * e1z;
+    const qz = sx * e1y - sy * e1x;
+    const v = invDet * qx;
+    if (v < 0 || u + v > 1) continue;
+    const dist = invDet * (e2x * qx + e2y * qy + e2z * qz);
+    if (dist > 0) hits++;
+  }
+  return (hits & 1) === 1;
+}
+
+function surfaceGapBetweenModules(a, b, bestSoFar) {
+  const boxGap = aabbGap(a.bboxMin, a.bboxMax, b.bboxMin, b.bboxMax);
+  if (boxGap >= bestSoFar) return boxGap;
+
+  const dAB = minVertsToMeshDist(a.sampledVerts, b.worldPositions, b.worldIndices, b.triAabbs, 0.005, bestSoFar);
+  if (dAB <= 0.005) return dAB;
+  const limit = Math.min(bestSoFar, dAB);
+  const dBA = minVertsToMeshDist(b.sampledVerts, a.worldPositions, a.worldIndices, a.triAabbs, 0.005, limit);
+  const surfDist = Math.min(dAB, dBA);
+  if (surfDist <= 0.03) return surfDist;
+
+  // When AABBs overlap, also detect interpenetrating/embedded solids via ray parity
+  if (boxGap <= 0.03) {
+    for (let i = 0; i < a.sampledVerts.length; i += 3) {
+      if (pointInsideMesh(a.sampledVerts[i], a.sampledVerts[i + 1], a.sampledVerts[i + 2], b.bboxMin, b.bboxMax, b.worldPositions, b.worldIndices, b.triAabbs)) {
+        return 0;
+      }
+    }
+    for (let i = 0; i < b.sampledVerts.length; i += 3) {
+      if (pointInsideMesh(b.sampledVerts[i], b.sampledVerts[i + 1], b.sampledVerts[i + 2], a.bboxMin, a.bboxMax, a.worldPositions, a.worldIndices, a.triAabbs)) {
+        return 0;
+      }
+    }
+  }
+  return Math.max(boxGap, surfDist);
+}
+
+function sanitizeId(raw, fallback) {
+  const cleaned = String(raw || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '');
+  return cleaned || fallback;
+}
+
+function toTitleCase(raw) {
+  return String(raw || '')
+    .replace(/[_\-/]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/\b[a-z]/g, (ch) => ch.toUpperCase()) || 'Module';
+}
+
+const VALID_BLUEPRINT_CATEGORIES = new Set(['structure', 'opening', 'trim', 'support', 'foliage', 'prop']);
+
+function inferCategoryAndDetail(name, matNames) {
+  const haystack = `${name} ${matNames.join(' ')}`.toLowerCase();
+  if (/(window|door|gate|archway|portal|shutter)/.test(haystack)) {
+    return { category: 'opening', minDetail: 15 };
+  }
+  if (/(trim|cornice|molding|decal|sign|logo|badge|emblem|frame|railing)/.test(haystack)) {
+    return { category: 'trim', minDetail: 15 };
+  }
+  if (/(buttress|pillar|column|plinth|foundation|pier|arch_support|bracket|corbel|ground|terrain|cliff|base_pad|island)/.test(haystack)) {
+    return { category: 'support', minDetail: 0 };
+  }
+  if (/(foliage|tree|bush|ivy|hedge|vine|leaf)/.test(haystack)) {
+    return { category: 'foliage', minDetail: 30 };
+  }
+  if (/(prop|lantern|lamp|barrel|crate|bench|banner|flag|chimney_pot)/.test(haystack)) {
+    return { category: 'prop', minDetail: 35 };
+  }
+  return { category: 'structure', minDetail: 0 };
+}
+
+function inferMaterialSlot(name, matNames) {
+  const haystack = `${matNames.join(' ')} ${name}`.toLowerCase();
+  if (/(roof|shingle|tile|slate|terracotta)/.test(haystack)) return 'roof';
+  if (/(stone|masonry|cobble|rock|cliff|plinth|ashlar|foundation)/.test(haystack)) return 'stone';
+  if (/(wood|timber|plank|beam|oak|door|log)/.test(haystack)) return 'wood';
+  if (/(trim|carved|molding|cornice|frame|decal|sign|logo)/.test(haystack)) return 'trim';
+  if (/(glass|window|lancet|pane|lantern)/.test(haystack)) return 'glass';
+  if (/(gold|brass|metal|iron|steel|copper)/.test(haystack)) return 'gold';
+  if (/(crystal|gem|rune|magic|glow)/.test(haystack)) return 'crystal';
+  if (/(foliage|leaf|ivy|tree|bush|hedge)/.test(haystack)) return 'foliage';
+  if (/(grass|turf|lawn|meadow|moss)/.test(haystack)) return 'grass';
+  if (/(accent|banner|flag|brick|chimney|cloth)/.test(haystack)) return 'accent';
+  return 'wall';
+}
+
+function buildAutoSpec(leaves) {
+  if (leaves.length === 0) return [];
+  const segLists = leaves.map((lf) => lf.path.split('/').filter(Boolean));
+  // If all leaves sit under one shared wrapper root node (e.g. "Scene/keep/..."), peel it once
+  let peelDepth = 0;
+  if (
+    segLists.every((s) => s.length >= 2) &&
+    new Set(segLists.map((s) => s[0])).size === 1
+  ) {
+    peelDepth = 1;
+  }
+
+  const groups = new Map();
+  for (let i = 0; i < leaves.length; i++) {
+    const segs = segLists[i];
+    const prefixSegs = segs.slice(0, peelDepth + 1);
+    const prefixPath = prefixSegs.join('/');
+    const displayKey = prefixSegs[prefixSegs.length - 1] ?? `module_${i}`;
+    let grp = groups.get(prefixPath);
+    if (!grp) {
+      grp = { prefixPath, displayKey, matNames: new Set() };
+      groups.set(prefixPath, grp);
+    }
+    for (const p of leaves[i].primitives) {
+      grp.matNames.add(p.materialName);
+    }
+  }
+
+  const usedIds = new Set();
+  const spec = [];
+  let idx = 0;
+  for (const grp of groups.values()) {
+    idx++;
+    let id = sanitizeId(grp.displayKey, `module_${idx}`);
+    if (usedIds.has(id)) {
+      let suffix = 2;
+      while (usedIds.has(`${id}_${suffix}`)) suffix++;
+      id = `${id}_${suffix}`;
+    }
+    usedIds.add(id);
+    const matList = [...grp.matNames];
+    const { category, minDetail } = inferCategoryAndDetail(grp.displayKey, matList);
+    const materialSlot = inferMaterialSlot(grp.displayKey, matList);
+    spec.push({
+      id,
+      name: toTitleCase(grp.displayKey),
+      groupId: id,
+      category,
+      minDetail,
+      materialSlot,
+      prefixes: [grp.prefixPath],
+    });
+  }
+  return spec;
+}
+
+function deriveBlueprintSlug(args) {
+  if (args.urlPrefix) {
+    const m = args.urlPrefix.match(/\/api\/buildings\/([a-z0-9-]+)\b/i);
+    if (m) return m[1].toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '') || 'generated-building';
+  }
+  const baseOut = path.basename(args.emitBlueprint).toLowerCase();
+  const candidate =
+    baseOut === 'blueprint.json'
+      ? path.basename(path.dirname(path.resolve(args.emitBlueprint)))
+      : path.basename(args.inputGlb, path.extname(args.inputGlb));
+  return (
+    candidate
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 64) || 'generated-building'
+  );
+}
+
+function buildStarterBlueprint(args, manifest, sceneBboxMin, sceneBboxMax) {
+  const slug = deriveBlueprintSlug(args);
+  const width = Math.max(1, Math.min(32, Math.ceil(Math.max(1, sceneBboxMax[0] - sceneBboxMin[0]))));
+  const depth = Math.max(1, Math.min(32, Math.ceil(Math.max(1, sceneBboxMax[2] - sceneBboxMin[2]))));
+  const prefix = args.urlPrefix ? args.urlPrefix.replace(/\/+$/, '') : '';
+
+  const elements = manifest.map((entry) => {
+    const url = prefix ? `${prefix}/${entry.filename}` : entry.filename;
+    const params = {
+      url,
+      centerBottom: true,
+      materialMappingMode: 'auto',
+      autoBoxUV: true,
+      uvScale: 1.0,
+    };
+    if (Array.isArray(entry.lods) && entry.lods.length > 0) {
+      params.lods = entry.lods;
+    }
+    return {
+      id: entry.id,
+      name: entry.name,
+      type: 'glb_mesh',
+      category: VALID_BLUEPRINT_CATEGORIES.has(entry.category) ? entry.category : 'structure',
+      groupId: entry.groupId,
+      minDetail: entry.minDetail,
+      position: entry.position,
+      rotation: [0, 0, 0],
+      scale: [1, 1, 1],
+      materialSlot: entry.materialSlot,
+      params,
+    };
+  });
+
+  return {
+    schemaVersion: 1,
+    slug,
+    name: toTitleCase(slug),
+    description: `Auto-generated modular GLB blueprint (${manifest.length} modules) from ${path.basename(args.inputGlb)}.`,
+    footprint: { width, depth },
+    defaultDetailLevel: 100,
+    elements,
+  };
 }
 
 function main() {
   const args = parseArgs(process.argv.slice(2));
-  if (args.help || !args.inputGlb || !args.outDir || !args.spec) {
+  if (args.help || !args.inputGlb || !args.outDir) {
     printHelp();
     process.exit(args.help ? 0 : 1);
   }
@@ -1297,7 +1683,13 @@ function main() {
   const tTotal0 = performance.now();
   const { gltf, bin } = readGlb(args.inputGlb);
   const leaves = collectMeshLeaves(gltf, bin);
-  const spec = JSON.parse(fs.readFileSync(args.spec, 'utf8'));
+  let spec;
+  if (args.spec && !args.autoSpec) {
+    spec = JSON.parse(fs.readFileSync(args.spec, 'utf8'));
+  } else {
+    spec = buildAutoSpec(leaves);
+    console.log(`[glb-pipeline] --auto-spec grouped ${leaves.length} leaves into ${spec.length} modules`);
+  }
 
   fs.mkdirSync(args.outDir, { recursive: true });
 
@@ -1357,6 +1749,8 @@ function main() {
     const byMaterial = new Map();
     let rawPrimsCount = 0;
     const worldVertChunks = [];
+    const worldIdxChunks = [];
+    let worldVertTotal = 0;
 
     for (const lf of matched) {
       for (const prim of lf.primitives) {
@@ -1367,8 +1761,16 @@ function main() {
           byMaterial.set(prim.materialName, bucket);
         }
         const pts = prim.positions;
-        worldVertChunks.push(pts);
+        const idx = prim.indices;
         const vCount = pts.length / 3;
+        worldVertChunks.push(pts);
+        const shiftedWorldIdx = new Uint32Array(idx.length);
+        for (let i = 0; i < idx.length; i++) {
+          shiftedWorldIdx[i] = idx[i] + worldVertTotal;
+        }
+        worldIdxChunks.push(shiftedWorldIdx);
+        worldVertTotal += vCount;
+
         for (let i = 0; i < vCount; i++) {
           bucket.positions.push(
             pts[i * 3] - pivot[0],
@@ -1377,7 +1779,6 @@ function main() {
           );
         }
         const vOff = bucket.vertOffset;
-        const idx = prim.indices;
         for (let i = 0; i < idx.length; i++) {
           bucket.indices.push(idx[i] + vOff);
         }
@@ -1483,7 +1884,7 @@ function main() {
       }
     }
 
-    // Flatten sampled world vertices for fast inter-module contact check
+    // Flatten welded world geometry + sampled vertices for accurate surface-to-surface contact QA
     let totalW = 0;
     for (const c of worldVertChunks) totalW += c.length;
     const flatW = new Float64Array(totalW);
@@ -1492,11 +1893,23 @@ function main() {
       flatW.set(c, wOff);
       wOff += c.length;
     }
+    let totalIdxW = 0;
+    for (const c of worldIdxChunks) totalIdxW += c.length;
+    const flatIdxW = new Uint32Array(totalIdxW);
+    let iOff = 0;
+    for (const c of worldIdxChunks) {
+      flatIdxW.set(c, iOff);
+      iOff += c.length;
+    }
+    const weldedWorld = weldMesh(flatW, flatIdxW);
     worldModules.push({
       id: modId,
       bboxMin,
       bboxMax,
-      sampledVerts: sampleVerts(flatW, 240),
+      worldPositions: weldedWorld.positions,
+      worldIndices: weldedWorld.indices,
+      triAabbs: buildTriangleAabbs(weldedWorld.positions, weldedWorld.indices),
+      sampledVerts: sampleVerts(weldedWorld.positions, 240),
     });
 
     const entry = {
@@ -1565,7 +1978,7 @@ function main() {
     process.exit(2);
   }
 
-  // Inter-module spatial contact & floating audit
+  // Inter-module spatial contact & floating audit (surface-to-surface via sampledVerts + triangles)
   const tContact0 = performance.now();
   const contactAudit = [];
   const floatingModules = [];
@@ -1580,7 +1993,7 @@ function main() {
     for (let j = 0; j < worldModules.length; j++) {
       if (i === j) continue;
       const b = worldModules[j];
-      const gap = aabbGap(a.bboxMin, a.bboxMax, b.bboxMin, b.bboxMax);
+      const gap = surfaceGapBetweenModules(a, b, Math.max(minGap, 0.055));
       if (gap < minGap) {
         minGap = gap;
         nearestMod = b.id;
@@ -1669,6 +2082,20 @@ function main() {
       JSON.stringify({ summary, modules: moduleQa, contacts: contactAudit }, null, 2) + '\n',
       'utf8',
     );
+  }
+  if (args.emitBlueprint) {
+    const sceneMin = [Infinity, Infinity, Infinity];
+    const sceneMax = [-Infinity, -Infinity, -Infinity];
+    for (const m of worldModules) {
+      for (let k = 0; k < 3; k++) {
+        if (m.bboxMin[k] < sceneMin[k]) sceneMin[k] = m.bboxMin[k];
+        if (m.bboxMax[k] > sceneMax[k]) sceneMax[k] = m.bboxMax[k];
+      }
+    }
+    const bp = buildStarterBlueprint(args, manifest, sceneMin, sceneMax);
+    fs.mkdirSync(path.dirname(path.resolve(args.emitBlueprint)), { recursive: true });
+    fs.writeFileSync(args.emitBlueprint, JSON.stringify(bp, null, 2) + '\n', 'utf8');
+    console.log(`  emitted starter blueprint: ${args.emitBlueprint} (${bp.elements.length} glb_mesh elements)`);
   }
 }
 

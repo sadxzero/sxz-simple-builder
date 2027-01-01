@@ -740,8 +740,87 @@ let sharedGltfLoader: GLTFLoader | null = null;
 const parsedGltfCache = new Map<string, Promise<GLTF>>();
 const MAX_PARSED_GLTF_CACHE = 128;
 
-export function clearParsedGltfCache(): void {
-  parsedGltfCache.clear();
+const GLTF_TEXTURE_SLOTS = [
+  'map',
+  'normalMap',
+  'roughnessMap',
+  'metalnessMap',
+  'aoMap',
+  'emissiveMap',
+  'alphaMap',
+  'bumpMap',
+  'lightMap',
+  'envMap',
+] as const;
+
+function disposeCachedGltfScene(root: THREE.Object3D): void {
+  const disposedGeos = new Set<THREE.BufferGeometry>();
+  const disposedMats = new Set<THREE.Material>();
+  const disposedTexs = new Set<THREE.Texture>();
+
+  root.traverse((child) => {
+    if (
+      child instanceof THREE.Mesh ||
+      child instanceof THREE.Line ||
+      child instanceof THREE.Points
+    ) {
+      if (child instanceof THREE.InstancedMesh) {
+        child.dispose();
+      }
+      if (child.geometry && !disposedGeos.has(child.geometry)) {
+        disposedGeos.add(child.geometry);
+        if (child.geometry.userData) {
+          delete child.geometry.userData.sharedCachedGeometry;
+        }
+        child.geometry.dispose();
+      }
+      const mats = Array.isArray(child.material) ? child.material : [child.material];
+      for (const m of mats) {
+        if (!m || disposedMats.has(m)) continue;
+        disposedMats.add(m);
+        if (m.userData) {
+          delete m.userData.sharedCachedMaterial;
+        }
+        const matRecord = m as unknown as Record<string, unknown>;
+        for (const slot of GLTF_TEXTURE_SLOTS) {
+          const tex = matRecord[slot];
+          if (tex instanceof THREE.Texture && !disposedTexs.has(tex)) {
+            disposedTexs.add(tex);
+            tex.dispose();
+          }
+        }
+        m.dispose();
+      }
+    }
+  });
+}
+
+function disposeCachedGltfPromise(promise: Promise<GLTF>): void {
+  promise
+    .then((gltf) => {
+      if (gltf?.scene) {
+        disposeCachedGltfScene(gltf.scene);
+      }
+    })
+    .catch(() => {
+      // Failed loads have no GPU resources to dispose
+    });
+}
+
+export function clearParsedGltfCache(urlPrefix?: string): void {
+  if (!urlPrefix) {
+    for (const promise of parsedGltfCache.values()) {
+      disposeCachedGltfPromise(promise);
+    }
+    parsedGltfCache.clear();
+    return;
+  }
+  for (const [key, promise] of Array.from(parsedGltfCache.entries())) {
+    if (key.startsWith(urlPrefix)) {
+      parsedGltfCache.delete(key);
+      disposeCachedGltfPromise(promise);
+    }
+  }
 }
 
 function markTemplateSharedResources(root: THREE.Object3D): void {
@@ -788,7 +867,11 @@ function getOrLoadCachedGltf(url: string): Promise<GLTF> {
   if (parsedGltfCache.size >= MAX_PARSED_GLTF_CACHE) {
     const oldestKey = parsedGltfCache.keys().next().value;
     if (oldestKey !== undefined) {
+      const oldestPromise = parsedGltfCache.get(oldestKey);
       parsedGltfCache.delete(oldestKey);
+      if (oldestPromise) {
+        disposeCachedGltfPromise(oldestPromise);
+      }
     }
   }
   parsedGltfCache.set(url, promise);

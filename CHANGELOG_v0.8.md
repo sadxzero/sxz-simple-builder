@@ -1,4 +1,45 @@
-# Changelog — sxz simple builder v0.8.0
+# Changelog — sxz simple builder v0.8.x
+
+---
+
+## v0.8.2 — Промышленный экспорт, 21 MCP-инструмент, встроенный PBR/Diff UI и стабилизация рендера
+
+### 1. Экспорт ассетов (4 вкладки в `ExportPopover` + `SceneExporter.ts`)
+- **5 прямых ортографических видов (`Прямые орто (5)`):** во вкладке **`Ракурсы`** добавлен экспорт строго перпендикулярных орто-проекций — **спереди (`front`), сзади (`rear`), слева (`left`), справа (`right`) и строго сверху (`top`)** без изометрического наклона, в формате **Атлас 3×2 + JSON** (`type: "ortho_turnaround"`) или **5 отдельных PNG** (с поддержкой сохранения в `exports/`).
+- **4 изометрических ракурса (`N/E/S/W`):** атлас 2×2 + JSON-метаданные (TexturePacker / Unity / Godot).
+- **24 FPS VFX-спрайтшит:** выбор числа кадров (`8 / 12 / 16 / 24`) и размера тайла (`256 / 512`), упаковка в сетку + JSON-метаданные.
+- **3D `.glb` экспорт:** бинарный glTF 2.0 с запечёнными трансформациями групп, вершинными цветами, инстансированной листвой и базовыми PBR-свойствами (с автоматическим исключением скрытых мешей, сетки, гизмо и shadow-catcher).
+- **Серверная поддержка `/api/exports`:** добавлена безопасная запись `.png`, `.glb` и `.json` на диск.
+
+### 2. Стилизованный рендер, тушевой контур и альфа-экспорт
+- **World-anchored 3×3 Sobel тушевые контуры (`StylizedIllustrationPass.ts`):** добавлена матрица `uInvViewProj` для привязки шума сухой кисти и фактуры акварельной бумаги (`illNoise3`) к 3D-геометрии здания (убрано «плавание» при вращении камеры); бинарная 4-точечная проверка заменена на сглаженный 8-соседний контур, изотропный 3×3 Sobel по нормалям и 4-осевой Лапласиан глубины с grazing-компенсацией — устранена пиксельная «лесенка» даже на высоких значениях контура.
+- **Точный альфа-канал при экспорте (`AlphaExporter.ts` + `StylizedIllustrationPass.ts`):** режим `setAlphaMatteMode` отключает нелинейные эффекты (контур, SSGI, дымку, бумагу) на проходах разностного маттинга — чистый альфа-силуэт без артефактов даже при `inkOutlineStrength = 1.0`.
+- **Устойчивость WebGL2 (`SceneManager.ts`, `ErrorBoundary.tsx`):** корректная пауза/восстановление VFX при `visibilitychange`, обработка `webglcontextlost`/`webglcontextrestored` и React `ErrorBoundary` вокруг 3D-вьюпорта.
+
+### 3. Встроенный UI генерации PBR и умное сравнение с референсом
+- **Diff-оверлей по ракурсам (`ReferencePreview.tsx`, `server/index.ts`):** добавлен селектор ракурса (`Фронт`, `Сзади`, `Слева`, `Справа`, `Сверху`, `Кадр`) с автоопределением turnaround-листов, точным орто-захватом нужного вида, автонарезкой `reference-views/*.png` на лету через `crop-reference-sheet`, цветной легендой (`не хватает` / `лишний объём`), метриками `IoU / Рёбра / ΔE` и подсказками `actionable_hints`.
+- **Генератор 512px Height-First PBR прямо в студии (`TexturePBRPanel.tsx`, `POST /api/buildings/:slug/generate-textures`):** выбор пресета (`medieval_tavern`, `violet_citadel`, `cliffside`, `medieval`), сида, автоподхват палитры из `analysis.json` и мгновенная привязка текстур к слоту материала.
+- **Удаление зданий и живой hot-reload ассетов:** `DELETE /api/buildings/:slug` (в UI и MCP), наблюдение Chokidar за `assets/*.glb` и `textures/*.png` с 3-слойной инвалидацией кэшей (`primitives`, `StylizedMaterials`, `TexturePBRGenerator`), toast при ошибке автосохранения и `beforeunload` `keepalive`.
+
+### 4. MCP-сервер (21 инструмент), CLI-пайплайн и безопасность
+- **4 новых zero-Python MCP-инструмента (`mcp-server/tools.ts`):** `run_sculta_build`, `analyze_reference`, `compare_views`, `generate_pbr_textures`, а также `delete_building` и inline-возврат изображений (`returnImage: true`) в `capture_preview` и `compare_views`.
+- **Улучшения CLI (`scripts/`):** `glb-pipeline.mjs` — surface-to-surface QA (`sampleVerts`), `--auto-spec` и `--emit-blueprint`; `generate-textures.mjs` — lossless PNG Paeth Filter 4, `--seed`, `--palette-json`; `compare-views.mjs` — `--render-prefix` и exit code 1 при 0 совпадениях; `ref-image-core.mjs` — надёжная передача путей с кириллицей через env-переменные; `setup-sculta.mjs` — поддержка `.zip` под macOS/Linux.
+- **Безопасность и стабильность сервера (`server/index.ts`, `headlessRenderer.ts`):** localhost-only CORS и проверка `Origin` на WebSocket `/ws`, fallback свободного порта и открытие браузера только после `listen()`, корректное завершение дерева процессов Windows (`taskkill /T /F`).
+
+### 5. Оптимизация ассетов и портативной сборки
+- **80 нативных QEM `LOD1/LOD2`** сгенерированы для многомодульных сцен (магический санктум и ледяная цитадель); **89 PNG-текстур** пережаты без потерь (Paeth Filter 4: `29.17 МБ → 15.02 МБ`).
+- **Компактная сборка:** `bundledData` вынесен tree-shaking'ом из веб-бандла (`app/web/` уменьшена до `2.44 МБ`), в `portable/index.html` исключена утечка внешнего `pbrWorker-*.js` (`__PORTABLE_BUILD__`), а в `build-portable-app.mjs` добавлена синхронизация `reference-views/` и `reference_hero.*`.
+- **Тесты:** `38` файлов, **`317/317`** тестов проходят успешно.
+
+---
+
+## v0.8.1 — Чистый Node.js анализ/сравнение референсов и витрина `guildhall-gatehouse`
+- Портированы на чистый Node.js (0 Python, 0 внешних зависимостей) `scripts/crop-reference-sheet.mjs`, `scripts/analyze-reference.mjs`, `scripts/compare-views.mjs` и общий модуль `scripts/lib/ref-image-core.mjs` (Lab K-Means++, карта рельефа, `sculta_spec`, Silhouette IoU, Internal Edge Alignment, CIE Lab ΔE по зонам, `actionable_hints`, `--single-ref`).
+- Добавлена витринная гибридная модель гильдейских ворот (`guildhall-gatehouse`, Sculta + модульные GLB+LOD + Height-First PBR).
+
+---
+
+## v0.8.0 — Интеграция Sculta, Height-First PBR, рендер v5 и редизайн `demolab`
 
 Крупный релиз: интеграция автономного Rust CAD-движка **Sculta (0.6.0, MIT)** и нулезависимого Node.js GLB/PBR-пайплайна (полный отказ от Python), масштабный апгрейд стилизованного рендера (OKLab, Height-First PBR, 8-секторный post-AgX Kuwahara, G-Buffer тушевые контуры и автоматический свет окон), полный редизайн интерфейса для первого запуска, очистка от копирайтных названий и ускорение переключения моделей до **102×**.
 

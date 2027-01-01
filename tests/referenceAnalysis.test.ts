@@ -1,9 +1,9 @@
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { RasterCanvas, savePng } from '../scripts/lib/ref-image-core.mjs';
+import { RasterCanvas, decodeViaOsFallback, loadImage, savePng } from '../scripts/lib/ref-image-core.mjs';
 
 const ROOT = process.cwd();
 
@@ -379,5 +379,73 @@ describe('Stage-0 Pure-Node Reference Metrology, Sculta Spec & Stage-4 Diff Comp
     expect(report.views.right.island_w_px).toBeLessThanOrEqual(170);
     expect(report.views.left.island_w_px).toBeLessThanOrEqual(170);
     expect(fs.existsSync(path.join(outDir, 'iso.png'))).toBe(true);
+  });
+
+  it('decodes real JPEG reference via loadImage and OS fallback cleanly', () => {
+    const jpgPath = path.join(ROOT, 'buildings', 'orc-stronghold', 'reference.jpg');
+    expect(fs.existsSync(jpgPath)).toBe(true);
+    const loaded = loadImage(jpgPath);
+    expect(loaded.width).toBeGreaterThan(100);
+    expect(loaded.height).toBeGreaterThan(100);
+    expect(loaded.data.length).toBe(loaded.width * loaded.height * 4);
+
+    if (process.platform === 'win32' || process.platform === 'darwin') {
+      const viaOs = decodeViaOsFallback(jpgPath);
+      expect(viaOs.width).toBe(loaded.width);
+      expect(viaOs.height).toBe(loaded.height);
+      expect(viaOs.data.length).toBe(loaded.data.length);
+    }
+  });
+
+  it('supports --render-prefix with fallback and exits with code 1 when 0 views match', () => {
+    const refDir = path.join(tmpDir, 'prefix_ref');
+    const renDir = path.join(tmpDir, 'prefix_ren');
+    const emptyRenDir = path.join(tmpDir, 'prefix_empty');
+    fs.mkdirSync(refDir, { recursive: true });
+    fs.mkdirSync(renDir, { recursive: true });
+    fs.mkdirSync(emptyRenDir, { recursive: true });
+
+    const house = drawGroundedHouse();
+    savePng(path.join(refDir, 'front.png'), house);
+    savePng(path.join(refDir, 'rear.png'), house);
+    // front uses prefixed capture_views name, rear falls back to unprefixed rear.png
+    savePng(path.join(renDir, 'orc_v2_front.png'), house);
+    savePng(path.join(renDir, 'rear.png'), house);
+
+    const outPng = path.join(tmpDir, 'prefix_cmp.png');
+    const outJson = path.join(tmpDir, 'prefix_cmp.json');
+    runNode([
+      'scripts/compare-views.mjs',
+      refDir,
+      renDir,
+      outPng,
+      '--views',
+      'front,rear',
+      '--render-prefix',
+      'orc_v2',
+      '--json-out',
+      outJson,
+    ]);
+    const report = JSON.parse(fs.readFileSync(outJson, 'utf-8'));
+    expect(Object.keys(report.views).sort()).toEqual(['front', 'rear']);
+    expect(report.views.front.iou_pct).toBeGreaterThanOrEqual(98.5);
+    expect(report.views.rear.iou_pct).toBeGreaterThanOrEqual(98.5);
+
+    const missing = spawnSync(
+      process.execPath,
+      [
+        'scripts/compare-views.mjs',
+        refDir,
+        emptyRenDir,
+        path.join(tmpDir, 'missing_cmp.png'),
+        '--views',
+        'front,rear',
+        '--render-prefix',
+        'orc_v2',
+      ],
+      { cwd: ROOT, encoding: 'utf-8', timeout: 30_000 },
+    );
+    expect(missing.status).toBe(1);
+    expect(missing.stderr).toMatch(/No matching views found/i);
   });
 });

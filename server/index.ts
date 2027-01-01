@@ -1,10 +1,13 @@
+import { execFile, spawn } from 'node:child_process';
 import crypto from 'node:crypto';
 import fsSync from 'node:fs';
 import fs from 'node:fs/promises';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 import chokidar, { type FSWatcher } from 'chokidar';
 import cors from 'cors';
 import express, { type Express, type NextFunction, type Request, type Response } from 'express';
@@ -17,8 +20,11 @@ import {
   BuildingStorage,
   StorageError,
   decodeBase64Payload,
+  sanitizeUploadFilename,
   type PatchOp,
 } from './storage';
+
+const execFileAsync = promisify(execFile);
 
 // ============================================================================
 // Types & Constants
@@ -32,6 +38,41 @@ export interface BridgeServerOptions {
   studioUrl?: string;
   staticDir?: string;
   isPortableApp?: boolean;
+  openBrowser?: boolean;
+  portFallback?: boolean;
+}
+
+const LOCALHOST_ORIGIN_RE = /^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/i;
+
+export function isAllowedLocalhostOrigin(origin: string | undefined): boolean {
+  if (!origin) return true;
+  return LOCALHOST_ORIGIN_RE.test(origin);
+}
+
+const WATCHED_ASSET_EXTS = new Set(['.glb', '.gltf']);
+const WATCHED_TEXTURE_EXTS = new Set(['.png', '.jpg', '.jpeg', '.webp']);
+const ASSET_WATCH_DEBOUNCE_MS = 150;
+const MAX_PORT_FALLBACK_ATTEMPTS = 20;
+
+function openUrlInDefaultBrowser(url: string): void {
+  try {
+    if (process.platform === 'win32') {
+      const child = spawn('cmd', ['/c', 'start', '', url], {
+        stdio: 'ignore',
+        detached: true,
+        windowsHide: true,
+      });
+      child.unref();
+    } else if (process.platform === 'darwin') {
+      const child = spawn('open', [url], { stdio: 'ignore', detached: true });
+      child.unref();
+    } else {
+      const child = spawn('xdg-open', [url], { stdio: 'ignore', detached: true });
+      child.unref();
+    }
+  } catch {
+    // Ignore browser launch errors (headless/CI environments)
+  }
 }
 
 export interface BridgeServerHandle {
@@ -84,6 +125,190 @@ const ExportRequestBodySchema = ExportOptionsSchema.extend({
   slug: z.string().optional(),
   filename: z.string().optional(),
 });
+
+const GenerateTexturesRequestBodySchema = z.object({
+  preset: z
+    .enum(['medieval', 'cliffside', 'goldshire', 'arcane', 'all', 'medieval_tavern', 'violet_citadel'])
+    .default('medieval'),
+  size: z
+    .union([z.literal(64), z.literal(128), z.literal(256), z.literal(512)])
+    .default(512),
+  seed: z.number().int().finite().default(42),
+  paletteFromAnalysis: z.boolean().default(false),
+});
+
+const CompareReferenceRequestBodySchema = z.object({
+  renderDataUrl: z.string().min(1),
+  stripShadow: z.boolean().default(false),
+  label: z.string().min(1).max(64).default('hero'),
+  view: z.enum(['front', 'rear', 'left', 'right', 'top', 'viewport']).optional(),
+  refFile: z.string().min(1).optional(),
+});
+
+const ALLOWED_EXPORT_EXTS = new Set(['.png', '.glb', '.json']);
+const ALLOWED_COMPARE_REF_EXTS = new Set(['.png', '.jpg', '.jpeg', '.webp']);
+
+function assertStrictlyInsideDir(baseDir: string, candidatePath: string): string {
+  const resolvedBase = path.resolve(baseDir);
+  const resolvedCandidate = path.resolve(candidatePath);
+  const baseWithSep = resolvedBase.endsWith(path.sep) ? resolvedBase : `${resolvedBase}${path.sep}`;
+  const cmpBase = process.platform === 'win32' ? baseWithSep.toLowerCase() : baseWithSep;
+  const cmpCandidate =
+    process.platform === 'win32' ? resolvedCandidate.toLowerCase() : resolvedCandidate;
+  if (!cmpCandidate.startsWith(cmpBase)) {
+    throw new StorageError('Path traversal rejected', 400);
+  }
+  return resolvedCandidate;
+}
+
+export function resolveToolchainScript(rootDir: string, baseName: string): string {
+  if (!/^[a-z0-9-]+$/i.test(baseName)) {
+    throw new StorageError(`Invalid toolchain script name "${baseName}"`, 400);
+  }
+  const candidates: string[] = [
+    path.join(rootDir, 'app', `${baseName}.cjs`),
+    path.join(rootDir, 'scripts', `${baseName}.mjs`),
+  ];
+
+  const currentPath = getCurrentModulePath();
+  if (currentPath) {
+    const modDir = path.dirname(currentPath);
+    candidates.push(
+      path.resolve(modDir, `${baseName}.cjs`),
+      path.resolve(modDir, '..', 'app', `${baseName}.cjs`),
+      path.resolve(modDir, '..', 'scripts', `${baseName}.mjs`),
+    );
+  }
+
+  candidates.push(
+    path.join(process.cwd(), 'app', `${baseName}.cjs`),
+    path.join(process.cwd(), 'scripts', `${baseName}.mjs`),
+  );
+
+  for (const candidate of candidates) {
+    if (fsSync.existsSync(candidate)) {
+      return candidate;
+    }
+  }
+  throw new StorageError(
+    `Toolchain script "${baseName}" not found (checked app/${baseName}.cjs and scripts/${baseName}.mjs)`,
+    500,
+  );
+}
+
+async function resolveCompareReferencePath(
+  storage: BuildingStorage,
+  rootDir: string,
+  slug: string,
+  explicitRefFile?: string,
+  requestedView?: 'front' | 'rear' | 'left' | 'right' | 'top' | 'viewport',
+): Promise<{ refPath: string; refFile: string; autoCropped?: boolean }> {
+  const buildingDir = storage.getBuildingDir(slug);
+
+  if (explicitRefFile) {
+    const trimmed = explicitRefFile.trim();
+    if (
+      !trimmed ||
+      trimmed.includes('\0') ||
+      trimmed.includes('..') ||
+      path.isAbsolute(trimmed) ||
+      /^[a-zA-Z]:/.test(trimmed)
+    ) {
+      throw new StorageError(`Unsafe reference file path "${explicitRefFile}"`, 400);
+    }
+    const candidate = assertStrictlyInsideDir(buildingDir, path.join(buildingDir, trimmed));
+    const ext = path.extname(candidate).toLowerCase();
+    if (!ALLOWED_COMPARE_REF_EXTS.has(ext)) {
+      throw new StorageError(`Unsupported reference image extension "${ext || '(none)'}"`, 400);
+    }
+    try {
+      await fs.access(candidate);
+    } catch {
+      throw new StorageError(`Reference image "${explicitRefFile}" not found for "${slug}"`, 404);
+    }
+    return {
+      refPath: candidate,
+      refFile: path.relative(buildingDir, candidate).replace(/\\/g, '/'),
+    };
+  }
+
+  const tryCandidate = async (relPath: string): Promise<string | null> => {
+    const full = assertStrictlyInsideDir(buildingDir, path.join(buildingDir, relPath));
+    try {
+      await fs.access(full);
+      return full;
+    } catch {
+      return null;
+    }
+  };
+
+  // 0. If a specific cardinal orthographic view was requested (front/rear/left/right/top),
+  //    resolve buildings/<slug>/reference-views/<view>.png — auto-cropping turnaround reference.* if needed!
+  if (requestedView && requestedView !== 'viewport') {
+    for (const ext of ['.png', '.jpg', '.jpeg', '.webp']) {
+      const rel = `reference-views/${requestedView}${ext}`;
+      const found = await tryCandidate(rel);
+      if (found) return { refPath: found, refFile: rel };
+    }
+    const primaryRef = await storage.getReferenceImagePath(slug);
+    if (primaryRef) {
+      try {
+        const cropScript = resolveToolchainScript(rootDir, 'crop-reference-sheet');
+        const viewsOutDir = assertStrictlyInsideDir(buildingDir, path.join(buildingDir, 'reference-views'));
+        await execFileAsync(
+          process.execPath,
+          [cropScript, primaryRef, viewsOutDir, '--grid', '3x2', '--labels', 'front,rear,left,right,top,details'],
+          { cwd: rootDir, maxBuffer: 10 * 1024 * 1024, timeout: 45_000, windowsHide: true },
+        );
+        const croppedRel = `reference-views/${requestedView}.png`;
+        const croppedPath = await tryCandidate(croppedRel);
+        if (croppedPath) {
+          return { refPath: croppedPath, refFile: croppedRel, autoCropped: true };
+        }
+      } catch {
+        // Fallback below if single-image reference cannot be cropped as a turnaround sheet
+      }
+      return {
+        refPath: primaryRef,
+        refFile: path.relative(buildingDir, primaryRef).replace(/\\/g, '/'),
+      };
+    }
+  }
+
+  // 1. Prefer dedicated hero single-angle reference if present
+  for (const name of ['reference_hero.png', 'reference_hero.jpg', 'reference_hero.jpeg', 'reference_hero.webp']) {
+    const found = await tryCandidate(name);
+    if (found) return { refPath: found, refFile: name };
+  }
+
+  // 2. Prefer cropped isometric hero view from reference-views/ if present
+  for (const name of ['reference-views/iso.png', 'reference-views/iso.jpg', 'reference-views/iso.webp']) {
+    const found = await tryCandidate(name);
+    if (found) return { refPath: found, refFile: name };
+  }
+
+  // 3. If turnaround sheet was already cropped (metrics.json exists), prefer reference-views/front.png over raw multi-view sheet
+  const hasTurnaroundMetrics = (await tryCandidate('reference-views/metrics.json')) !== null;
+  if (hasTurnaroundMetrics) {
+    const frontCropped = await tryCandidate('reference-views/front.png');
+    if (frontCropped) return { refPath: frontCropped, refFile: 'reference-views/front.png' };
+  }
+
+  // 4. Default building reference.* image
+  const primaryRef = await storage.getReferenceImagePath(slug);
+  if (primaryRef) {
+    return {
+      refPath: primaryRef,
+      refFile: path.relative(buildingDir, primaryRef).replace(/\\/g, '/'),
+    };
+  }
+
+  // 5. Final fallback: reference-views/front.png
+  const frontFallback = await tryCandidate('reference-views/front.png');
+  if (frontFallback) return { refPath: frontFallback, refFile: 'reference-views/front.png' };
+
+  throw new StorageError(`Reference image for "${slug}" not found`, 404);
+}
 
 const CONTENT_TYPES: Record<string, string> = {
   '.png': 'image/png',
@@ -215,14 +440,32 @@ export function createBridgeServer(options: BridgeServerOptions = {}): BridgeSer
   const enableWatcher = options.enableWatcher ?? true;
   const renderTimeoutMs = options.renderTimeoutMs ?? DEFAULT_RENDER_TIMEOUT_MS;
   const explicitStudioUrl = options.studioUrl;
+  const portFallback = options.portFallback ?? false;
 
   const storage = new BuildingStorage(rootDir);
   const app = express();
   const server = http.createServer(app);
-  const wss = new WebSocketServer({ server, path: '/ws' });
+  const wss = new WebSocketServer({
+    server,
+    path: '/ws',
+    verifyClient: (info, done) => {
+      const originHeader =
+        typeof info.origin === 'string' && info.origin.length > 0
+          ? info.origin
+          : typeof info.req.headers.origin === 'string'
+            ? info.req.headers.origin
+            : undefined;
+      if (!isAllowedLocalhostOrigin(originHeader)) {
+        done(false, 403, 'Forbidden origin');
+        return;
+      }
+      done(true);
+    },
+  });
 
   const clients = new Set<ConnectedClient>();
   const pendingRenders = new Map<string, PendingRender>();
+  const assetDebounceTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
   let activeSlug: string | null = null;
   let boundPort: number = configuredPort;
@@ -400,7 +643,24 @@ export function createBridgeServer(options: BridgeServerOptions = {}): BridgeSer
   // Express Middleware & REST API Routes
   // --------------------------------------------------------------------------
 
-  app.use(cors());
+  app.use((req, res, next) => {
+    const origin = typeof req.headers.origin === 'string' ? req.headers.origin : undefined;
+    if (origin && !isAllowedLocalhostOrigin(origin)) {
+      res.status(403).json({
+        ok: false,
+        error: 'Forbidden origin: only localhost / 127.0.0.1 origins are allowed.',
+      });
+      return;
+    }
+    next();
+  });
+  app.use(
+    cors({
+      origin: (origin, callback) => {
+        callback(null, isAllowedLocalhostOrigin(origin));
+      },
+    }),
+  );
   app.use(express.json({ limit: '50mb' }));
 
   app.get('/api/status', (_req, res) => {
@@ -458,6 +718,30 @@ export function createBridgeServer(options: BridgeServerOptions = {}): BridgeSer
     const slug = getRouteParam(req, 'slug');
     const loaded = await storage.getBuilding(slug);
     res.json(loaded);
+  });
+
+  app.delete('/api/buildings/:slug', async (req, res) => {
+    const slug = getRouteParam(req, 'slug');
+    const result = await storage.deleteBuilding(slug);
+
+    if (activeSlug === result.slug) {
+      activeSlug = result.buildings[0]?.slug ?? null;
+    }
+    for (const client of clients) {
+      if (client.activeSlug === result.slug) {
+        client.activeSlug = activeSlug;
+      }
+    }
+
+    broadcast({
+      type: 'buildings_updated',
+      deletedSlug: result.slug,
+      buildings: result.buildings,
+      activeSlug,
+    });
+    broadcastStatus();
+
+    res.json({ ok: true, slug: result.slug, buildings: result.buildings });
   });
 
   app.put('/api/buildings/:slug/blueprint', async (req, res) => {
@@ -705,17 +989,237 @@ export function createBridgeServer(options: BridgeServerOptions = {}): BridgeSer
     res.sendFile(filePath, { dotfiles: 'allow' });
   });
 
+  app.post('/api/buildings/:slug/generate-textures', async (req, res) => {
+    const slug = getRouteParam(req, 'slug');
+    if (!(await storage.buildingExists(slug))) {
+      throw new StorageError(`Building "${slug}" not found`, 404);
+    }
+
+    const parsed = GenerateTexturesRequestBodySchema.parse(req.body ?? {});
+    const scriptPath = resolveToolchainScript(rootDir, 'generate-textures');
+    const texturesDir = storage.getTexturesDir(slug);
+    await fs.mkdir(texturesDir, { recursive: true });
+
+    const cliArgs = [
+      scriptPath,
+      '--out',
+      texturesDir,
+      '--preset',
+      parsed.preset,
+      '--size',
+      String(parsed.size),
+      '--seed',
+      String(parsed.seed),
+    ];
+
+    let usedPaletteJson: string | null = null;
+    if (parsed.paletteFromAnalysis) {
+      const analysisPath = path.join(storage.getBuildingDir(slug), 'reference-views', 'analysis.json');
+      if (fsSync.existsSync(analysisPath)) {
+        cliArgs.push('--palette-json', analysisPath);
+        usedPaletteJson = analysisPath;
+      }
+    }
+
+    let stdout = '';
+    try {
+      const execRes = await execFileAsync(process.execPath, cliArgs, {
+        cwd: rootDir,
+        maxBuffer: 10 * 1024 * 1024,
+        timeout: 120_000,
+        windowsHide: true,
+      });
+      stdout = String(execRes.stdout ?? '').trim();
+    } catch (err) {
+      const stderr = (err as { stderr?: string }).stderr;
+      const msg = err instanceof Error ? err.message : String(err);
+      throw new StorageError(`generate-textures failed: ${stderr?.trim() || msg}`, 500);
+    }
+
+    storage.invalidateSummaryCache(slug);
+    const entries = await fs.readdir(texturesDir, { withFileTypes: true });
+    const textures = entries
+      .filter((e) => e.isFile() && WATCHED_TEXTURE_EXTS.has(path.extname(e.name).toLowerCase()))
+      .map((e) => e.name)
+      .sort((a, b) => a.localeCompare(b));
+
+    broadcast({
+      type: 'asset_updated',
+      slug,
+      kind: 'texture',
+      file: textures[0] ?? 'generated',
+      textures,
+    });
+
+    res.json({
+      ok: true,
+      slug,
+      preset: parsed.preset,
+      size: parsed.size,
+      seed: parsed.seed,
+      usedPaletteJson,
+      textures,
+      stdout,
+    });
+  });
+
+  app.post('/api/buildings/:slug/compare-reference', async (req, res) => {
+    const slug = getRouteParam(req, 'slug');
+    if (!(await storage.buildingExists(slug))) {
+      throw new StorageError(`Building "${slug}" not found`, 404);
+    }
+
+    const parsed = CompareReferenceRequestBodySchema.parse(req.body ?? {});
+    const { refPath, refFile } = await resolveCompareReferencePath(
+      storage,
+      rootDir,
+      slug,
+      parsed.refFile,
+      parsed.view,
+    );
+    const scriptPath = resolveToolchainScript(rootDir, 'compare-views');
+
+    const renderBuf = decodeBase64Payload(parsed.renderDataUrl);
+    const tmpWorkDir = await fs.mkdtemp(path.join(os.tmpdir(), 'sxz-compare-ref-'));
+    const tmpRender = path.join(tmpWorkDir, 'render.png');
+    const tmpOverlayPng = path.join(tmpWorkDir, 'overlay.png');
+    const tmpJson = path.join(tmpWorkDir, 'metrics.json');
+
+    try {
+      await fs.writeFile(tmpRender, renderBuf);
+      const cliArgs = [
+        scriptPath,
+        '--single-ref',
+        refPath,
+        tmpRender,
+        tmpOverlayPng,
+        '--label',
+        parsed.label,
+        '--json-out',
+        tmpJson,
+      ];
+      if (parsed.stripShadow) {
+        cliArgs.push('--strip-shadow');
+      }
+
+      try {
+        await execFileAsync(process.execPath, cliArgs, {
+          cwd: rootDir,
+          maxBuffer: 10 * 1024 * 1024,
+          timeout: 60_000,
+          windowsHide: true,
+        });
+      } catch (err) {
+        const stderr = (err as { stderr?: string }).stderr;
+        const msg = err instanceof Error ? err.message : String(err);
+        throw new StorageError(`compare-views failed: ${stderr?.trim() || msg}`, 500);
+      }
+
+      const [overlayBuf, metricsRaw] = await Promise.all([
+        fs.readFile(tmpOverlayPng),
+        fs.readFile(tmpJson, 'utf8'),
+      ]);
+      const metrics = JSON.parse(metricsRaw) as Record<string, unknown>;
+      const overlayDataUrl = `data:image/png;base64,${overlayBuf.toString('base64')}`;
+
+      res.json({
+        ok: true,
+        refFile,
+        overlayDataUrl,
+        metrics,
+      });
+    } finally {
+      await fs.rm(tmpWorkDir, { recursive: true, force: true }).catch(() => {});
+    }
+  });
+
   app.post('/api/exports', async (req, res) => {
-    const body = (req.body ?? {}) as { filename?: string; dataUrl?: string; base64?: string };
+    const body = (req.body ?? {}) as {
+      filename?: string;
+      dataUrl?: string;
+      base64?: string;
+      text?: string;
+      content?: string | Record<string, unknown>;
+      json?: unknown;
+    };
     if (!body.filename) {
       throw new StorageError('Export requires "filename"', 400);
     }
-    const payload = body.dataUrl ?? body.base64;
-    if (!payload) {
-      throw new StorageError('Export requires "dataUrl" (or "base64")', 400);
+
+    const safeFilename = sanitizeUploadFilename(body.filename, ALLOWED_EXPORT_EXTS, '.png');
+    const ext = path.extname(safeFilename).toLowerCase();
+
+    if (ext === '.png') {
+      const payload = body.dataUrl ?? body.base64;
+      if (!payload) {
+        throw new StorageError('Export requires "dataUrl" (or "base64")', 400);
+      }
+      const saved = await storage.saveExportPng(safeFilename, payload);
+      res.json({ path: saved.path, filename: saved.filename });
+      return;
     }
-    const saved = await storage.saveExportPng(body.filename, payload);
-    res.json({ path: saved.path, filename: saved.filename });
+
+    await fs.mkdir(storage.exportsDir, { recursive: true });
+    const filePath = assertStrictlyInsideDir(
+      storage.exportsDir,
+      path.join(storage.exportsDir, safeFilename),
+    );
+
+    if (ext === '.glb') {
+      const payload = body.dataUrl ?? body.base64;
+      if (!payload) {
+        throw new StorageError('GLB export requires "dataUrl" or "base64" payload', 400);
+      }
+      const buf = decodeBase64Payload(payload);
+      await fs.writeFile(filePath, buf);
+      res.json({ path: filePath, filename: safeFilename });
+      return;
+    }
+
+    // .json: accept UTF-8 string (text/content/dataUrl), JSON object (json/content), or base64/dataUrl
+    let jsonBuf: Buffer;
+    if (body.json !== undefined) {
+      jsonBuf = Buffer.from(`${JSON.stringify(body.json, null, 2)}\n`, 'utf8');
+    } else if (body.content !== undefined && typeof body.content !== 'string') {
+      jsonBuf = Buffer.from(`${JSON.stringify(body.content, null, 2)}\n`, 'utf8');
+    } else if (typeof body.text === 'string') {
+      if (body.text.trim().length === 0) {
+        throw new StorageError('JSON export payload is empty', 400);
+      }
+      jsonBuf = Buffer.from(body.text, 'utf8');
+    } else if (typeof body.content === 'string') {
+      if (body.content.trim().length === 0) {
+        throw new StorageError('JSON export payload is empty', 400);
+      }
+      jsonBuf = Buffer.from(body.content, 'utf8');
+    } else if (typeof body.base64 === 'string') {
+      jsonBuf = decodeBase64Payload(body.base64);
+    } else if (typeof body.dataUrl === 'string') {
+      const trimmed = body.dataUrl.trim();
+      if (trimmed.length === 0) {
+        throw new StorageError('JSON export payload is empty', 400);
+      }
+      if (/^data:[^,]*;base64,/i.test(trimmed)) {
+        jsonBuf = decodeBase64Payload(trimmed);
+      } else if (trimmed.startsWith('data:')) {
+        const commaIdx = trimmed.indexOf(',');
+        const raw = commaIdx !== -1 ? decodeURIComponent(trimmed.slice(commaIdx + 1)) : '';
+        if (raw.length === 0) {
+          throw new StorageError('JSON export payload is empty', 400);
+        }
+        jsonBuf = Buffer.from(raw, 'utf8');
+      } else {
+        jsonBuf = Buffer.from(trimmed, 'utf8');
+      }
+    } else {
+      throw new StorageError(
+        'JSON export requires "text", "content", "json", "dataUrl", or "base64" payload',
+        400,
+      );
+    }
+
+    await fs.writeFile(filePath, jsonBuf);
+    res.json({ path: filePath, filename: safeFilename });
   });
 
   app.post('/api/render/capture', async (req, res) => {
@@ -876,44 +1380,67 @@ export function createBridgeServer(options: BridgeServerOptions = {}): BridgeSer
       },
     });
 
-    const handleBlueprintDiskChange = async (changedPath: string) => {
-      if (path.basename(changedPath) !== 'blueprint.json') return;
+    const scheduleAssetBroadcast = (slug: string, kind: 'asset' | 'texture', file: string) => {
+      const key = `${slug}:${kind}:${file}`;
+      const existing = assetDebounceTimers.get(key);
+      if (existing) clearTimeout(existing);
+      const timer = setTimeout(() => {
+        assetDebounceTimers.delete(key);
+        if (closed) return;
+        storage.invalidateSummaryCache(slug);
+        broadcast({
+          type: 'asset_updated',
+          slug,
+          kind,
+          file,
+        });
+      }, ASSET_WATCH_DEBOUNCE_MS);
+      assetDebounceTimers.set(key, timer);
+    };
+
+    const handleBuildingDiskChange = async (changedPath: string) => {
       if (storage.isSuppressedWatchEvent(changedPath)) return;
 
-      const buildingDir = path.dirname(changedPath);
-      const parentDir = path.dirname(buildingDir);
-      const normParent =
-        process.platform === 'win32'
-          ? path.resolve(parentDir).toLowerCase()
-          : path.resolve(parentDir);
-      const normBuildings =
-        process.platform === 'win32'
-          ? path.resolve(storage.buildingsDir).toLowerCase()
-          : path.resolve(storage.buildingsDir);
+      const rel = path.relative(storage.buildingsDir, path.resolve(changedPath));
+      if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) return;
+      const parts = rel.split(path.sep);
 
-      if (normParent !== normBuildings) return;
+      if (parts.length === 2 && parts[1] === 'blueprint.json') {
+        const slug = parts[0];
+        if (!SlugSchema.safeParse(slug).success) return;
 
-      const slug = path.basename(buildingDir);
-      if (!SlugSchema.safeParse(slug).success) return;
+        try {
+          storage.invalidateSummaryCache(slug);
+          const loaded = await storage.getBuilding(slug);
+          const reconciledState = preserveValidOverrides(loaded.blueprint, loaded.studioState);
+          broadcast({
+            type: 'blueprint_updated',
+            slug,
+            blueprint: loaded.blueprint,
+            studioState: reconciledState,
+          });
+        } catch (err) {
+          // Ignore transient half-written JSON from external editors
+          console.error(`[bridge watcher] Skipping invalid blueprint update for "${slug}":`, err);
+        }
+        return;
+      }
 
-      try {
-        storage.invalidateSummaryCache(slug);
-        const loaded = await storage.getBuilding(slug);
-        const reconciledState = preserveValidOverrides(loaded.blueprint, loaded.studioState);
-        broadcast({
-          type: 'blueprint_updated',
-          slug,
-          blueprint: loaded.blueprint,
-          studioState: reconciledState,
-        });
-      } catch (err) {
-        // Ignore transient half-written JSON from external editors
-        console.error(`[bridge watcher] Skipping invalid blueprint update for "${slug}":`, err);
+      if (parts.length === 3 && (parts[1] === 'assets' || parts[1] === 'textures')) {
+        const slug = parts[0];
+        const file = parts[2];
+        if (!SlugSchema.safeParse(slug).success) return;
+        const ext = path.extname(file).toLowerCase();
+        if (parts[1] === 'assets' && WATCHED_ASSET_EXTS.has(ext)) {
+          scheduleAssetBroadcast(slug, 'asset', file);
+        } else if (parts[1] === 'textures' && WATCHED_TEXTURE_EXTS.has(ext)) {
+          scheduleAssetBroadcast(slug, 'texture', file);
+        }
       }
     };
 
-    watcher.on('add', (p) => void handleBlueprintDiskChange(p));
-    watcher.on('change', (p) => void handleBlueprintDiskChange(p));
+    watcher.on('add', (p) => void handleBuildingDiskChange(p));
+    watcher.on('change', (p) => void handleBuildingDiskChange(p));
     watcher.on('error', (err) => {
       console.error('[bridge watcher] error:', err);
     });
@@ -923,11 +1450,8 @@ export function createBridgeServer(options: BridgeServerOptions = {}): BridgeSer
   // Lifecycle
   // --------------------------------------------------------------------------
 
-  async function start(): Promise<number> {
-    if (started) return boundPort;
-    started = true;
-
-    await new Promise<void>((resolve, reject) => {
+  async function tryListenOnce(portToTry: number): Promise<number> {
+    return new Promise<number>((resolve, reject) => {
       const onError = (err: Error) => {
         server.off('listening', onListening);
         reject(err);
@@ -935,15 +1459,39 @@ export function createBridgeServer(options: BridgeServerOptions = {}): BridgeSer
       const onListening = () => {
         server.off('error', onError);
         const addr = server.address() as AddressInfo | null;
-        if (addr && typeof addr.port === 'number') {
-          boundPort = addr.port;
-        }
-        resolve();
+        resolve(addr && typeof addr.port === 'number' ? addr.port : portToTry);
       };
       server.once('error', onError);
       server.once('listening', onListening);
-      server.listen(configuredPort, '127.0.0.1');
+      server.listen(portToTry, '127.0.0.1');
     });
+  }
+
+  async function start(): Promise<number> {
+    if (started) return boundPort;
+    started = true;
+
+    const maxAttempts = portFallback && configuredPort > 0 ? MAX_PORT_FALLBACK_ATTEMPTS : 1;
+    let lastErr: unknown = null;
+    for (let offset = 0; offset < maxAttempts; offset++) {
+      const candidatePort = configuredPort === 0 ? 0 : configuredPort + offset;
+      try {
+        boundPort = await tryListenOnce(candidatePort);
+        lastErr = null;
+        break;
+      } catch (err) {
+        lastErr = err;
+        const code = (err as NodeJS.ErrnoException).code;
+        if (code !== 'EADDRINUSE' || offset + 1 >= maxAttempts) {
+          started = false;
+          throw err;
+        }
+      }
+    }
+    if (lastErr) {
+      started = false;
+      throw lastErr;
+    }
 
     await startFileWatcher();
     return boundPort;
@@ -952,6 +1500,11 @@ export function createBridgeServer(options: BridgeServerOptions = {}): BridgeSer
   async function close(): Promise<void> {
     if (closed) return;
     closed = true;
+
+    for (const timer of assetDebounceTimers.values()) {
+      clearTimeout(timer);
+    }
+    assetDebounceTimers.clear();
 
     for (const [reqId, pending] of pendingRenders.entries()) {
       clearTimeout(pending.timer);
@@ -1006,6 +1559,8 @@ function parseCliArgs(argv: string[]): BridgeServerOptions {
     const arg = argv[i];
     if (arg === '--portable') {
       opts.isPortableApp = true;
+    } else if (arg === '--open') {
+      opts.openBrowser = true;
     } else if (arg === '--no-watcher') {
       opts.enableWatcher = false;
     } else if (arg === '--port' && argv[i + 1]) {
@@ -1051,21 +1606,35 @@ function isMainModule(): boolean {
 
 if (isMainModule()) {
   const cliOpts = parseCliArgs(process.argv.slice(2));
-  const bridge = createBridgeServer(cliOpts);
+  const envOpenRaw = process.env.BUILDING_STUDIO_OPEN_BROWSER?.trim().toLowerCase();
+  const shouldOpenBrowser =
+    cliOpts.openBrowser || envOpenRaw === '1' || envOpenRaw === 'true';
+  const requestedPort =
+    cliOpts.port ?? (process.env.PORT && Number.isFinite(Number(process.env.PORT)) ? Number(process.env.PORT) : DEFAULT_PORT);
+  const bridge = createBridgeServer({ ...cliOpts, portFallback: true });
   bridge
     .start()
     .then((port) => {
+      if (requestedPort > 0 && port !== requestedPort) {
+        console.log(
+          `[sxz simple builder] Port ${requestedPort} was busy, automatically switched to port ${port}.`,
+        );
+      }
       const bundled = detectBundledAppDirs();
       const staticDir =
         cliOpts.staticDir ??
         cleanEnvPath(process.env.BUILDING_STUDIO_STATIC_DIR) ??
         bundled?.webDir;
+      const url = `http://127.0.0.1:${port}`;
       if (staticDir) {
         console.log(
-          `[sxz simple builder] Running at http://127.0.0.1:${port} (UI + API + WS /ws, root: ${bridge.storage.rootDir})`,
+          `[sxz simple builder] Running at ${url} (UI + API + WS /ws, root: ${bridge.storage.rootDir})`,
         );
       } else {
-        console.log(`[sxz simple builder] Bridge listening on http://127.0.0.1:${port} (WS: /ws)`);
+        console.log(`[sxz simple builder] Bridge listening on ${url} (WS: /ws)`);
+      }
+      if (shouldOpenBrowser) {
+        openUrlInDefaultBrowser(url);
       }
     })
     .catch((err) => {

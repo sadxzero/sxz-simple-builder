@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import WebSocket from 'ws';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
@@ -13,6 +14,62 @@ import { GENERATOR_TYPES } from '../src/types/blueprint';
 const TINY_PNG_BASE64 =
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
 const TINY_PNG_DATA_URL = `data:image/png;base64,${TINY_PNG_BASE64}`;
+
+function makeSyntheticBuildingPng(
+  size = 64,
+  roofRgb: [number, number, number] = [52, 54, 125],
+  wallRgb: [number, number, number] = [220, 209, 188],
+  plinthRgb: [number, number, number] = [138, 134, 132],
+): Buffer {
+  const bpp = 3;
+  const rowBytes = size * bpp;
+  const raw = Buffer.alloc((rowBytes + 1) * size);
+  for (let y = 0; y < size; y++) {
+    const rowOff = y * (rowBytes + 1);
+    raw[rowOff] = 0;
+    for (let x = 0; x < size; x++) {
+      let r = 255;
+      let g = 255;
+      let b = 255;
+      const nx = x / size;
+      const ny = y / size;
+      if (ny >= 0.14 && ny < 0.44) {
+        const halfW = 0.04 + ((ny - 0.14) / 0.30) * 0.34;
+        if (Math.abs(nx - 0.5) <= halfW) {
+          [r, g, b] = roofRgb;
+        }
+      } else if (ny >= 0.44 && ny < 0.78 && Math.abs(nx - 0.5) <= 0.30) {
+        [r, g, b] = wallRgb;
+      } else if (ny >= 0.78 && ny < 0.88 && Math.abs(nx - 0.5) <= 0.33) {
+        [r, g, b] = plinthRgb;
+      }
+      const p = rowOff + 1 + x * 3;
+      raw[p] = r;
+      raw[p + 1] = g;
+      raw[p + 2] = b;
+    }
+  }
+  const chunk = (type: string, data: Buffer) => {
+    const typeBuf = Buffer.from(type, 'ascii');
+    const lenBuf = Buffer.alloc(4);
+    lenBuf.writeUInt32BE(data.length, 0);
+    const body = Buffer.concat([typeBuf, data]);
+    const crcBuf = Buffer.alloc(4);
+    crcBuf.writeUInt32BE(zlib.crc32(body) >>> 0, 0);
+    return Buffer.concat([lenBuf, body, crcBuf]);
+  };
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(size, 0);
+  ihdr.writeUInt32BE(size, 4);
+  ihdr[8] = 8;
+  ihdr[9] = 2;
+  return Buffer.concat([
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+    chunk('IHDR', ihdr),
+    chunk('IDAT', zlib.deflateSync(raw)),
+    chunk('IEND', Buffer.alloc(0)),
+  ]);
+}
 
 describe('MCP Tool Handlers (offline disk + bridge resilience)', () => {
   let tmpDir: string;
@@ -461,7 +518,7 @@ describe('MCP Tool Handlers (offline disk + bridge resilience)', () => {
     expect(finalScene.blueprint.elements.some((e) => e.type === 'stylized_tree' || e.type === 'stylized_bush')).toBe(true);
   });
 
-  it('registers all 15 tools cleanly on McpServer with Zod v4 schemas and executes over MCP protocol', async () => {
+  it('registers all 21 tools cleanly on McpServer with Zod v4 schemas and executes over MCP protocol', async () => {
     const server = createBuildingMcpServer({
       rootDir: tmpDir,
       bridgeUrl: 'http://127.0.0.1:59999',
@@ -475,18 +532,23 @@ describe('MCP Tool Handlers (offline disk + bridge resilience)', () => {
       const { tools } = await client.listTools();
       const names = tools.map((t) => t.name).sort();
       expect(names).toEqual([
+        'analyze_reference',
         'apply_texture',
         'bake_building_copy',
         'build_polygon_mesh',
         'capture_preview',
         'capture_views',
+        'compare_views',
         'create_or_update_building',
+        'delete_building',
         'export_png',
+        'generate_pbr_textures',
         'get_active_scene',
         'get_building_schema',
         'list_buildings',
         'manage_groups',
         'patch_elements',
+        'run_sculta_build',
         'scatter_foliage',
         'scatter_ivy',
         'set_material_layers',
@@ -499,9 +561,18 @@ describe('MCP Tool Handlers (offline disk + bridge resilience)', () => {
       });
       expect(schemaResult.isError).toBeFalsy();
       const textContent = (schemaResult.content as Array<{ type: string; text: string }>)[0].text;
-      const parsed = JSON.parse(textContent) as { generators: string[]; camera: { facadeAngleDeg: number } };
+      const parsed = JSON.parse(textContent) as {
+        generators: string[];
+        camera: { facadeAngleDeg: number };
+        generatorParams: Record<string, string>;
+        mcpTools: string[];
+      };
       expect(parsed.generators).toContain('round_tower');
       expect(parsed.camera.facadeAngleDeg).toBe(25);
+      expect(parsed.generatorParams.glb_mesh).not.toContain('crater-pipeline.py');
+      expect(parsed.generatorParams.glb_mesh).toContain('glb-pipeline.mjs');
+      expect(parsed.mcpTools).toHaveLength(21);
+      expect([...parsed.mcpTools].sort()).toEqual(names);
 
       const createResult = await client.callTool({
         name: 'create_or_update_building',
@@ -516,6 +587,39 @@ describe('MCP Tool Handlers (offline disk + bridge resilience)', () => {
       });
       expect(createResult.isError).toBeFalsy();
 
+      // Refuses to delete when only 1 building remains
+      const refuseDel = await client.callTool({
+        name: 'delete_building',
+        arguments: { slug: 'inn' },
+      });
+      expect(refuseDel.isError).toBe(true);
+
+      // Create second building, then delete 'inn' cleanly via MCP delete_building
+      const createSecond = await client.callTool({
+        name: 'create_or_update_building',
+        arguments: {
+          blueprint: {
+            slug: 'tower',
+            name: 'Watch Tower',
+            footprint: { width: 3, depth: 3 },
+            elements: [],
+          },
+        },
+      });
+      expect(createSecond.isError).toBeFalsy();
+
+      const delResult = await client.callTool({
+        name: 'delete_building',
+        arguments: { slug: 'inn' },
+      });
+      expect(delResult.isError).toBeFalsy();
+      const delParsed = JSON.parse(
+        (delResult.content as Array<{ type: string; text: string }>)[0].text,
+      ) as { ok: boolean; slug: string; remainingCount: number };
+      expect(delParsed.ok).toBe(true);
+      expect(delParsed.slug).toBe('inn');
+      expect(delParsed.remainingCount).toBe(1);
+
       const listResult = await client.callTool({
         name: 'list_buildings',
         arguments: {},
@@ -523,9 +627,192 @@ describe('MCP Tool Handlers (offline disk + bridge resilience)', () => {
       const listParsed = JSON.parse(
         (listResult.content as Array<{ type: string; text: string }>)[0].text,
       ) as { buildings: Array<{ slug: string }> };
-      expect(listParsed.buildings.map((b) => b.slug)).toContain('inn');
+      expect(listParsed.buildings.map((b) => b.slug)).toEqual(['tower']);
     } finally {
       await Promise.all([client.close(), server.close()]);
+    }
+  });
+
+  it('executes zero-Python MCP tools: analyze_reference, compare_views (returnImage=true), generate_pbr_textures (paletteFromAnalysis), and capture_preview (returnImage=true)', async () => {
+    const bridge = createBridgeServer({ rootDir: tmpDir, port: 0, enableWatcher: false });
+    const port = await bridge.start();
+    const bridgeUrl = `http://127.0.0.1:${port}`;
+    const server = createBuildingMcpServer({ rootDir: tmpDir, bridgeUrl });
+    const client = new Client({ name: 'test-c2a-client', version: '1.0.0' });
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+
+    await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
+    let ws: WebSocket | null = null;
+
+    try {
+      // Seed building
+      const createRes = await client.callTool({
+        name: 'create_or_update_building',
+        arguments: {
+          blueprint: {
+            slug: 'manor',
+            name: 'Manor',
+            footprint: { width: 5, depth: 4 },
+            elements: [],
+          },
+        },
+      });
+      expect(createRes.isError).toBeFalsy();
+
+      // Write synthetic building reference image
+      const refPng = makeSyntheticBuildingPng(64, [52, 54, 125], [220, 209, 188], [138, 134, 132]);
+      const renPng = makeSyntheticBuildingPng(64, [58, 60, 130], [214, 202, 182], [132, 130, 128]);
+      const refPath = path.join(tmpDir, 'buildings', 'manor', 'reference.png');
+      const renPath = path.join(tmpDir, 'exports', 'manor_hero.png');
+      await fs.writeFile(refPath, refPng);
+      await fs.mkdir(path.dirname(renPath), { recursive: true });
+      await fs.writeFile(renPath, renPng);
+
+      // 1. analyze_reference (single image -> sculta_spec + palette_zones + analysis_sheet.png)
+      const analyzeRes = await client.callTool({
+        name: 'analyze_reference',
+        arguments: { slug: 'manor', mode: 'single', footprint: 5.0 },
+      });
+      expect(analyzeRes.isError).toBeFalsy();
+      const analyzeJson = JSON.parse(
+        (analyzeRes.content as Array<{ type: string; text: string }>)[0].text,
+      ) as {
+        ok: boolean;
+        slug: string;
+        outDir: string;
+        analysisSheetPath: string | null;
+        analysis: { sculta_spec: { footprint_x: number; material_palette: Record<string, string> }; palette_zones: unknown[] };
+      };
+      expect(analyzeJson.ok).toBe(true);
+      expect(analyzeJson.analysisSheetPath).toBeTruthy();
+      expect(analyzeJson.analysis.sculta_spec.footprint_x).toBeGreaterThan(0);
+      expect(analyzeJson.analysis.palette_zones.length).toBeGreaterThan(0);
+
+      // 2. compare_views with returnImage: true -> emits BOTH text JSON and MCP image content block
+      const compareRes = await client.callTool({
+        name: 'compare_views',
+        arguments: {
+          slug: 'manor',
+          mode: 'single_ref',
+          renderPath: renPath,
+          stripShadow: true,
+          returnImage: true,
+        },
+      });
+      expect(compareRes.isError).toBeFalsy();
+      const compareContent = compareRes.content as Array<
+        { type: 'text'; text: string } | { type: 'image'; data: string; mimeType: string }
+      >;
+      expect(compareContent).toHaveLength(2);
+      expect(compareContent[0].type).toBe('text');
+      expect(compareContent[1].type).toBe('image');
+      if (compareContent[0].type === 'text') {
+        const cmpParsed = JSON.parse(compareContent[0].text) as Record<string, unknown>;
+        expect(cmpParsed.ok).toBe(true);
+        expect(cmpParsed._imageBase64).toBeUndefined();
+        const metrics = cmpParsed.metrics as { views: Record<string, { iou_pct: number }> };
+        expect(metrics.views.hero.iou_pct).toBeGreaterThan(90);
+      }
+      if (compareContent[1].type === 'image') {
+        expect(compareContent[1].mimeType).toBe('image/png');
+        const decodedPng = Buffer.from(compareContent[1].data, 'base64');
+        expect(decodedPng.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))).toBe(true);
+      }
+
+      // 3. generate_pbr_textures: compare default vs paletteFromAnalysis=true (albedo changes, normal/orm identical!)
+      const defaultGen = await client.callTool({
+        name: 'generate_pbr_textures',
+        arguments: { slug: 'manor', preset: 'goldshire', size: 64, seed: 42, paletteFromAnalysis: false },
+      });
+      expect(defaultGen.isError).toBeFalsy();
+      const texDir = path.join(tmpDir, 'buildings', 'manor', 'textures');
+      const defaultRoofAlbedo = await fs.readFile(path.join(texDir, 'roof_shingles_blue.png'));
+      const defaultRoofNormal = await fs.readFile(path.join(texDir, 'roof_shingles_blue_normal.png'));
+      const defaultRoofOrm = await fs.readFile(path.join(texDir, 'roof_shingles_blue_orm.png'));
+
+      // Explicit palette JSON with a bright crimson roof to prove unmistakable albedo re-keying
+      const customPalettePath = path.join(tmpDir, 'palette.json');
+      await fs.writeFile(
+        customPalettePath,
+        JSON.stringify({ roof: '#a82834', wall: '#e8dbc4', wood: '#4d352c', stone: '#9c9696' }),
+        'utf8',
+      );
+      const palGen = await client.callTool({
+        name: 'generate_pbr_textures',
+        arguments: {
+          slug: 'manor',
+          preset: 'goldshire',
+          size: 64,
+          seed: 42,
+          paletteJsonPath: customPalettePath,
+        },
+      });
+      expect(palGen.isError).toBeFalsy();
+      const palJson = JSON.parse(
+        (palGen.content as Array<{ type: string; text: string }>)[0].text,
+      ) as { ok: boolean; textures: string[]; usedPaletteJson: string | null };
+      expect(palJson.ok).toBe(true);
+      expect(palJson.usedPaletteJson).toBe(customPalettePath);
+      expect(palJson.textures).toContain('roof_shingles_blue.png');
+
+      const rekeyedRoofAlbedo = await fs.readFile(path.join(texDir, 'roof_shingles_blue.png'));
+      const rekeyedRoofNormal = await fs.readFile(path.join(texDir, 'roof_shingles_blue_normal.png'));
+      const rekeyedRoofOrm = await fs.readFile(path.join(texDir, 'roof_shingles_blue_orm.png'));
+      expect(rekeyedRoofAlbedo.equals(defaultRoofAlbedo)).toBe(false);
+      expect(rekeyedRoofNormal.equals(defaultRoofNormal)).toBe(true);
+      expect(rekeyedRoofOrm.equals(defaultRoofOrm)).toBe(true);
+
+      // Also verify paletteFromAnalysis=true picks up buildings/manor/reference-views/analysis.json
+      const analysisGen = await client.callTool({
+        name: 'generate_pbr_textures',
+        arguments: { slug: 'manor', preset: 'goldshire', size: 64, seed: 42, paletteFromAnalysis: true },
+      });
+      expect(analysisGen.isError).toBeFalsy();
+      const analysisGenJson = JSON.parse(
+        (analysisGen.content as Array<{ type: string; text: string }>)[0].text,
+      ) as { usedPaletteJson: string | null };
+      expect(analysisGenJson.usedPaletteJson).toContain('analysis.json');
+
+      // 4. capture_preview with returnImage: true over MCP protocol attaches image content block
+      ws = await new Promise<WebSocket>((resolve, reject) => {
+        const sock = new WebSocket(`ws://127.0.0.1:${port}/ws`);
+        sock.once('open', () => resolve(sock));
+        sock.once('error', reject);
+      });
+      ws.send(JSON.stringify({ type: 'hello', activeSlug: 'manor' }));
+      await new Promise((r) => setTimeout(r, 40));
+      ws.on('message', (raw) => {
+        const msg = JSON.parse(raw.toString()) as { type: string; requestId?: string };
+        if (msg.type === 'render_request' && msg.requestId) {
+          ws!.send(
+            JSON.stringify({
+              type: 'render_response',
+              requestId: msg.requestId,
+              ok: true,
+              dataUrl: TINY_PNG_DATA_URL,
+            }),
+          );
+        }
+      });
+
+      const capImgRes = await client.callTool({
+        name: 'capture_preview',
+        arguments: { slug: 'manor', resolution: 512, returnImage: true },
+      });
+      expect(capImgRes.isError).toBeFalsy();
+      const capContent = capImgRes.content as Array<
+        { type: 'text'; text: string } | { type: 'image'; data: string; mimeType: string }
+      >;
+      expect(capContent).toHaveLength(2);
+      expect(capContent[0].type).toBe('text');
+      expect(capContent[1].type).toBe('image');
+      if (capContent[1].type === 'image') {
+        expect(capContent[1].mimeType).toBe('image/png');
+        expect(capContent[1].data).toBe(TINY_PNG_BASE64);
+      }
+    } finally {
+      ws?.close();
+      await Promise.all([client.close(), server.close(), bridge.close()]);
     }
   });
 });

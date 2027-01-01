@@ -1,9 +1,10 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { X, CheckCircle2, Info, AlertTriangle, AlertCircle } from 'lucide-react';
 import { useStudioStore } from './store/studioStore';
 import { TopBar } from './ui/TopBar';
 import { ViewportCanvas } from './ui/ViewportCanvas';
 import { RightInspector } from './ui/RightInspector';
+import { ErrorBoundary } from './ui/ErrorBoundary';
 import { isEditableEventTarget, resolveStudioShortcut } from './ui/shortcuts';
 
 export const App: React.FC = () => {
@@ -13,6 +14,18 @@ export const App: React.FC = () => {
   const dismissToast = useStudioStore((s) => s.dismissToast);
   const inspectorOpen = useStudioStore((s) => s.inspectorOpen);
   const inspectorWidth = useStudioStore((s) => s.inspectorWidth);
+  const [isDesktopViewport, setIsDesktopViewport] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 768 : true,
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handleResize = () => {
+      setIsDesktopViewport(window.innerWidth >= 768);
+    };
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, []);
 
   useEffect(() => {
     if (typeof window !== 'undefined' && window.innerWidth < 768) {
@@ -127,18 +140,19 @@ export const App: React.FC = () => {
       <TopBar />
 
       <main className="flex-1 flex min-h-0 relative">
-        <ViewportCanvas />
-        <RightInspector />
+        <ErrorBoundary title="3D-вьюпорт">
+          <ViewportCanvas />
+        </ErrorBoundary>
+        <ErrorBoundary title="Панель инспектора">
+          <RightInspector />
+        </ErrorBoundary>
 
         {/* Quiet Matte Toast Notifications (top-right below telemetry chip, clears ToolDock popovers) */}
         {toasts.length > 0 && (
           <div
             className="fixed top-[96px] z-50 flex flex-col gap-2 pointer-events-none max-w-[calc(100vw-24px)]"
             style={{
-              right:
-                inspectorOpen && typeof window !== 'undefined' && window.innerWidth >= 768
-                  ? `${inspectorWidth + 12}px`
-                  : '12px',
+              right: inspectorOpen && isDesktopViewport ? `${inspectorWidth + 12}px` : '12px',
             }}
           >
             {toasts.map((toast) => {

@@ -492,9 +492,12 @@ const TopBarVfxToggle: React.FC = React.memo(() => {
       type === 'water_surface' ||
       type === 'light_glow' ||
       type === 'particle_vfx';
+    const overrides = s.studioState?.elementOverrides;
+    const isActiveVfx = (e: { id: string; type: string }) =>
+      isAnimatedVfx(e.type) && !overrides?.[e.id]?.deleted;
     return (
-      Boolean(s.blueprint?.elements.some((e) => isAnimatedVfx(e.type))) ||
-      Boolean(s.studioState?.userAddedElements.some((e) => isAnimatedVfx(e.type)))
+      Boolean(s.blueprint?.elements.some(isActiveVfx)) ||
+      Boolean(s.studioState?.userAddedElements.some(isActiveVfx))
     );
   });
   const vfxPaused = useStudioStore((s) => s.studioState?.vfxPaused ?? false);
