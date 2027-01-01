@@ -64,6 +64,75 @@ export function applyWorldBoxUVs(
 }
 
 /**
+ * Generates continuous ridge-to-eave UV coordinates for curved or pitched roof meshes
+ * (e.g. Sculta/CAD GLB roof shells without authored `TEXCOORD_0`) so shingle textures
+ * flow smoothly down curved slopes from 0° to 90° without a 45° box-projection seam.
+ */
+export function applyRoofContinuousUVs(
+  geometry: THREE.BufferGeometry,
+  tileScale = 1.0,
+): THREE.BufferGeometry {
+  const pos = geometry.getAttribute('position');
+  if (!pos || pos.count === 0) return geometry;
+
+  if (!geometry.getAttribute('normal')) {
+    geometry.computeVertexNormals();
+  }
+  const norm = geometry.getAttribute('normal');
+
+  geometry.computeBoundingBox();
+  const bb = geometry.boundingBox;
+  const midX = bb ? (bb.min.x + bb.max.x) * 0.5 : 0;
+  const midZ = bb ? (bb.min.z + bb.max.z) * 0.5 : 0;
+
+  // Detect whether this roof shell has a dominant single ridge axis (e.g. main gable,
+  // cross-gable, or porch roof) so every vertex on that shell shares one seam-free axis.
+  let sumAbsNx = 0;
+  let sumAbsNz = 0;
+  if (norm) {
+    for (let i = 0; i < pos.count; i++) {
+      sumAbsNx += Math.abs(norm.getX(i));
+      sumAbsNz += Math.abs(norm.getZ(i));
+    }
+  }
+  const maxAxis = Math.max(sumAbsNx, sumAbsNz, 1e-6);
+  const minAxis = Math.min(sumAbsNx, sumAbsNz);
+  const singleAxisDominant = minAxis / maxAxis < 0.42;
+  const dominantSlopeIsZ = sumAbsNz >= sumAbsNx;
+
+  const uScale = 0.58 * tileScale;
+  const vScale = 0.54 * tileScale;
+  const uvs = new Float32Array(pos.count * 2);
+
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const z = pos.getZ(i);
+    const nx = norm ? Math.abs(norm.getX(i)) : 0;
+    const nz = norm ? Math.abs(norm.getZ(i)) : 1;
+
+    const useZSlope = singleAxisDominant ? dominantSlopeIsZ : nz >= nx;
+    let u: number;
+    let v: number;
+    if (useZSlope) {
+      // Ridge runs along X; slopes descend along ±Z -> (y - |z - midZ|) is strictly monotonic 0°..90°
+      u = x * uScale;
+      v = (y - Math.abs(z - midZ)) * vScale;
+    } else {
+      // Ridge runs along Z; slopes descend along ±X
+      u = z * uScale;
+      v = (y - Math.abs(x - midX)) * vScale;
+    }
+
+    uvs[i * 2] = Number.isFinite(u) ? u : 0;
+    uvs[i * 2 + 1] = Number.isFinite(v) ? v : 0;
+  }
+
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  return geometry;
+}
+
+/**
  * Ensures every position/normal/uv entry is finite (guards against degenerate triangulations).
  */
 export function sanitizeGeometry(geometry: THREE.BufferGeometry): THREE.BufferGeometry {

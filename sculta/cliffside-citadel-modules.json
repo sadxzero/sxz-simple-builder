@@ -1,0 +1,174 @@
+[
+  {
+    "id": "cliff_central",
+    "name": "Главный утёс цитадели и террасы",
+    "groupId": "cliffs_terrain",
+    "category": "structure",
+    "minDetail": 0,
+    "materialSlot": "stone",
+    "prefixes": ["terrain/cliff_central"]
+  },
+  {
+    "id": "cliff_west_crag",
+    "name": "Западный скальный утёс",
+    "groupId": "cliffs_terrain",
+    "category": "structure",
+    "minDetail": 0,
+    "materialSlot": "stone",
+    "prefixes": ["terrain/cliff_west"]
+  },
+  {
+    "id": "cliff_foreground_hill",
+    "name": "Передний травяной склон и подпорная стена",
+    "groupId": "cliffs_terrain",
+    "category": "structure",
+    "minDetail": 0,
+    "materialSlot": "grass",
+    "prefixes": ["terrain/foreground"]
+  },
+  {
+    "id": "cliff_sea_stack",
+    "name": "Морской утёс-кекур и скальная арка",
+    "groupId": "east_viaduct",
+    "category": "structure",
+    "minDetail": 0,
+    "materialSlot": "stone",
+    "prefixes": ["terrain/sea_stack"]
+  },
+  {
+    "id": "hero_keep_body",
+    "name": "Главный донжон и монументальный портал",
+    "groupId": "central_citadel",
+    "category": "structure",
+    "minDetail": 0,
+    "materialSlot": "wall",
+    "prefixes": ["hero_keep/body", "hero_keep/niche", "hero_keep/windows", "hero_keep/annex"]
+  },
+  {
+    "id": "hero_keep_turrets",
+    "name": "Башенки-бартизаны и западный эркер донжона",
+    "groupId": "central_citadel",
+    "category": "trim",
+    "minDetail": 10,
+    "materialSlot": "trim",
+    "prefixes": ["hero_keep/bartizans", "hero_keep/rear_tower"]
+  },
+  {
+    "id": "hero_keep_spires",
+    "name": "Главный шпиль и крыша зала с люкарнами",
+    "groupId": "central_citadel",
+    "category": "structure",
+    "minDetail": 0,
+    "materialSlot": "roof",
+    "prefixes": ["hero_keep/spire", "hero_keep/hall_roof"]
+  },
+  {
+    "id": "sky_bridge",
+    "name": "Высокий воздушный мост",
+    "groupId": "central_citadel",
+    "category": "trim",
+    "minDetail": 5,
+    "materialSlot": "trim",
+    "prefixes": ["sky_bridge/span"]
+  },
+  {
+    "id": "east_keep_tower",
+    "name": "Восточная башня с двумя шпилями и бастионом",
+    "groupId": "east_citadel",
+    "category": "structure",
+    "minDetail": 0,
+    "materialSlot": "wall",
+    "prefixes": ["east_keep/body", "east_keep/bastion", "east_keep/spires"]
+  },
+  {
+    "id": "east_manor_terrace",
+    "name": "Каскадные усадьбы, круглая башня и клуатр",
+    "groupId": "east_citadel",
+    "category": "structure",
+    "minDetail": 0,
+    "materialSlot": "wall",
+    "prefixes": ["east_manor/drum", "east_manor/houses", "east_manor/cloister"]
+  },
+  {
+    "id": "east_curtain_walls",
+    "name": "Ступенчатые крепостные стены утёса",
+    "groupId": "east_citadel",
+    "category": "structure",
+    "minDetail": 5,
+    "materialSlot": "wall",
+    "prefixes": ["east_walls/curtain"]
+  },
+  {
+    "id": "west_outpost_keep",
+    "name": "Западный бастион и консольная башенка",
+    "groupId": "west_bastion",
+    "category": "structure",
+    "minDetail": 0,
+    "materialSlot": "wall",
+    "prefixes": ["west_bastion/body", "west_bastion/spires", "west_bastion/turret"]
+  },
+  {
+    "id": "chasm_upper_bridge",
+    "name": "Верхний арочный мост над ущельем",
+    "groupId": "chasm_bridges",
+    "category": "structure",
+    "minDetail": 0,
+    "materialSlot": "gold",
+    "prefixes": ["chasm_bridges/upper"]
+  },
+  {
+    "id": "chasm_scaffolding",
+    "name": "Деревянные строительные леса под мостом",
+    "groupId": "chasm_bridges",
+    "category": "trim",
+    "minDetail": 15,
+    "materialSlot": "wood",
+    "protectLod": true,
+    "prefixes": ["chasm_bridges/scaffold"]
+  },
+  {
+    "id": "chasm_lower_bridge",
+    "name": "Нижний арочный мост-ворота",
+    "groupId": "chasm_bridges",
+    "category": "structure",
+    "minDetail": 0,
+    "materialSlot": "gold",
+    "prefixes": ["chasm_bridges/lower"]
+  },
+  {
+    "id": "west_bell_tower",
+    "name": "Западная готическая колокольня со шпилем",
+    "groupId": "west_viaduct",
+    "category": "structure",
+    "minDetail": 0,
+    "materialSlot": "gold",
+    "prefixes": ["west_viaduct/bell_tower"]
+  },
+  {
+    "id": "west_five_arch_viaduct",
+    "name": "Левый пятиарочный готический виадук",
+    "groupId": "west_viaduct",
+    "category": "structure",
+    "minDetail": 0,
+    "materialSlot": "gold",
+    "prefixes": ["west_viaduct/arches"]
+  },
+  {
+    "id": "east_ruined_viaduct",
+    "name": "Разрушенный трёхарочный виадук в воде",
+    "groupId": "east_viaduct",
+    "category": "structure",
+    "minDetail": 0,
+    "materialSlot": "gold",
+    "prefixes": ["east_viaduct/ruined"]
+  },
+  {
+    "id": "hamlet_cottages",
+    "name": "Деревенька с терракотовыми крышами",
+    "groupId": "valley_hamlet",
+    "category": "structure",
+    "minDetail": 5,
+    "materialSlot": "accent",
+    "prefixes": ["hamlet/cottages"]
+  }
+]

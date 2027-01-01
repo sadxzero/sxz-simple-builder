@@ -29,6 +29,7 @@ import { buildPolygonMesh } from './polygonMesh';
 import { buildLoftMesh } from './loftMesh';
 import { buildFlowerBed, buildStylizedBush, buildStylizedTree } from './foliage';
 import { buildFoliageScatter } from './foliageScatter';
+import { buildIvyScatter } from './ivyScatter';
 import { buildGatehouse } from './gatehouse';
 import { buildMasonryBase, buildStoneStairs } from './masonryBase';
 import { buildOrnateCrown } from './ornateCrown';
@@ -46,6 +47,7 @@ import type {
   ExclusionBox2D,
   GeneratorRegistry,
   GeometryBuildContext,
+  IvySurfaceTriangleSoup,
   MaterialOptions,
   MaterialProvider,
 } from './types';
@@ -57,6 +59,7 @@ export type {
   ExclusionBox2D,
   GeneratorRegistry,
   GeometryBuildContext,
+  IvySurfaceTriangleSoup,
   MaterialOptions,
   MaterialProvider,
 };
@@ -119,11 +122,25 @@ export {
   type ScatterTreePlacement,
 } from './foliageScatter';
 export {
+  buildIvyScatter,
+  extractIvySurfaceSoup,
+  planIvyGrowth,
+  type IvyFlowerInstance,
+  type IvyGrowthPlan,
+  type IvyLeafInstance,
+  type IvyNode,
+  type IvyStrand,
+} from './ivyScatter';
+export {
   buildProp,
   buildCustomExtrude,
   buildCustomLathe,
   buildGlbMesh,
+  clearParsedGltfCache,
+  resolveGlbMaterialSlot,
+  applyGlbMaterialSlotMapping,
 } from './primitives';
+export { applyRoofContinuousUVs, applyWorldBoxUVs } from './bevelUtils';
 
 export const GENERATOR_REGISTRY: GeneratorRegistry = {
   masonry_base: buildMasonryBase,
@@ -163,6 +180,7 @@ export const GENERATOR_REGISTRY: GeneratorRegistry = {
   polygon_mesh: buildPolygonMesh,
   loft_mesh: buildLoftMesh,
   foliage_scatter: buildFoliageScatter,
+  ivy_scatter: buildIvyScatter,
 };
 
 export interface PrimaryMaterialBinding {
@@ -274,10 +292,16 @@ export function disposeObject3D(obj: THREE.Object3D): void {
       if (child instanceof THREE.InstancedMesh) {
         child.dispose();
       }
-      child.geometry?.dispose();
+      if (child.geometry && child.geometry.userData?.sharedCachedGeometry !== true) {
+        child.geometry.dispose();
+      }
       const mats = Array.isArray(child.material) ? child.material : [child.material];
       for (const m of mats) {
-        if (m && m.userData?.disposeWithObject === true) {
+        if (
+          m &&
+          m.userData?.disposeWithObject === true &&
+          m.userData?.sharedCachedMaterial !== true
+        ) {
           if (m instanceof THREE.PointsMaterial && m.map) {
             m.map.dispose();
           }

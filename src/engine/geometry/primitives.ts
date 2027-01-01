@@ -1,13 +1,16 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import type {
-  CustomExtrudeParams,
-  CustomLatheParams,
-  GlbMeshParams,
-  PropParams,
+import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import {
+  MATERIAL_SLOT_NAMES,
+  type CustomExtrudeParams,
+  type CustomLatheParams,
+  type GlbMeshParams,
+  type MaterialSlotName,
+  type PropParams,
 } from '../../types/blueprint';
 import {
   applyRadialOutwardNormals,
+  applyRoofContinuousUVs,
   applyUniformVertexColor,
   applyVerticalVertexGradient,
   applyWorldBoxUVs,
@@ -17,6 +20,7 @@ import {
   sanitizeGeometry,
 } from './bevelUtils';
 import { createTurnedGoldFinialGeometry } from './pitchedRoof';
+import { resolveGlbLodUrl } from '../DetailResolver';
 import {
   resolveElementMaterial,
   type BuildableElement,
@@ -518,10 +522,284 @@ export function buildCustomLathe(
   return group;
 }
 
+const VALID_GLB_SLOT_SET = new Set<string>(MATERIAL_SLOT_NAMES);
+
+const AUTO_GLB_SLOT_RULES: ReadonlyArray<{
+  slot: MaterialSlotName;
+  keywords: readonly string[];
+}> = [
+  { slot: 'glass', keywords: ['glass', 'window', 'glow', 'pane', 'lantern', 'lamp', 'emissive'] },
+  { slot: 'crystal', keywords: ['crystal', 'gem', 'mana', 'arcane', 'rune', 'prism'] },
+  { slot: 'roof', keywords: ['roof', 'shingle', 'thatch', 'slate', 'ridge', 'tile'] },
+  {
+    slot: 'accent',
+    keywords: ['brick', 'chimney', 'terracotta', 'cloth', 'banner', 'flag', 'awning', 'fabric', 'accent'],
+  },
+  {
+    slot: 'gold',
+    keywords: ['gold', 'brass', 'bronze', 'iron', 'steel', 'metal', 'copper', 'chain', 'handle', 'hinge'],
+  },
+  {
+    slot: 'wood',
+    keywords: ['wood', 'timber', 'oak', 'pine', 'plank', 'beam', 'pillar', 'post', 'door', 'shutter', 'barge', 'corbel', 'rafter', 'bark', 'porch_frame', 'porch_gable'],
+  },
+  {
+    slot: 'stone',
+    keywords: ['stone', 'cobble', 'plinth', 'rock', 'cliff', 'granite', 'marble', 'masonry', 'foundation', 'curb', 'step', 'cap'],
+  },
+  { slot: 'trim', keywords: ['trim', 'molding', 'cornice', 'soot', 'flue', 'mortar', 'finial'] },
+  { slot: 'foliage', keywords: ['foliage', 'leaf', 'leaves', 'bush', 'hedge', 'vine', 'ivy', 'canopy', 'tree'] },
+  { slot: 'grass', keywords: ['grass', 'lawn', 'turf', 'moss', 'meadow'] },
+  { slot: 'wall', keywords: ['wall', 'plaster', 'stucco', 'facade', 'gable', 'concrete', 'adobe', 'clay'] },
+];
+
+function matchExplicitSlotMap(
+  nameLower: string,
+  slotMap: Record<string, MaterialSlotName> | undefined,
+): MaterialSlotName | null {
+  if (!nameLower || !slotMap) return null;
+  for (const [rawPattern, slot] of Object.entries(slotMap)) {
+    if (!VALID_GLB_SLOT_SET.has(slot)) continue;
+    const pat = rawPattern.trim().toLowerCase();
+    if (!pat) continue;
+    if (pat.endsWith('*')) {
+      const prefix = pat.slice(0, -1);
+      if (prefix && nameLower.startsWith(prefix)) return slot;
+    } else if (pat.startsWith('*')) {
+      const suffix = pat.slice(1);
+      if (suffix && nameLower.endsWith(suffix)) return slot;
+    } else if (nameLower === pat || nameLower.startsWith(`${pat}_`) || nameLower.startsWith(`${pat}-`)) {
+      return slot;
+    }
+  }
+  return null;
+}
+
+/**
+ * Resolves which of the 11 `sxz` 3-layer MaterialSlots a GLB sub-mesh should bind to.
+ * Returns `null` when the original GLB PBR material should be preserved untouched.
+ */
+export function resolveGlbMaterialSlot(
+  materialName: string | undefined,
+  meshName: string | undefined,
+  params: Partial<GlbMeshParams> = {},
+): MaterialSlotName | null {
+  const mode = params.materialMappingMode ?? 'auto';
+  if (mode === 'preserve') return null;
+
+  const matLower = (materialName ?? '').trim().toLowerCase();
+  const meshLower = (meshName ?? '').trim().toLowerCase();
+
+  // 1. Explicit materialSlotMap always takes highest priority (material name first, then mesh name)
+  const fromExplicitMat = matchExplicitSlotMap(matLower, params.materialSlotMap);
+  if (fromExplicitMat) return fromExplicitMat;
+  const fromExplicitMesh = matchExplicitSlotMap(meshLower, params.materialSlotMap);
+  if (fromExplicitMesh) return fromExplicitMesh;
+
+  if (mode === 'explicit') return null;
+
+  // 2. Direct exact/prefixed slot name match (e.g. `mat("roof", ...)` or `mat("wood_dark", ...)`)
+  for (const candidate of [matLower, meshLower]) {
+    if (!candidate) continue;
+    if (VALID_GLB_SLOT_SET.has(candidate)) {
+      return candidate as MaterialSlotName;
+    }
+    for (const slot of MATERIAL_SLOT_NAMES) {
+      if (candidate.startsWith(`${slot}_`) || candidate.startsWith(`${slot}-`)) {
+        return slot;
+      }
+    }
+  }
+
+  // 3. Semantic keyword matching on material name first, then mesh name
+  for (const candidate of [matLower, meshLower]) {
+    if (!candidate) continue;
+    for (const rule of AUTO_GLB_SLOT_RULES) {
+      for (const kw of rule.keywords) {
+        if (candidate.includes(kw)) {
+          return rule.slot;
+        }
+      }
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Binds GLB sub-meshes onto `sxz`'s 3-layer StylizedMaterialLibrary slots, synthesizes
+ * missing UVs (seam-free curved-roof projection on `roof`, world-box UVs elsewhere),
+ * and records bindings so live Material Tab / MCP edits update the GLB in place.
+ */
+export function applyGlbMaterialSlotMapping(
+  model: THREE.Object3D,
+  element: BuildableElement,
+  ctx: GeometryBuildContext,
+  params: Partial<GlbMeshParams> = {},
+): {
+  mappedSlots: MaterialSlotName[];
+  mappedMeshCount: number;
+  bindings: Array<{ mesh: THREE.Mesh; slot: MaterialSlotName; options: { vertexColors: boolean; doubleSided: boolean } }>;
+} {
+  const autoBoxUV = params.autoBoxUV !== false;
+  const uvScale = params.uvScale ?? 1.0;
+  const mappedSlotSet = new Set<MaterialSlotName>();
+  const bindings: Array<{
+    mesh: THREE.Mesh;
+    slot: MaterialSlotName;
+    options: { vertexColors: boolean; doubleSided: boolean };
+  }> = [];
+  let mappedMeshCount = 0;
+
+  model.updateMatrixWorld(true);
+  const processedGeos = new WeakSet<THREE.BufferGeometry>();
+  const replacedOrigMats = new Set<THREE.Material>();
+  const worldScale = new THREE.Vector3();
+
+  model.traverse((child) => {
+    child.userData.elementId = element.id;
+    if (!(child instanceof THREE.Mesh)) return;
+
+    child.castShadow = true;
+    child.receiveShadow = true;
+
+    const origMats = Array.isArray(child.material) ? child.material : [child.material];
+    const primaryOrigMat = origMats[0];
+    const slot = resolveGlbMaterialSlot(primaryOrigMat?.name, child.name, params);
+
+    if (!slot) {
+      // Unmapped material: preserve original GLB PBR and mark for safe disposal unless shared
+      for (const m of origMats) {
+        if (m && m.userData?.sharedCachedMaterial !== true) {
+          m.userData.disposeWithObject = true;
+        }
+      }
+      return;
+    }
+
+    // Synthesize world-scale UVs if the GLB mesh lacks TEXCOORD_0 (typical for Sculta/CAD GLBs)
+    let geo = child.geometry as THREE.BufferGeometry | undefined;
+    if (geo && autoBoxUV && !geo.getAttribute('uv') && !processedGeos.has(geo)) {
+      if (geo.userData?.sharedCachedGeometry === true) {
+        const clonedGeo = geo.clone();
+        clonedGeo.userData = { ...geo.userData, sharedCachedGeometry: false };
+        child.geometry = clonedGeo;
+        geo = clonedGeo;
+      }
+      child.getWorldScale(worldScale);
+      const avgScale = (Math.abs(worldScale.x) + Math.abs(worldScale.y) + Math.abs(worldScale.z)) / 3 || 1;
+      const effScale = avgScale * uvScale;
+      if (slot === 'roof') {
+        applyRoofContinuousUVs(geo, effScale);
+      } else {
+        applyWorldBoxUVs(geo, effScale);
+      }
+      processedGeos.add(geo);
+    }
+
+    const hasVertexColors = Boolean(geo?.getAttribute('color'));
+    const doubleSided = primaryOrigMat?.side === THREE.DoubleSide;
+    const matOptions = {
+      vertexColors: hasVertexColors,
+      doubleSided,
+    };
+
+    const styledMat = ctx.materials.getMaterial(slot, {
+      ...matOptions,
+      customMaterial: ctx.materialOverrides?.[slot],
+    });
+
+    child.material = styledMat;
+    child.userData.materialSlot = slot;
+    mappedSlotSet.add(slot);
+    mappedMeshCount++;
+    bindings.push({ mesh: child, slot, options: matOptions });
+
+    for (const m of origMats) {
+      if (m && m !== styledMat) {
+        replacedOrigMats.add(m);
+      }
+    }
+  });
+
+  // Dispose replaced original GLB materials (skipping shared cached template materials)
+  for (const m of replacedOrigMats) {
+    if (m.userData?.sharedCachedMaterial !== true) {
+      m.dispose();
+    }
+  }
+
+  return {
+    mappedSlots: Array.from(mappedSlotSet),
+    mappedMeshCount,
+    bindings,
+  };
+}
+
+let sharedGltfLoader: GLTFLoader | null = null;
+const parsedGltfCache = new Map<string, Promise<GLTF>>();
+const MAX_PARSED_GLTF_CACHE = 128;
+
+export function clearParsedGltfCache(): void {
+  parsedGltfCache.clear();
+}
+
+function markTemplateSharedResources(root: THREE.Object3D): void {
+  root.traverse((child) => {
+    if (child instanceof THREE.Mesh) {
+      if (child.geometry) {
+        child.geometry.userData.sharedCachedGeometry = true;
+      }
+      const mats = Array.isArray(child.material) ? child.material : [child.material];
+      for (const m of mats) {
+        if (m) {
+          m.userData.sharedCachedMaterial = true;
+        }
+      }
+    }
+  });
+}
+
+function getOrLoadCachedGltf(url: string): Promise<GLTF> {
+  const existing = parsedGltfCache.get(url);
+  if (existing) {
+    parsedGltfCache.delete(url);
+    parsedGltfCache.set(url, existing);
+    return existing;
+  }
+  if (!sharedGltfLoader) {
+    sharedGltfLoader = new GLTFLoader();
+  }
+  const promise = sharedGltfLoader
+    .loadAsync(url)
+    .then((gltf) => {
+      if (gltf.scene) {
+        markTemplateSharedResources(gltf.scene);
+      }
+      return gltf;
+    })
+    .catch((err) => {
+      if (parsedGltfCache.get(url) === promise) {
+        parsedGltfCache.delete(url);
+      }
+      throw err;
+    });
+
+  if (parsedGltfCache.size >= MAX_PARSED_GLTF_CACHE) {
+    const oldestKey = parsedGltfCache.keys().next().value;
+    if (oldestKey !== undefined) {
+      parsedGltfCache.delete(oldestKey);
+    }
+  }
+  parsedGltfCache.set(url, promise);
+  return promise;
+}
+
 /**
  * Loads an external .glb/.gltf model asynchronously (`glb_mesh`) with an immediate
- * beveled placeholder mesh, normalized target height & bottom-center pivot, and
- * `ctx.onAsyncAssetLoaded?.()` callback notification upon completion.
+ * beveled placeholder mesh, normalized target height & bottom-center pivot, automatic
+ * 3-layer sxz MaterialSlot binding + UV synthesis, and `onAsyncAssetStart/Loaded/Failed`
+ * lifecycle hooks so headless captures wait deterministically for full GLB load.
  */
 export function buildGlbMesh(
   element: BuildableElement,
@@ -549,17 +827,44 @@ export function buildGlbMesh(
   const placeholder = createStyledMesh(placeholderGeo, placeholderMat, 'glb_placeholder');
   group.add(placeholder);
 
+  // Select active LOD URL for current detailLevel (zero overhead when `lods` is absent)
+  const resolvedLod = resolveGlbLodUrl(p, ctx.detailLevel);
+  const activeUrl = resolvedLod.url;
+
   // Only invoke GLTFLoader when running in a browser-like environment with valid URL
   const canLoadInRuntime =
-    typeof window !== 'undefined' && typeof fetch === 'function' && Boolean(p.url);
+    typeof window !== 'undefined' && typeof fetch === 'function' && Boolean(activeUrl);
 
   if (canLoadInRuntime) {
-    const loader = new GLTFLoader();
-    loader.load(
-      p.url,
+    ctx.onAsyncAssetStart?.();
+    getOrLoadCachedGltf(activeUrl).then(
       (gltf) => {
-        const model = gltf.scene;
-        if (!model) return;
+        if (group.userData.aborted === true) {
+          ctx.onAsyncAssetFailed?.(new Error(`GLB "${activeUrl}" load aborted after switch`));
+          return;
+        }
+        if (!gltf.scene) {
+          ctx.onAsyncAssetFailed?.(new Error(`GLB "${activeUrl}" had no scene`));
+          return;
+        }
+
+        const model = gltf.scene.clone(true);
+        // Isolate cached template geometries before UV synthesis, deform, or HandPaintAO mutates attributes
+        const clonedGeoMap = new Map<THREE.BufferGeometry, THREE.BufferGeometry>();
+        model.traverse((child) => {
+          if (child instanceof THREE.Mesh && child.geometry) {
+            const g = child.geometry as THREE.BufferGeometry;
+            if (g.userData?.sharedCachedGeometry === true) {
+              let isolated = clonedGeoMap.get(g);
+              if (!isolated) {
+                isolated = g.clone();
+                isolated.userData = { ...g.userData, sharedCachedGeometry: false };
+                clonedGeoMap.set(g, isolated);
+              }
+              child.geometry = isolated;
+            }
+          }
+        });
 
         // Normalize target height & center-bottom pivot
         model.updateMatrixWorld(true);
@@ -574,7 +879,7 @@ export function buildGlbMesh(
           box.setFromObject(model);
         }
 
-        if (p.centerBottom) {
+        if (p.centerBottom !== false) {
           const center = new THREE.Vector3();
           box.getCenter(center);
           model.position.x -= center.x;
@@ -582,18 +887,13 @@ export function buildGlbMesh(
           model.position.y -= box.min.y;
         }
 
-        // Enable shadows, tag elementId for raycasting, and mark GLB materials for safe disposal
-        model.traverse((child) => {
-          child.userData.elementId = element.id;
-          if (child instanceof THREE.Mesh) {
-            child.castShadow = true;
-            child.receiveShadow = true;
-            const mats = Array.isArray(child.material) ? child.material : [child.material];
-            for (const m of mats) {
-              if (m) m.userData.disposeWithObject = true;
-            }
-          }
-        });
+        // Map GLB sub-meshes to sxz 3-layer MaterialSlots & synthesize missing UVs
+        const mapped = applyGlbMaterialSlotMapping(model, element, ctx, p);
+
+        // Register mapped bindings so in-place material slot edits update GLB sub-meshes
+        if (mapped.bindings.length > 0) {
+          group.userData.primaryMaterialBindings = mapped.bindings;
+        }
 
         // Swap out placeholder cleanly
         group.remove(placeholder);
@@ -602,9 +902,9 @@ export function buildGlbMesh(
 
         ctx.onAsyncAssetLoaded?.();
       },
-      undefined,
-      () => {
-        // Keep clean placeholder silently if asset URL is unreachable
+      (err) => {
+        console.warn(`[glb_mesh] Failed to load "${activeUrl}":`, err);
+        ctx.onAsyncAssetFailed?.(err);
       },
     );
   }

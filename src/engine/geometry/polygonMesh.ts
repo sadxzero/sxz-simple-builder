@@ -24,7 +24,7 @@ function roundCoord(n: number): number {
 /**
  * Splits or merges vertex normals across shared spatial edges according to `creaseAngleDeg`:
  * - Faces meeting at an angle <= `creaseAngleDeg` share smooth area-weighted normals.
- * - Faces meeting at an angle > `creaseAngleDeg` get split sharp normals (crisp Kernelbay facets!).
+ * - Faces meeting at an angle > `creaseAngleDeg` get split sharp normals (crisp faceted bevels).
  * Always outputs a compact, indexed `BufferGeometry` while preserving UVs and optional attributes.
  */
 export function splitNormalsByCreaseAngle(

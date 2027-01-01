@@ -1,0 +1,191 @@
+[
+  {
+    "id": "glacial_cliff",
+    "name": "Ледяная скала основания",
+    "groupId": "glacial_terrain",
+    "category": "structure",
+    "minDetail": 0,
+    "materialSlot": "stone",
+    "prefixes": ["terrain/glacial_cliff"]
+  },
+  {
+    "id": "ice_bridge",
+    "name": "Восходящий снежный мост",
+    "groupId": "glacial_terrain",
+    "category": "structure",
+    "minDetail": 0,
+    "materialSlot": "trim",
+    "prefixes": ["terrain/ice_bridge"]
+  },
+  {
+    "id": "crag_left",
+    "name": "Ледяные скалы (левый фланг)",
+    "groupId": "glacial_crags",
+    "category": "structure",
+    "minDetail": 10,
+    "materialSlot": "accent",
+    "prefixes": ["crags/left"]
+  },
+  {
+    "id": "crag_right",
+    "name": "Ледяные скалы (правый фланг)",
+    "groupId": "glacial_crags",
+    "category": "structure",
+    "minDetail": 10,
+    "materialSlot": "accent",
+    "prefixes": ["crags/right"]
+  },
+  {
+    "id": "crag_rear",
+    "name": "Ледяные скалы (тыл)",
+    "groupId": "glacial_crags",
+    "category": "structure",
+    "minDetail": 10,
+    "materialSlot": "accent",
+    "prefixes": ["crags/rear"]
+  },
+  {
+    "id": "pylon_fl_1",
+    "name": "Обелиск с огнём (передний левый)",
+    "groupId": "frost_pylons",
+    "category": "prop",
+    "minDetail": 15,
+    "materialSlot": "crystal",
+    "prefixes": ["pylons/fl_1"]
+  },
+  {
+    "id": "pylon_fr_1",
+    "name": "Обелиск с огнём (передний правый)",
+    "groupId": "frost_pylons",
+    "category": "prop",
+    "minDetail": 15,
+    "materialSlot": "crystal",
+    "prefixes": ["pylons/fr_1"]
+  },
+  {
+    "id": "pylon_fl_2",
+    "name": "Обелиск с огнём (средний левый)",
+    "groupId": "frost_pylons",
+    "category": "prop",
+    "minDetail": 15,
+    "materialSlot": "crystal",
+    "prefixes": ["pylons/fl_2"]
+  },
+  {
+    "id": "pylon_fr_2",
+    "name": "Обелиск с огнём (средний правый)",
+    "groupId": "frost_pylons",
+    "category": "prop",
+    "minDetail": 15,
+    "materialSlot": "crystal",
+    "prefixes": ["pylons/fr_2"]
+  },
+  {
+    "id": "pylon_fl_3",
+    "name": "Обелиск с огнём (верхний левый)",
+    "groupId": "frost_pylons",
+    "category": "prop",
+    "minDetail": 15,
+    "materialSlot": "crystal",
+    "prefixes": ["pylons/fl_3"]
+  },
+  {
+    "id": "pylon_fr_3",
+    "name": "Обелиск с огнём (верхний правый)",
+    "groupId": "frost_pylons",
+    "category": "prop",
+    "minDetail": 15,
+    "materialSlot": "crystal",
+    "prefixes": ["pylons/fr_3"]
+  },
+  {
+    "id": "bastion_drum",
+    "name": "Нижний саронитовый бастион",
+    "groupId": "citadel_lower",
+    "category": "structure",
+    "minDetail": 0,
+    "materialSlot": "wall",
+    "prefixes": ["citadel/bastion_drum"]
+  },
+  {
+    "id": "bastion_spikes",
+    "name": "Шипы нижнего парапета",
+    "groupId": "citadel_lower",
+    "category": "trim",
+    "minDetail": 15,
+    "materialSlot": "gold",
+    "prefixes": ["citadel/bastion_spikes"]
+  },
+  {
+    "id": "bastion_wings",
+    "name": "Бронированные крылья бастиона",
+    "groupId": "citadel_lower",
+    "category": "structure",
+    "minDetail": 10,
+    "materialSlot": "wall",
+    "prefixes": ["citadel/bastion_wings"]
+  },
+  {
+    "id": "gatehouse_portal",
+    "name": "Рогатые врата и зубчатый хребет",
+    "groupId": "citadel_lower",
+    "category": "opening",
+    "minDetail": 0,
+    "materialSlot": "gold",
+    "prefixes": ["citadel/gatehouse"]
+  },
+  {
+    "id": "mid_keep",
+    "name": "Средний ярус цитадели",
+    "groupId": "citadel_upper",
+    "category": "structure",
+    "minDetail": 0,
+    "materialSlot": "wall",
+    "prefixes": ["citadel/mid_keep"]
+  },
+  {
+    "id": "upper_drum",
+    "name": "Верхний барабан и кольцевая галерея",
+    "groupId": "citadel_upper",
+    "category": "structure",
+    "minDetail": 0,
+    "materialSlot": "wall",
+    "prefixes": ["citadel/upper_drum"]
+  },
+  {
+    "id": "crown_spires",
+    "name": "Корона игольчатых шпилей",
+    "groupId": "citadel_upper",
+    "category": "trim",
+    "minDetail": 10,
+    "materialSlot": "roof",
+    "prefixes": ["citadel/crown_spires"]
+  },
+  {
+    "id": "central_needle",
+    "name": "Центральный шпиль Ледяного Трона",
+    "groupId": "spire",
+    "category": "structure",
+    "minDetail": 0,
+    "materialSlot": "roof",
+    "prefixes": ["spire/central_needle"]
+  },
+  {
+    "id": "spire_blade_fins",
+    "name": "Клинки короны шпиля",
+    "groupId": "spire",
+    "category": "trim",
+    "minDetail": 5,
+    "materialSlot": "gold",
+    "prefixes": ["spire/blade_fins"]
+  },
+  {
+    "id": "summit_beacon",
+    "name": "Арканный маяк вершины",
+    "groupId": "spire",
+    "category": "prop",
+    "minDetail": 0,
+    "materialSlot": "crystal",
+    "prefixes": ["spire/summit_beacon"]
+  }
+]

@@ -219,7 +219,7 @@ function appendLeafDabCard(
 /**
  * Generates a single merged cloud of dense, overlapping alpha-tested painterly leaf-dab cards
  * scattered across a canopy's lobes (`getSharedLeafDabAlphaMap`). Eliminates the "smooth ball
- * with spiky triangles" look and delivers lush Ghibli / painterly forest silhouettes with smooth
+ * with spiky triangles" look and delivers lush painterly forest silhouettes with smooth
  * spherical outward lighting normals and backlit SSS compatibility.
  */
 export function createLeafClusterParticlesGeometry(

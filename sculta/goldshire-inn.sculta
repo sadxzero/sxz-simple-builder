@@ -1,0 +1,695 @@
+# Goldshire Inn — Stylized Fantasy Building modeled in Sculta 0.6.0 (Pass 2 Refined)
+# Coordinate system: Sculta Z-up (1 unit = 1m)
+#   +X = Right, -X = Left
+#   -Y = Front, +Y = Rear  (maps directly to glTF +Z = Front, -Z = Rear)
+#   +Z = Up (Ground = 0.0)
+
+# ============================================================================
+# 1. PARAMETRIC DIMENSIONS & SHARED CURVED ROOF EQUATIONS
+# ============================================================================
+wall_hx = 2.48       # Half-width of main wall core (total 4.96m)
+wall_hy = 1.54       # Half-depth of main wall core (total 3.08m)
+plinth_h = 0.34      # Cobblestone foundation height
+belt_z = 1.48        # Mid-story timber belt center Z
+eave_z = 2.26        # Main roof eave Z
+cross_x = 1.12       # Center X of front/rear intersecting cross-gable
+cross_hw = 1.28      # Half-width of cross-gable roof
+main_rx = 2.96       # Main roof half-length along X
+main_ry = 1.94       # Main roof half-span along Y
+cross_ry = 2.02      # Cross-gable front/rear eave projection along Y
+
+# Smooth Warcraft convex bell-arch profile: s in [-1, 1] -> [0, 1]
+def arch_prof(s) = 1.0 - 0.94 * abs(s) * sqrt(abs(s)) - 0.06 * s * s
+
+# Main East-West roof ridge height (swaybacked in middle, upturned ears at +-X ends)
+def main_ridge_z(px) = 3.46 + 0.30 * ((px + 0.45) / 3.41) * ((px + 0.45) / 3.41) + (0.08 if px > 0 else 0.0)
+
+# Main roof surface Z(x, y): convex arch from y=0 ridge down to |y|=main_ry eaves
+def main_roof_z(px, py) = eave_z + (main_ridge_z(px) - eave_z) * arch_prof(min(1.0, abs(py) / main_ry))
+
+# Cross-gable ridge height (slight sway between center intersection and front/rear gable peaks)
+def cross_ridge_z(py) = 3.74 + 0.24 * (abs(py) / cross_ry) * (abs(py) / cross_ry)
+
+# Cross-gable roof surface Z(x, y): convex arch from x=cross_x down to |x-cross_x|=cross_hw
+def cross_roof_z(px, py) = eave_z + (cross_ridge_z(py) - eave_z) * arch_prof(min(1.0, abs(px - cross_x) / cross_hw))
+
+# Main roof X-flare at outer ends (wider near ridge like WoW ears)
+def main_x_at(u, v) = u * (main_rx + 0.14 * arch_prof(v))
+
+# ============================================================================
+# 2. FOUNDATION PLINTH & 3D COBBLESTONE SKIRT
+# ============================================================================
+plinth_core = box(wall_hx * 2 + 0.14, wall_hy * 2 + 0.14, plinth_h, at=(0, 0, plinth_h / 2))
+  | bevel(top_rim, 0.04, segs=2)
+  | mat("stone_base", color=(0.47, 0.46, 0.44), roughness=0.88)
+  | group("foundation/plinth")
+
+_cobble_a = box(0.34, 0.10, 0.14) | bevel(all, 0.035, segs=2)
+  | mat("stone_light", color=(0.58, 0.57, 0.54), roughness=0.86)
+_cobble_b = box(0.30, 0.11, 0.15) | bevel(all, 0.035, segs=2)
+  | mat("stone_dark", color=(0.39, 0.38, 0.37), roughness=0.90)
+
+_cb_front_a = [(-2.15 + i * 0.46, -wall_hy - 0.06, 0.09 if i % 2 == 0 else 0.22) for i in range(10)]
+_cb_rear_a  = [(-2.15 + i * 0.46,  wall_hy + 0.06, 0.22 if i % 2 == 0 else 0.09) for i in range(10)]
+_cb_front_b = [(-1.92 + i * 0.46, -wall_hy - 0.06, 0.22 if i % 2 == 0 else 0.09) for i in range(9)]
+_cb_rear_b  = [(-1.92 + i * 0.46,  wall_hy + 0.06, 0.09 if i % 2 == 0 else 0.22) for i in range(9)]
+
+inst(_cobble_a, at=_cb_front_a + _cb_rear_a, group="foundation/cobbles", name="cobble_fb_a")
+inst(_cobble_b, at=_cb_front_b + _cb_rear_b, group="foundation/cobbles", name="cobble_fb_b")
+
+_cobble_side_a = box(0.10, 0.32, 0.14) | bevel(all, 0.035, segs=2)
+  | mat("stone_light", color=(0.58, 0.57, 0.54), roughness=0.86)
+_cobble_side_b = box(0.11, 0.28, 0.15) | bevel(all, 0.035, segs=2)
+  | mat("stone_dark", color=(0.39, 0.38, 0.37), roughness=0.90)
+
+_cb_lr_a = [(-wall_hx - 0.06, -1.20 + i * 0.42, 0.09 if i % 2 == 0 else 0.22) for i in range(7)]
+         + [( wall_hx + 0.06, -1.20 + i * 0.42, 0.22 if i % 2 == 0 else 0.09) for i in range(7)]
+_cb_lr_b = [(-wall_hx - 0.06, -0.99 + i * 0.42, 0.22 if i % 2 == 0 else 0.09) for i in range(6)]
+         + [( wall_hx + 0.06, -0.99 + i * 0.42, 0.09 if i % 2 == 0 else 0.22) for i in range(6)]
+
+inst(_cobble_side_a, at=_cb_lr_a, group="foundation/cobbles", name="cobble_lr_a")
+inst(_cobble_side_b, at=_cb_lr_b, group="foundation/cobbles", name="cobble_lr_b")
+
+# ============================================================================
+# 3. MAIN WALL BODY & EXACT-CURVED GABLE INFILLS (WARM CREAM PLASTER)
+# ============================================================================
+wall_lower = box(wall_hx * 2, wall_hy * 2, belt_z - plinth_h, at=(0, 0, plinth_h + (belt_z - plinth_h) / 2))
+  | mat("plaster", color=(0.84, 0.75, 0.60), roughness=0.86)
+  | group("walls/main")
+
+wall_upper = box(wall_hx * 2 + 0.08, wall_hy * 2 + 0.08, eave_z - belt_z + 0.02, at=(0, 0, belt_z + (eave_z - belt_z) / 2))
+  | mat("plaster", color=(0.86, 0.77, 0.62), roughness=0.85)
+  | group("walls/main")
+
+# Curved Left & Right main gable walls (inset 0.09 below roof shell so zero bleed-through!)
+_ny_g = 16
+_side_gable_pts = [(-wall_hy - 0.02, eave_z - 0.06)]
+                + [(-wall_hy + 2 * wall_hy * i / _ny_g, main_roof_z(0.0, -wall_hy + 2 * wall_hy * i / _ny_g) - 0.09) for i in range(_ny_g + 1)]
+                + [( wall_hy + 0.02, eave_z - 0.06)]
+
+gable_wall_main = extrude2d(_side_gable_pts, -wall_hx - 0.02, wall_hx + 0.02, plane="yz")
+  | mat("plaster", color=(0.86, 0.77, 0.62), roughness=0.85)
+  | group("walls/gables")
+
+# Curved Front & Rear cross-gable walls (exact match under cross_roof_z, recessed 0.10 below ridge!)
+_nx_g = 16
+_cg_hw = cross_hw - 0.10
+_cross_gable_pts = [(cross_x - _cg_hw, eave_z - 0.08)]
+                 + [(cross_x - _cg_hw + 2 * _cg_hw * i / _nx_g, cross_roof_z(cross_x - _cg_hw + 2 * _cg_hw * i / _nx_g, 0.0) - 0.10) for i in range(_nx_g + 1)]
+                 + [(cross_x + _cg_hw, eave_z - 0.08)]
+
+gable_wall_cross = extrude2d(_cross_gable_pts, -wall_hy - 0.05, wall_hy + 0.05, plane="xz")
+  | mat("plaster", color=(0.86, 0.77, 0.62), roughness=0.85)
+  | group("walls/gables")
+
+# ============================================================================
+# 4. CARVED TAPERED CORNER PILLARS (4 CORNERS + DIAMOND CARVINGS)
+# ============================================================================
+def corner_pillar_mesh(cx, cy) = loft([
+  (0.00, rect2d(0.56, 0.56, at=(cx, cy), r=0.04, segs=3)),
+  (0.35, rect2d(0.50, 0.50, at=(cx, cy), r=0.04, segs=3)),
+  (1.20, rect2d(0.42, 0.42, at=(cx, cy), r=0.04, segs=3)),
+  (2.26, rect2d(0.35, 0.35, at=(cx, cy), r=0.03, segs=3))
+])
+
+pillar_fl = corner_pillar_mesh(-wall_hx - 0.04, -wall_hy - 0.04)
+  | mat("pillar_oak", color=(0.60, 0.45, 0.31), roughness=0.74)
+  | group("pillars/corners")
+pillar_fr = corner_pillar_mesh( wall_hx + 0.04, -wall_hy - 0.04)
+  | mat("pillar_oak", color=(0.60, 0.45, 0.31), roughness=0.74)
+  | group("pillars/corners")
+pillar_bl = corner_pillar_mesh(-wall_hx - 0.04,  wall_hy + 0.04)
+  | mat("pillar_oak", color=(0.60, 0.45, 0.31), roughness=0.74)
+  | group("pillars/corners")
+pillar_br = corner_pillar_mesh( wall_hx + 0.04,  wall_hy + 0.04)
+  | mat("pillar_oak", color=(0.60, 0.45, 0.31), roughness=0.74)
+  | group("pillars/corners")
+
+# Carved recessed-look dark diamond inlays on outer faces of all 4 pillars (4 per face)
+def pillar_half(pz) = 0.28 - 0.105 * (pz / 2.26)
+_diamond_y = extrude2d([(0, -0.10), (0.065, 0), (0, 0.10), (-0.065, 0)], -0.025, 0.025, plane="xz")
+  | mat("timber_dark", color=(0.30, 0.20, 0.13), roughness=0.84)
+_diamond_x = extrude2d([(0, -0.10), (0.065, 0), (0, 0.10), (-0.065, 0)], -0.025, 0.025, plane="yz")
+  | mat("timber_dark", color=(0.30, 0.20, 0.13), roughness=0.84)
+
+_dzs = [0.42, 0.90, 1.38, 1.84]
+_dia_fb_pts = [(-wall_hx - 0.04, -wall_hy - 0.04 - pillar_half(pz), pz) for pz in _dzs]
+            + [( wall_hx + 0.04, -wall_hy - 0.04 - pillar_half(pz), pz) for pz in _dzs]
+            + [(-wall_hx - 0.04,  wall_hy + 0.04 + pillar_half(pz), pz) for pz in _dzs]
+            + [( wall_hx + 0.04,  wall_hy + 0.04 + pillar_half(pz), pz) for pz in _dzs]
+_dia_lr_pts = [(-wall_hx - 0.04 - pillar_half(pz), -wall_hy - 0.04, pz) for pz in _dzs]
+            + [(-wall_hx - 0.04 - pillar_half(pz),  wall_hy + 0.04, pz) for pz in _dzs]
+            + [( wall_hx + 0.04 + pillar_half(pz), -wall_hy - 0.04, pz) for pz in _dzs]
+            + [( wall_hx + 0.04 + pillar_half(pz),  wall_hy + 0.04, pz) for pz in _dzs]
+
+inst(_diamond_y, at=_dia_fb_pts, group="pillars/carvings", name="pillar_dia_fb")
+inst(_diamond_x, at=_dia_lr_pts, group="pillars/carvings", name="pillar_dia_lr")
+
+# ============================================================================
+# 5. HALF-TIMBERING BEAMS, STUDS, BRACES & EAVE CORBELS
+# ============================================================================
+belt_front = box(wall_hx * 2 + 0.24, 0.20, 0.28, at=(0, -wall_hy - 0.06, belt_z))
+  | bevel(all, 0.025, segs=1)
+  | mat("timber_mid", color=(0.45, 0.31, 0.20), roughness=0.78)
+  | group("timber/belts")
+belt_rear = box(wall_hx * 2 + 0.24, 0.20, 0.28, at=(0,  wall_hy + 0.06, belt_z))
+  | bevel(all, 0.025, segs=1)
+  | mat("timber_mid", color=(0.45, 0.31, 0.20), roughness=0.78)
+  | group("timber/belts")
+belt_left = box(0.20, wall_hy * 2 + 0.24, 0.28, at=(-wall_hx - 0.06, 0, belt_z))
+  | bevel(all, 0.025, segs=1)
+  | mat("timber_mid", color=(0.45, 0.31, 0.20), roughness=0.78)
+  | group("timber/belts")
+belt_right = box(0.20, wall_hy * 2 + 0.24, 0.28, at=( wall_hx + 0.06, 0, belt_z))
+  | bevel(all, 0.025, segs=1)
+  | mat("timber_mid", color=(0.45, 0.31, 0.20), roughness=0.78)
+  | group("timber/belts")
+
+sub_belt_f = box(wall_hx * 2 + 0.14, 0.14, 0.10, at=(0, -wall_hy - 0.03, belt_z - 0.18))
+  | mat("timber_dark", color=(0.33, 0.22, 0.14), roughness=0.82)
+  | group("timber/belts")
+sub_belt_b = box(wall_hx * 2 + 0.14, 0.14, 0.10, at=(0,  wall_hy + 0.03, belt_z - 0.18))
+  | mat("timber_dark", color=(0.33, 0.22, 0.14), roughness=0.82)
+  | group("timber/belts")
+
+# Upper collar beams on gables
+collar_front = box(1.94, 0.18, 0.16, at=(cross_x, -wall_hy - 0.07, 2.74))
+  | bevel(all, 0.02)
+  | mat("timber_mid", color=(0.45, 0.31, 0.20), roughness=0.78)
+  | group("timber/gables")
+collar_rear = box(1.94, 0.18, 0.16, at=(cross_x,  wall_hy + 0.07, 2.74))
+  | bevel(all, 0.02)
+  | mat("timber_mid", color=(0.45, 0.31, 0.20), roughness=0.78)
+  | group("timber/gables")
+collar_left = box(0.18, 2.40, 0.16, at=(-wall_hx - 0.05, 0, 2.66))
+  | bevel(all, 0.02)
+  | mat("timber_mid", color=(0.45, 0.31, 0.20), roughness=0.78)
+  | group("timber/gables")
+collar_right = box(0.18, 2.40, 0.16, at=( wall_hx + 0.05, 0, 2.66))
+  | bevel(all, 0.02)
+  | mat("timber_mid", color=(0.45, 0.31, 0.20), roughness=0.78)
+  | group("timber/gables")
+
+def stud_fb(px, py, z0, z1, w=0.16) = box(w, 0.14, z1 - z0, at=(px, py, (z0 + z1) / 2))
+  | mat("timber_mid", color=(0.44, 0.30, 0.19), roughness=0.80)
+
+def stud_lr(px, py, z0, z1, w=0.16) = box(0.14, w, z1 - z0, at=(px, py, (z0 + z1) / 2))
+  | mat("timber_mid", color=(0.44, 0.30, 0.19), roughness=0.80)
+
+front_studs = union([
+  stud_fb(-1.80, -wall_hy - 0.02, plinth_h, belt_z - 0.12),
+  stud_fb(-0.12, -wall_hy - 0.02, plinth_h, belt_z - 0.12),
+  stud_fb( 0.34, -wall_hy - 0.02, plinth_h, belt_z - 0.12),
+  stud_fb( 1.94, -wall_hy - 0.02, plinth_h, belt_z - 0.12),
+  # Upper front studs
+  stud_fb(-1.82, -wall_hy - 0.04, belt_z + 0.10, eave_z - 0.04),
+  stud_fb(-1.12, -wall_hy - 0.04, belt_z + 0.10, eave_z - 0.04),
+  stud_fb(-0.42, -wall_hy - 0.04, belt_z + 0.10, eave_z - 0.04),
+  stud_fb( 0.18, -wall_hy - 0.05, belt_z + 0.10, cross_roof_z(0.18, 0.0) - 0.10),
+  stud_fb( 0.56, -wall_hy - 0.05, belt_z + 0.10, cross_roof_z(0.56, 0.0) - 0.10),
+  stud_fb( 1.68, -wall_hy - 0.05, belt_z + 0.10, cross_roof_z(1.68, 0.0) - 0.10),
+  stud_fb( 2.06, -wall_hy - 0.05, belt_z + 0.10, cross_roof_z(2.06, 0.0) - 0.10),
+  stud_fb(cross_x, -wall_hy - 0.05, 3.30, cross_roof_z(cross_x, 0.0) - 0.12, 0.18)
+]) | group("timber/front")
+
+rear_studs = union([
+  stud_fb(-1.86, wall_hy + 0.02, plinth_h, belt_z - 0.12),
+  stud_fb(-0.18, wall_hy + 0.02, plinth_h, belt_z - 0.12),
+  stud_fb( 0.44, wall_hy + 0.02, plinth_h, belt_z - 0.12),
+  stud_fb( 1.12, wall_hy + 0.02, plinth_h, belt_z - 0.12),
+  stud_fb( 1.84, wall_hy + 0.02, plinth_h, belt_z - 0.12),
+  # Upper rear studs
+  stud_fb(-1.82, wall_hy + 0.04, belt_z + 0.10, eave_z - 0.04),
+  stud_fb(-1.05, wall_hy + 0.04, belt_z + 0.10, eave_z - 0.04),
+  stud_fb(-0.32, wall_hy + 0.04, belt_z + 0.10, eave_z - 0.04),
+  stud_fb( 0.24, wall_hy + 0.05, belt_z + 0.10, cross_roof_z(0.24, 0.0) - 0.10),
+  stud_fb( 0.68, wall_hy + 0.05, belt_z + 0.10, cross_roof_z(0.68, 0.0) - 0.10),
+  stud_fb( 1.56, wall_hy + 0.05, belt_z + 0.10, cross_roof_z(1.56, 0.0) - 0.10),
+  stud_fb( 2.00, wall_hy + 0.05, belt_z + 0.10, cross_roof_z(2.00, 0.0) - 0.10),
+  stud_fb(cross_x, wall_hy + 0.05, 2.76, cross_roof_z(cross_x, 0.0) - 0.12, 0.18)
+]) | group("timber/rear")
+
+side_studs = union([
+  stud_lr(wall_hx + 0.02,  0.00, plinth_h, main_roof_z(wall_hx, 0.00) - 0.12, 0.20),
+  stud_lr(wall_hx + 0.03, -0.78, 2.38, main_roof_z(wall_hx, -0.78) - 0.10, 0.16),
+  stud_lr(wall_hx + 0.03,  0.78, 2.38, main_roof_z(wall_hx,  0.78) - 0.10, 0.16),
+  stud_lr(wall_hx + 0.03, -1.26, plinth_h, main_roof_z(wall_hx, -1.26) - 0.10, 0.15),
+  stud_lr(wall_hx + 0.03,  1.26, plinth_h, main_roof_z(wall_hx,  1.26) - 0.10, 0.15),
+  stud_lr(-wall_hx - 0.03, -1.24, plinth_h, main_roof_z(-wall_hx, -1.24) - 0.10, 0.15),
+  stud_lr(-wall_hx - 0.03,  1.24, plinth_h, main_roof_z(-wall_hx,  1.24) - 0.10, 0.15),
+  stud_lr(-wall_hx - 0.03, -0.78, 2.36, main_roof_z(-wall_hx, -0.78) - 0.10, 0.15),
+  stud_lr(-wall_hx - 0.03,  0.90, 2.36, main_roof_z(-wall_hx,  0.90) - 0.10, 0.15)
+]) | group("timber/sides")
+
+# Diagonal knee braces (accurately joined to studs & belts matching Front & Rear reference!)
+_brace_proto = box(0.13, 0.12, 0.72) | mat("timber_mid", color=(0.45, 0.31, 0.20), roughness=0.78)
+inst(_brace_proto,
+  at=[(cross_x - 0.30, wall_hy + 0.05, 3.04), (cross_x + 0.30, wall_hy + 0.05, 3.04),
+      (0.12, -wall_hy - 0.02, 0.72), (0.14, wall_hy + 0.02, 0.72), (-1.56, wall_hy + 0.02, 0.72), (1.96, wall_hy + 0.02, 0.72)],
+  rot=[(0, 32, 0), (0, -32, 0), (0, -40, 0), (0, -38, 0), (0, 36, 0), (0, 38, 0)],
+  group="timber/braces", name="gable_braces_fb")
+
+_brace_lr = box(0.12, 0.13, 0.68) | mat("timber_mid", color=(0.45, 0.31, 0.20), roughness=0.78)
+inst(_brace_lr,
+  at=[(wall_hx + 0.04, -0.34, 3.00), (wall_hx + 0.04, 0.34, 3.00),
+      (-wall_hx - 0.04, -0.45, 2.94), (-wall_hx - 0.04, 0.55, 2.94)],
+  rot=[(34, 0, 0), (-34, 0, 0), (34, 0, 0), (-34, 0, 0)],
+  group="timber/braces", name="gable_braces_lr")
+
+# Chunky carved wooden eave brackets/corbels under left wing overhang (Front & Rear)
+_corbel_prof = [(0, 0), (0.34, 0), (0.34, 0.36), (0.14, 0.36), (0.04, 0.14), (0, 0.08)]
+_corbel_front = extrude2d(_corbel_prof, -0.14, 0.14, plane="yz") | rot(0, 0, 180)
+  | mat("pillar_oak", color=(0.56, 0.42, 0.29), roughness=0.76)
+_corbel_rear = extrude2d(_corbel_prof, -0.14, 0.14, plane="yz")
+  | mat("pillar_oak", color=(0.56, 0.42, 0.29), roughness=0.76)
+
+inst(_corbel_front, at=[(-1.86, -wall_hy - 0.02, 1.94), (-0.30, -wall_hy - 0.02, 1.94)], group="timber/corbels", name="corbel_f")
+inst(_corbel_rear,  at=[(-1.86,  wall_hy + 0.02, 1.94), (-0.30,  wall_hy + 0.02, 1.94)], group="timber/corbels", name="corbel_b")
+
+# ============================================================================
+# 6. CURVED WOW BLUE-TILED ROOF SHELLS (CLEAN VALLEY CUT!) + 3D SHINGLES
+# ============================================================================
+# Boolean cutter prism matching cross-gable interior so main roof NEVER crosses front/rear cross-gable walls!
+_cut_hw = cross_hw - 0.06
+_cross_cut_pts = [(cross_x - _cut_hw, eave_z - 0.40)]
+               + [(cross_x - _cut_hw + 2 * _cut_hw * i / 16, cross_roof_z(cross_x - _cut_hw + 2 * _cut_hw * i / 16, 0.0) - 0.05) for i in range(17)]
+               + [(cross_x + _cut_hw, eave_z - 0.40)]
+_cross_roof_cutter = extrude2d(_cross_cut_pts, -cross_ry - 0.50, cross_ry + 0.50, plane="xz")
+
+# Main East-West curved roof shell (cleanly boolean-cut by cross-gable!)
+_nu_m = 16
+_nv_m = 14
+_main_grid = [
+  [
+    (
+      main_x_at(-1.0 + 2.0 * i / _nu_m, -1.0 + 2.0 * j / _nv_m),
+      (-1.0 + 2.0 * j / _nv_m) * main_ry,
+      main_roof_z(main_x_at(-1.0 + 2.0 * i / _nu_m, -1.0 + 2.0 * j / _nv_m), (-1.0 + 2.0 * j / _nv_m) * main_ry)
+    )
+    for j in range(_nv_m + 1)
+  ]
+  for i in range(_nu_m + 1)
+]
+roof_main_shell = sheet(_main_grid, t=0.14)
+  | cut(_cross_roof_cutter)
+  | mat("roof_blue_mid", color=(0.27, 0.44, 0.64), roughness=0.62)
+  | group("roof/shells")
+
+# Intersecting Front-Rear Cross-Gable curved roof shell (cleanly trimmed above main roof!)
+_nu_c = 14
+_nv_c = 12
+_cross_grid = [
+  [
+    (
+      cross_x + (-1.0 + 2.0 * i / _nu_c) * cross_hw,
+      (-1.0 + 2.0 * j / _nv_c) * cross_ry,
+      cross_roof_z(cross_x + (-1.0 + 2.0 * i / _nu_c) * cross_hw, (-1.0 + 2.0 * j / _nv_c) * cross_ry)
+    )
+    for j in range(_nv_c + 1)
+  ]
+  for i in range(_nu_c + 1)
+]
+roof_cross_shell = sheet(_cross_grid, t=0.14)
+  | mat("roof_blue_mid", color=(0.27, 0.44, 0.64), roughness=0.62)
+  | group("roof/shells")
+
+# Curved ridge beams
+_main_ridge_path = [(main_x_at(-1.0 + 2.0 * i / 16, 0.0) * 1.03, 0.0, main_ridge_z(main_x_at(-1.0 + 2.0 * i / 16, 0.0)) + 0.06) for i in range(17)]
+ridge_cap_main = tube(_main_ridge_path, r=0.11, segs=10)
+  | mat("roof_blue_dark", color=(0.18, 0.32, 0.50), roughness=0.66)
+  | group("roof/ridges")
+
+_cross_ridge_path = [(cross_x, -cross_ry + 2.0 * cross_ry * i / 12, cross_ridge_z(-cross_ry + 2.0 * cross_ry * i / 12) + 0.06) for i in range(13)]
+ridge_cap_cross = tube(_cross_ridge_path, r=0.11, segs=10)
+  | mat("roof_blue_dark", color=(0.18, 0.32, 0.50), roughness=0.66)
+  | group("roof/ridges")
+
+# Protruding timber ridge-beam ends
+ridge_beam_l = box(0.36, 0.24, 0.24, at=(-main_rx - 0.16, 0, main_ridge_z(-main_rx) - 0.16))
+  | bevel(all, 0.025)
+  | mat("timber_mid", color=(0.48, 0.34, 0.22), roughness=0.76)
+  | group("roof/finials")
+ridge_beam_r = box(0.36, 0.24, 0.24, at=( main_rx + 0.18, 0, main_ridge_z( main_rx) - 0.16))
+  | bevel(all, 0.025)
+  | mat("timber_mid", color=(0.48, 0.34, 0.22), roughness=0.76)
+  | group("roof/finials")
+
+# Carved square oak apex blocks under Front, Rear, Right gable peaks
+_apex_blk = box(0.34, 0.34, 0.34) | bevel(all, 0.035, segs=2)
+  | mat("pillar_oak", color=(0.64, 0.50, 0.35), roughness=0.72)
+inst(_apex_blk,
+  at=[(cross_x, -cross_ry + 0.12, cross_ridge_z(-cross_ry) - 0.22),
+      (cross_x,  cross_ry - 0.12, cross_ridge_z( cross_ry) - 0.22),
+      (wall_hx + 0.16, 0.0, main_ridge_z(wall_hx) - 0.16)],
+  group="roof/finials", name="gable_apex_blocks")
+
+# Curved thick oak bargeboards hugging all 4 gable undersides cleanly
+_barge_prof = rect2d(0.22, 0.18, r=0.03, segs=2)
+_bf_path = [(cross_x + (-1.0 + 2.0 * i / 16) * (cross_hw - 0.03), -cross_ry + 0.15, cross_roof_z(cross_x + (-1.0 + 2.0 * i / 16) * (cross_hw - 0.03), -cross_ry) - 0.13) for i in range(17)]
+_bb_path = [(cross_x + (-1.0 + 2.0 * i / 16) * (cross_hw - 0.03),  cross_ry - 0.15, cross_roof_z(cross_x + (-1.0 + 2.0 * i / 16) * (cross_hw - 0.03),  cross_ry) - 0.13) for i in range(17)]
+_br_path = [(wall_hx + 0.18, (-1.0 + 2.0 * i / 16) * (main_ry - 0.04), main_roof_z(wall_hx, (-1.0 + 2.0 * i / 16) * (main_ry - 0.04)) - 0.13) for i in range(17)]
+_bl_path = [(-wall_hx - 0.18, (-1.0 + 2.0 * i / 16) * (main_ry - 0.04), main_roof_z(-wall_hx, (-1.0 + 2.0 * i / 16) * (main_ry - 0.04)) - 0.13) for i in range(17)]
+
+barge_front = sweep(_barge_prof, _bf_path, up=(0, 0, 1))
+  | mat("timber_mid", color=(0.48, 0.34, 0.22), roughness=0.76)
+  | group("roof/bargeboards")
+barge_rear = sweep(_barge_prof, _bb_path, up=(0, 0, 1))
+  | mat("timber_mid", color=(0.48, 0.34, 0.22), roughness=0.76)
+  | group("roof/bargeboards")
+barge_right = sweep(_barge_prof, _br_path, up=(0, 0, 1))
+  | mat("timber_mid", color=(0.48, 0.34, 0.22), roughness=0.76)
+  | group("roof/bargeboards")
+barge_left = sweep(_barge_prof, _bl_path, up=(0, 0, 1))
+  | mat("timber_mid", color=(0.48, 0.34, 0.22), roughness=0.76)
+  | group("roof/bargeboards")
+
+# 3D INSTANCED BLUE ROOF SHINGLE COURSES (lush overlapping courses, pitch-aligned!)
+_tile_m_mid   = box(0.39, 0.33, 0.055) | bevel(all, 0.015) | mat("roof_blue_mid",   color=(0.28, 0.45, 0.65), roughness=0.60)
+_tile_m_light = box(0.39, 0.33, 0.055) | bevel(all, 0.015) | mat("roof_blue_light", color=(0.38, 0.57, 0.77), roughness=0.56)
+_tile_m_dark  = box(0.39, 0.33, 0.055) | bevel(all, 0.015) | mat("roof_blue_dark",  color=(0.19, 0.33, 0.51), roughness=0.66)
+
+def main_slope_deg(px, py) = atan2(
+  -(main_ridge_z(px) - eave_z) * (1.41 * sqrt(min(1.0, abs(py) / main_ry)) + 0.12 * min(1.0, abs(py) / main_ry)) / main_ry * (1.0 if py >= 0 else -1.0),
+  1.0
+) * 180 / pi
+
+def cross_slope_deg(px, py) = -atan2(
+  -(cross_ridge_z(py) - eave_z) * (1.41 * sqrt(min(1.0, abs(px - cross_x) / cross_hw)) + 0.12 * min(1.0, abs(px - cross_x) / cross_hw)) / cross_hw * (1.0 if px >= cross_x else -1.0),
+  1.0
+) * 180 / pi
+
+# Main roof tiles (cleanly stopped 0.15m outside cross-gable valley to eliminate valley overlap!)
+_mt_pairs = [
+  (
+    (-0.92 + 1.84 * ix / 13) * (main_rx + 0.12 * (1.0 - abs(-1.74 + 0.348 * iy) / main_ry)) + (0.09 if iy % 2 == 1 else -0.04),
+    -1.74 + 0.348 * iy,
+    (ix * 5 + iy * 3) % 3
+  )
+  for iy in range(11) for ix in range(14)
+  if abs(-1.74 + 0.348 * iy) > 0.15
+]
+_mt_0 = [(tx, ty) for (tx, ty, c) in _mt_pairs if c == 0 and (abs(tx - cross_x) >= cross_hw + 0.05 or abs(tx - cross_x) / cross_hw > abs(ty) / main_ry + 0.06)]
+_mt_1 = [(tx, ty) for (tx, ty, c) in _mt_pairs if c == 1 and (abs(tx - cross_x) >= cross_hw + 0.05 or abs(tx - cross_x) / cross_hw > abs(ty) / main_ry + 0.06)]
+_mt_2 = [(tx, ty) for (tx, ty, c) in _mt_pairs if c == 2 and (abs(tx - cross_x) >= cross_hw + 0.05 or abs(tx - cross_x) / cross_hw > abs(ty) / main_ry + 0.06)]
+
+inst(_tile_m_mid,   at=[(tx, ty, main_roof_z(tx, ty) + 0.078) for (tx, ty) in _mt_0], rot=[(main_slope_deg(tx, ty), 0, 0) for (tx, ty) in _mt_0], group="roof/shingles", name="shingles_main_mid")
+inst(_tile_m_light, at=[(tx, ty, main_roof_z(tx, ty) + 0.083) for (tx, ty) in _mt_1], rot=[(main_slope_deg(tx, ty), 0, 0) for (tx, ty) in _mt_1], group="roof/shingles", name="shingles_main_light")
+inst(_tile_m_dark,  at=[(tx, ty, main_roof_z(tx, ty) + 0.075) for (tx, ty) in _mt_2], rot=[(main_slope_deg(tx, ty), 0, 0) for (tx, ty) in _mt_2], group="roof/shingles", name="shingles_main_dark")
+
+_tile_c_mid   = box(0.31, 0.38, 0.055) | bevel(all, 0.015) | mat("roof_blue_mid",   color=(0.28, 0.45, 0.65), roughness=0.60)
+_tile_c_light = box(0.31, 0.38, 0.055) | bevel(all, 0.015) | mat("roof_blue_light", color=(0.38, 0.57, 0.77), roughness=0.56)
+_tile_c_dark  = box(0.31, 0.38, 0.055) | bevel(all, 0.015) | mat("roof_blue_dark",  color=(0.19, 0.33, 0.51), roughness=0.66)
+
+_ct_pairs = [
+  (cross_x - 1.08 + 0.27 * ix, -1.80 + 0.36 * iy + (0.08 if ix % 2 == 1 else -0.04), (ix * 3 + iy * 5) % 3)
+  for ix in range(9) for iy in range(11)
+  if abs(-1.08 + 0.27 * ix) > 0.14
+]
+_ct_0 = [(tx, ty) for (tx, ty, c) in _ct_pairs if c == 0 and abs(tx - cross_x) / cross_hw <= abs(ty) / main_ry + 0.04]
+_ct_1 = [(tx, ty) for (tx, ty, c) in _ct_pairs if c == 1 and abs(tx - cross_x) / cross_hw <= abs(ty) / main_ry + 0.04]
+_ct_2 = [(tx, ty) for (tx, ty, c) in _ct_pairs if c == 2 and abs(tx - cross_x) / cross_hw <= abs(ty) / main_ry + 0.04]
+
+inst(_tile_c_mid,   at=[(tx, ty, cross_roof_z(tx, ty) + 0.078) for (tx, ty) in _ct_0], rot=[(0, cross_slope_deg(tx, ty), 0) for (tx, ty) in _ct_0], group="roof/shingles", name="shingles_cross_mid")
+inst(_tile_c_light, at=[(tx, ty, cross_roof_z(tx, ty) + 0.083) for (tx, ty) in _ct_1], rot=[(0, cross_slope_deg(tx, ty), 0) for (tx, ty) in _ct_1], group="roof/shingles", name="shingles_cross_light")
+inst(_tile_c_dark,  at=[(tx, ty, cross_roof_z(tx, ty) + 0.075) for (tx, ty) in _ct_2], rot=[(0, cross_slope_deg(tx, ty), 0) for (tx, ty) in _ct_2], group="roof/shingles", name="shingles_cross_dark")
+
+# ============================================================================
+# 7. EXTERNAL RED-BRICK CHIMNEY (LEFT WALL, REAR-OF-CENTER, 2-TIER CROWN)
+# ============================================================================
+ch_x = -2.46
+ch_y = 0.36
+
+chimney_plinth = box(0.68, 1.24, 0.38, at=(ch_x - 0.12, ch_y, 0.19))
+  | bevel(top_rim, 0.04)
+  | mat("stone_base", color=(0.47, 0.46, 0.44), roughness=0.88)
+  | group("chimney/base")
+
+# Wide stepped hearth tapering cleanly up to z=4.30
+chimney_hearth = loft([
+  (0.36, rect2d(0.66, 1.18, at=(ch_x - 0.12, ch_y), r=0.04, segs=2)),
+  (1.26, rect2d(0.62, 1.10, at=(ch_x - 0.10, ch_y), r=0.04, segs=2)),
+  (1.50, rect2d(0.56, 0.82, at=(ch_x - 0.06, ch_y), r=0.04, segs=2)),
+  (3.50, rect2d(0.58, 0.76, at=(ch_x + 0.02, ch_y), r=0.04, segs=2)),
+  (4.30, rect2d(0.62, 0.70, at=(ch_x + 0.04, ch_y), r=0.04, segs=2))
+]) | mat("brick_red", color=(0.72, 0.34, 0.24), roughness=0.84)
+   | group("chimney/body")
+
+# Stone collar ledge right above roof & 2-tier grey stone chimney crown (matching details.png!)
+chimney_collar = box(0.76, 0.82, 0.11, at=(ch_x + 0.04, ch_y, 3.68))
+  | bevel(all, 0.03)
+  | mat("stone_light", color=(0.60, 0.59, 0.56), roughness=0.85)
+  | group("chimney/trim")
+
+chimney_cap_lower = box(0.76, 0.80, 0.14, at=(ch_x + 0.04, ch_y, 4.35))
+  | bevel(all, 0.03, segs=2)
+  | cut(box(0.42, 0.44, 0.26, at=(ch_x + 0.04, ch_y, 4.38)))
+  | mat("stone_light", color=(0.64, 0.63, 0.60), roughness=0.84)
+  | group("chimney/cap")
+
+chimney_cap_top = loft([
+  (4.40, rect2d(0.56, 0.60, at=(ch_x + 0.04, ch_y), r=0.04, segs=2)),
+  (4.54, rect2d(0.46, 0.50, at=(ch_x + 0.04, ch_y), r=0.04, segs=2))
+]) | cut(box(0.34, 0.36, 0.24, at=(ch_x + 0.04, ch_y, 4.48)))
+   | mat("stone_base", color=(0.54, 0.53, 0.51), roughness=0.86)
+   | group("chimney/cap")
+
+chimney_flue = box(0.40, 0.42, 0.14, at=(ch_x + 0.04, ch_y, 4.32))
+  | mat("soot_dark", color=(0.14, 0.13, 0.13), roughness=0.95)
+  | group("chimney/cap")
+
+# Exact left-face X and half-Y width of tapered chimney shaft so EVERY brick sits flush!
+def ch_face_x(pz) = (ch_x - 0.44) if pz < 1.32 else (ch_x - 0.34 + 0.08 * (pz - 1.50) / 2.80)
+def ch_span_y(pz) = 0.36 if pz < 1.32 else 0.23
+
+_brick_warm = box(0.05, 0.22, 0.10) | bevel(all, 0.015) | mat("brick_warm", color=(0.81, 0.43, 0.30), roughness=0.82)
+_brick_dark = box(0.05, 0.20, 0.10) | bevel(all, 0.015) | mat("brick_dark", color=(0.58, 0.25, 0.18), roughness=0.86)
+_brick_fb   = box(0.22, 0.05, 0.10) | bevel(all, 0.015) | mat("brick_warm", color=(0.81, 0.43, 0.30), roughness=0.82)
+
+_ch_b_l1 = [(ch_face_x(0.52 + iz * 0.23), ch_y + (-1.0 + iy) * ch_span_y(0.52 + iz * 0.23) + (0.04 if iz % 2 == 1 else -0.04), 0.52 + iz * 0.23)
+            for iz in range(17) for iy in range(3) if (iz + iy) % 2 == 0 and abs(0.52 + iz * 0.23 - 3.68) > 0.12]
+_ch_b_l2 = [(ch_face_x(0.52 + iz * 0.23), ch_y + (-1.0 + iy) * ch_span_y(0.52 + iz * 0.23) + (0.04 if iz % 2 == 1 else -0.04), 0.52 + iz * 0.23)
+            for iz in range(17) for iy in range(3) if (iz + iy) % 2 == 1 and abs(0.52 + iz * 0.23 - 3.68) > 0.12]
+_ch_b_fb = [(ch_x + 0.04 + (-0.13 if ix == 0 else 0.13), ch_y - 0.36, 3.84 + iz * 0.16) for iz in range(3) for ix in range(2)]
+         + [(ch_x + 0.04 + (-0.13 if ix == 0 else 0.13), ch_y + 0.36, 3.84 + iz * 0.16) for iz in range(3) for ix in range(2)]
+
+inst(_brick_warm, at=_ch_b_l1, group="chimney/bricks", name="ch_bricks_l_warm")
+inst(_brick_dark, at=_ch_b_l2, group="chimney/bricks", name="ch_bricks_l_dark")
+inst(_brick_fb,   at=_ch_b_fb, group="chimney/bricks", name="ch_bricks_top_fb")
+
+# ============================================================================
+# 8. FRONT ENTRY PORCH (FRONT-LEFT, -Y PROJECTION + KNEE BRACES + SIGNPOST)
+# ============================================================================
+px = -1.10
+py0 = -wall_hy
+py1 = -2.38
+pw = 1.22
+
+porch_step = box(pw + 0.24, 0.92, 0.16, at=(px, (py0 + py1) / 2 - 0.04, 0.08))
+  | bevel(top_rim, 0.03)
+  | mat("stone_base", color=(0.50, 0.49, 0.46), roughness=0.88)
+  | group("porch/base")
+
+porch_curb_r = box(0.28, 0.80, 0.34, at=(px + pw / 2 + 0.02, (py0 + py1) / 2, 0.17))
+  | bevel(top_rim, 0.03)
+  | mat("stone_light", color=(0.56, 0.55, 0.52), roughness=0.86)
+  | group("porch/base")
+
+porch_walls = box(pw - 0.06, py0 - py1 - 0.10, 0.98, at=(px, (py0 + py1) / 2 + 0.04, 0.64))
+  | mat("plaster", color=(0.82, 0.73, 0.58), roughness=0.86)
+  | group("porch/walls")
+
+porch_door = box(0.70, 0.10, 0.96, at=(px, py1 + 0.12, 0.64))
+  | mat("timber_mid", color=(0.46, 0.32, 0.20), roughness=0.78)
+  | group("porch/door")
+
+_door_rib = box(0.035, 0.04, 0.92) | mat("timber_dark", color=(0.30, 0.20, 0.13), roughness=0.84)
+inst(_door_rib, at=[(px - 0.23, py1 + 0.07, 0.64), (px - 0.08, py1 + 0.07, 0.64), (px + 0.08, py1 + 0.07, 0.64), (px + 0.23, py1 + 0.07, 0.64)], group="porch/door", name="door_planks")
+
+door_handle = torus(0.055, 0.016, segs=14, rings=8) | rot(90, 0, 0) | move(px + 0.21, py1 + 0.05, 0.58)
+  | mat("iron_dark", color=(0.22, 0.24, 0.27), metallic=0.68, roughness=0.42)
+  | group("porch/door")
+
+# Heavy porch posts, lintel, side timber framing + angled front knee braces (matching details.png!)
+porch_frame = union([
+  box(0.16, 0.16, 1.08, at=(px - pw / 2 + 0.04, py1 + 0.08, 0.66)),
+  box(0.16, 0.16, 1.08, at=(px + pw / 2 - 0.04, py1 + 0.08, 0.66)),
+  box(pw + 0.18, 0.18, 0.14, at=(px, py1 + 0.08, 1.15)),
+  # Angled timber knee braces flanking top of porch posts
+  box(0.11, 0.12, 0.38) | rot(0,  36, 0) | move(px - pw / 2 + 0.16, py1 + 0.08, 1.02),
+  box(0.11, 0.12, 0.38) | rot(0, -36, 0) | move(px + pw / 2 - 0.16, py1 + 0.08, 1.02),
+  # Side porch rails
+  box(0.10, py0 - py1, 0.12, at=(px - pw / 2 + 0.02, (py0 + py1) / 2, 0.54)),
+  box(0.10, py0 - py1, 0.12, at=(px + pw / 2 - 0.02, (py0 + py1) / 2, 0.54)),
+  box(0.10, py0 - py1, 0.12, at=(px - pw / 2 + 0.02, (py0 + py1) / 2, 1.06)),
+  box(0.10, py0 - py1, 0.12, at=(px + pw / 2 - 0.02, (py0 + py1) / 2, 1.06))
+]) | mat("timber_mid", color=(0.45, 0.31, 0.20), roughness=0.78)
+   | group("porch/frame")
+
+porch_gable = extrude2d([(px - pw / 2, 1.14), (px, 1.60), (px + pw / 2, 1.14)], py1 + 0.08, py0, plane="xz")
+  | mat("pillar_oak", color=(0.56, 0.42, 0.29), roughness=0.76)
+  | group("porch/frame")
+
+porch_gable_ribs = union([
+  box(0.08, 0.06, 0.42, at=(px, py1 + 0.07, 1.36)),
+  box(0.07, 0.06, 0.22, at=(px - 0.24, py1 + 0.07, 1.26)),
+  box(0.07, 0.06, 0.22, at=(px + 0.24, py1 + 0.07, 1.26))
+]) | mat("timber_dark", color=(0.33, 0.22, 0.14), roughness=0.82)
+   | group("porch/frame")
+
+# Porch curved blue-shingled roof shell
+def porch_roof_z(x_val) = 1.02 + 0.62 * arch_prof(min(1.0, abs(x_val - px) / 0.82))
+_porch_grid = [
+  [
+    (px - 0.82 + 1.64 * i / 10, py1 - 0.14 + (py0 - py1 + 0.28) * j / 6, porch_roof_z(px - 0.82 + 1.64 * i / 10))
+    for j in range(7)
+  ]
+  for i in range(11)
+]
+porch_roof = sheet(_porch_grid, t=0.10)
+  | mat("roof_blue_mid", color=(0.28, 0.45, 0.65), roughness=0.62)
+  | group("porch/roof")
+
+porch_ridge = tube([(px, py1 - 0.16, 1.69), (px, py0 + 0.08, 1.69)], r=0.075, segs=8)
+  | mat("roof_blue_dark", color=(0.19, 0.33, 0.51), roughness=0.66)
+  | group("porch/roof")
+
+_pt_tile = box(0.21, 0.25, 0.04) | bevel(all, 0.01) | mat("roof_blue_light", color=(0.38, 0.56, 0.76), roughness=0.58)
+def porch_slope_deg(x_val) = -atan2(porch_roof_z(x_val + 0.04) - porch_roof_z(x_val - 0.04), 0.08) * 180 / pi
+_pt_pos = [(px - 0.66 + 0.22 * ix, py1 + 0.02 + 0.24 * iy, porch_roof_z(px - 0.66 + 0.22 * ix) + 0.056)
+           for ix in range(7) for iy in range(4) if abs(-0.66 + 0.22 * ix) > 0.09]
+_pt_rot = [(0, porch_slope_deg(px - 0.66 + 0.22 * ix), 0)
+           for ix in range(7) for iy in range(4) if abs(-0.66 + 0.22 * ix) > 0.09]
+inst(_pt_tile, at=_pt_pos, rot=_pt_rot, group="porch/roof", name="porch_shingles")
+
+# Porch front-left notice-post / lantern pedestal (matching Front, Left, Right, Details!)
+porch_post_base = box(0.26, 0.24, 0.30, at=(px - pw / 2 - 0.08, py1 + 0.02, 0.15))
+  | bevel(all, 0.02)
+  | mat("stone_dark", color=(0.40, 0.40, 0.42), roughness=0.86)
+  | group("porch/post")
+porch_post_rack = union([
+  box(0.06, 0.06, 0.34, at=(px - pw / 2 - 0.08, py1 + 0.02, 0.46)),
+  box(0.24, 0.05, 0.12, at=(px - pw / 2 - 0.08, py1 + 0.02, 0.54)),
+  box(0.22, 0.05, 0.08, at=(px - pw / 2 - 0.08, py1 + 0.02, 0.38))
+]) | mat("iron_dark", color=(0.28, 0.31, 0.36), metallic=0.55, roughness=0.50)
+   | group("porch/post")
+
+# ============================================================================
+# 9. WINDOWS — ARCHED WINDOWS, LATTICE WINDOWS (PROPERLY CENTERED ROT!) & ATTIC
+# ============================================================================
+def arch_pts_outer(w, h_rect, r_arch) = [(-w/2, 0), (w/2, 0)]
+  + [(r_arch * cos(pi * i / 12), h_rect + r_arch * sin(pi * i / 12)) for i in range(13)]
+def arch_pts_inner(w, h_rect, r_arch) = [(-w/2, 0.04), (w/2, 0.04)]
+  + [(r_arch * cos(pi * i / 10), h_rect + r_arch * sin(pi * i / 10)) for i in range(11)]
+
+def arched_win_frame_y(cx, y_face, z_sill, w=0.96, h_rect=0.46) = union([
+  extrude2d(arch_pts_outer(w, h_rect, w/2), y_face - 0.09, y_face + 0.09, holes=[arch_pts_inner(w - 0.20, h_rect, w/2 - 0.10)], plane="xz") | move(cx, 0, z_sill),
+  box(w + 0.20, 0.24, 0.11, at=(cx, y_face, z_sill - 0.02)),
+  box(0.07, 0.11, h_rect + 0.06, at=(cx, y_face, z_sill + h_rect / 2)),
+  box(w - 0.16, 0.11, 0.07, at=(cx, y_face, z_sill + h_rect - 0.02)),
+  box(w - 0.18, 0.08, 0.05, at=(cx, y_face, z_sill + h_rect * 0.48))
+]) | mat("timber_mid", color=(0.45, 0.31, 0.20), roughness=0.76)
+
+def arched_win_glass_y(cx, y_face, z_sill, w=0.96, h_rect=0.46) = extrude2d(arch_pts_inner(w - 0.16, h_rect, w/2 - 0.08), y_face - 0.03, y_face + 0.03, plane="xz")
+  | move(cx, 0, z_sill)
+  | mat("window_glow", color=(1.0, 0.86, 0.44), emissive=(0.95, 0.70, 0.22), roughness=0.18)
+
+def arched_win_frame_x(x_face, cy, z_sill, w=0.80, h_rect=0.42) = union([
+  extrude2d(arch_pts_outer(w, h_rect, w/2), x_face - 0.09, x_face + 0.09, holes=[arch_pts_inner(w - 0.18, h_rect, w/2 - 0.09)], plane="yz") | move(0, cy, z_sill),
+  box(0.24, w + 0.18, 0.10, at=(x_face, cy, z_sill - 0.02)),
+  box(0.11, 0.06, h_rect + 0.06, at=(x_face, cy, z_sill + h_rect / 2)),
+  box(0.11, w - 0.14, 0.06, at=(x_face, cy, z_sill + h_rect - 0.02)),
+  box(0.08, w - 0.16, 0.05, at=(x_face, cy, z_sill + h_rect * 0.48))
+]) | mat("timber_mid", color=(0.45, 0.31, 0.20), roughness=0.76)
+
+def arched_win_glass_x(x_face, cy, z_sill, w=0.80, h_rect=0.42) = extrude2d(arch_pts_inner(w - 0.14, h_rect, w/2 - 0.07), x_face - 0.03, x_face + 0.03, plane="yz")
+  | move(0, cy, z_sill)
+  | mat("window_glow", color=(1.0, 0.86, 0.44), emissive=(0.95, 0.70, 0.22), roughness=0.18)
+
+# 1) FRONT Upper Hero Arched Window (now 100% unobstructed under front cross-gable!)
+win_arch_f_frame = arched_win_frame_y(cross_x, -wall_hy - 0.05, 1.68, 1.08, 0.48) | group("windows/frames")
+win_arch_f_glass = arched_win_glass_y(cross_x, -wall_hy - 0.04, 1.68, 1.08, 0.48) | group("windows/glass")
+
+# 2) RIGHT (+X) Two Upper Arched Windows
+win_arch_r1_f = arched_win_frame_x(wall_hx + 0.05, -0.76, 1.68, 0.78, 0.40) | group("windows/frames")
+win_arch_r1_g = arched_win_glass_x(wall_hx + 0.04, -0.76, 1.68, 0.78, 0.40) | group("windows/glass")
+win_arch_r2_f = arched_win_frame_x(wall_hx + 0.05,  0.76, 1.68, 0.78, 0.40) | group("windows/frames")
+win_arch_r2_g = arched_win_glass_x(wall_hx + 0.04,  0.76, 1.68, 0.78, 0.40) | group("windows/glass")
+
+# 3) LEFT (-X) Two Upper Arched Windows flanking chimney
+win_arch_l1_f = arched_win_frame_x(-wall_hx - 0.05, -0.82, 1.68, 0.74, 0.38) | group("windows/frames")
+win_arch_l1_g = arched_win_glass_x(-wall_hx - 0.04, -0.82, 1.68, 0.74, 0.38) | group("windows/glass")
+win_arch_l2_f = arched_win_frame_x(-wall_hx - 0.05,  1.02, 1.68, 0.68, 0.36) | group("windows/frames")
+win_arch_l2_g = arched_win_glass_x(-wall_hx - 0.04,  1.02, 1.68, 0.68, 0.36) | group("windows/glass")
+
+# Reusable Lattice Window — ALWAYS rot() BEFORE move() so lattice bars stay centered in panes!
+def lattice_win_frame_y(cx, y_face, z_mid, w=1.22, h=0.64, shutter_w=0.22) = union([
+  box(w + 0.14, 0.22, 0.12, at=(cx, y_face, z_mid + h / 2)),
+  box(w + 0.16, 0.22, 0.12, at=(cx, y_face, z_mid - h / 2)),
+  box(0.11, 0.18, h, at=(cx - w / 2, y_face, z_mid)),
+  box(0.11, 0.18, h, at=(cx + w / 2, y_face, z_mid)),
+  box(0.07, 0.14, h - 0.08, at=(cx, y_face, z_mid)),
+  # Left & right decorative wooden shutter panels
+  box(shutter_w, 0.12, h - 0.10, at=(cx - w / 2 + 0.06 + shutter_w / 2, y_face, z_mid)),
+  box(shutter_w, 0.12, h - 0.10, at=(cx + w / 2 - 0.06 - shutter_w / 2, y_face, z_mid)),
+  # Crisp diamond lattice cross-bars centered cleanly on both panes!
+  box(0.028, 0.09, h * 0.90) | rot(0,  38, 0) | move(cx - 0.18, y_face, z_mid),
+  box(0.028, 0.09, h * 0.90) | rot(0, -38, 0) | move(cx - 0.18, y_face, z_mid),
+  box(0.028, 0.09, h * 0.90) | rot(0,  38, 0) | move(cx + 0.18, y_face, z_mid),
+  box(0.028, 0.09, h * 0.90) | rot(0, -38, 0) | move(cx + 0.18, y_face, z_mid)
+]) | mat("timber_mid", color=(0.45, 0.31, 0.20), roughness=0.78)
+
+def lattice_win_glass_y(cx, y_face, z_mid, w=0.72, h=0.52) = box(w, 0.06, h, at=(cx, y_face, z_mid))
+  | mat("window_glow", color=(1.0, 0.85, 0.42), emissive=(0.95, 0.68, 0.20), roughness=0.20)
+
+def lattice_win_frame_x(x_face, cy, z_mid, w=0.78, h=0.58) = union([
+  box(0.22, w + 0.14, 0.11, at=(x_face, cy, z_mid + h / 2)),
+  box(0.22, w + 0.16, 0.11, at=(x_face, cy, z_mid - h / 2)),
+  box(0.18, 0.10, h, at=(x_face, cy - w / 2, z_mid)),
+  box(0.18, 0.10, h, at=(x_face, cy + w / 2, z_mid)),
+  box(0.14, 0.06, h - 0.08, at=(x_face, cy, z_mid)),
+  box(0.09, 0.028, h * 0.90) | rot( 38, 0, 0) | move(x_face, cy - 0.17, z_mid),
+  box(0.09, 0.028, h * 0.90) | rot(-38, 0, 0) | move(x_face, cy - 0.17, z_mid),
+  box(0.09, 0.028, h * 0.90) | rot( 38, 0, 0) | move(x_face, cy + 0.17, z_mid),
+  box(0.09, 0.028, h * 0.90) | rot(-38, 0, 0) | move(x_face, cy + 0.17, z_mid)
+]) | mat("timber_mid", color=(0.45, 0.31, 0.20), roughness=0.78)
+
+def lattice_win_glass_x(x_face, cy, z_mid, w=0.68, h=0.48) = box(0.06, w, h, at=(x_face, cy, z_mid))
+  | mat("window_glow", color=(1.0, 0.85, 0.42), emissive=(0.95, 0.68, 0.20), roughness=0.20)
+
+# Front Ground Lattice Window + carved dark shutter emblems (matching details.png!)
+win_lat_f_f = lattice_win_frame_y(cross_x, -wall_hy - 0.04, 0.72, 1.32, 0.64, 0.24) | group("windows/frames")
+win_lat_f_g = lattice_win_glass_y(cross_x, -wall_hy - 0.02, 0.72, 0.76, 0.52) | group("windows/glass")
+_shutter_mark = torus(0.055, 0.014, segs=12, rings=6) | rot(90, 0, 0) | mat("timber_dark", color=(0.28, 0.18, 0.11), roughness=0.86)
+inst(_shutter_mark, at=[(cross_x - 0.48, -wall_hy - 0.10, 0.72), (cross_x + 0.48, -wall_hy - 0.10, 0.72), (-0.95 - 0.45, wall_hy + 0.10, 0.70), (-0.95 + 0.45, wall_hy + 0.10, 0.70)], group="windows/frames", name="shutter_emblems")
+
+# Rear Ground & Upper Lattice Windows (now 100% unobstructed!)
+win_lat_bg_f = lattice_win_frame_y(-0.95, wall_hy + 0.04, 0.70, 1.24, 0.62, 0.22) | group("windows/frames")
+win_lat_bg_g = lattice_win_glass_y(-0.95, wall_hy + 0.02, 0.70, 0.72, 0.50) | group("windows/glass")
+
+win_lat_bu_f = lattice_win_frame_y(cross_x, wall_hy + 0.06, 2.20, 0.88, 0.56, 0.04) | group("windows/frames")
+win_lat_bu_g = lattice_win_glass_y(cross_x, wall_hy + 0.04, 2.20, 0.76, 0.46) | group("windows/glass")
+
+# Right (+X) Two Ground Lattice Windows
+win_lat_r1_f = lattice_win_frame_x(wall_hx + 0.04, -0.76, 0.70, 0.76, 0.58) | group("windows/frames")
+win_lat_r1_g = lattice_win_glass_x(wall_hx + 0.02, -0.76, 0.70, 0.66, 0.48) | group("windows/glass")
+win_lat_r2_f = lattice_win_frame_x(wall_hx + 0.04,  0.76, 0.70, 0.76, 0.58) | group("windows/frames")
+win_lat_r2_g = lattice_win_glass_x(wall_hx + 0.02,  0.76, 0.70, 0.66, 0.48) | group("windows/glass")
+
+# Left (-X) One Ground Lattice Window
+win_lat_l1_f = lattice_win_frame_x(-wall_hx - 0.04, -0.82, 0.70, 0.72, 0.56) | group("windows/frames")
+win_lat_l1_g = lattice_win_glass_x(-wall_hx - 0.02, -0.82, 0.70, 0.62, 0.46) | group("windows/glass")
+
+# Front Attic Small Square 4-Pane Glowing Window
+win_attic_f = union([
+  box(0.50, 0.16, 0.08, at=(cross_x, -wall_hy - 0.06, 3.28)),
+  box(0.50, 0.16, 0.08, at=(cross_x, -wall_hy - 0.06, 2.94)),
+  box(0.08, 0.16, 0.38, at=(cross_x - 0.22, -wall_hy - 0.06, 3.11)),
+  box(0.08, 0.16, 0.38, at=(cross_x + 0.22, -wall_hy - 0.06, 3.11)),
+  box(0.05, 0.12, 0.34, at=(cross_x, -wall_hy - 0.06, 3.11)),
+  box(0.42, 0.12, 0.05, at=(cross_x, -wall_hy - 0.06, 3.11))
+]) | mat("timber_mid", color=(0.45, 0.31, 0.20), roughness=0.76)
+   | group("windows/frames")
+
+win_attic_g = box(0.38, 0.06, 0.28, at=(cross_x, -wall_hy - 0.04, 3.11))
+  | mat("window_glow", color=(1.0, 0.88, 0.48), emissive=(0.95, 0.72, 0.24), roughness=0.18)
+  | group("windows/glass")

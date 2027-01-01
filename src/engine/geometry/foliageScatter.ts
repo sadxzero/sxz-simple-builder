@@ -712,7 +712,7 @@ export function computeFoliageScatterPlacements(
   }
 
   // -------------------------------------------------------------------------
-  // 2. Bushes (perimeter-hugging Tiny Glade shrubs + tree-base/grove clusters)
+  // 2. Bushes (perimeter-hugging shrubs + tree-base/grove clusters)
   // -------------------------------------------------------------------------
   const bushGrid = new SpatialHash2D(0.55);
   const effBushDensity = p.density * p.bushDensity;

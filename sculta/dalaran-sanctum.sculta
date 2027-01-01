@@ -1,0 +1,735 @@
+# Dalaran Arcane Sanctum — Staggered Two-Wing Edition (8x8 Footprint)
+# Accurate 4-elevation match (FRONT, REAR, LEFT, RIGHT):
+#   - Tall Purple-Domed Main Hall sits cleanly in the FRONT half (Sculta y in [-3.35, +0.45], sxz z in [-0.45, +3.35])
+#   - Lower Golden-Roofed Right Wing shifts cleanly to the REAR half (Sculta y in [-0.65, +3.55], sxz z in [-3.55, +0.65])
+#   - Left Walled Courtyard + Eye-of-Dalaran Gate frames the rear-left side (Sculta y in [-1.05, +3.50])
+#   - Tall Purple Mage Tower sits at the junction (x=+1.56, Sculta y=+1.30, top z=7.46)
+#   - Left Annex & Golden Onion Turret tuck beside the Main Hall rear-left flank (x=-2.65, Sculta y=+0.35, top z=5.88)
+# Coordinate mapping: Sculta (x, y, z) -> sxz (x, z, -y)
+
+# ============================================================================
+# 1. REUSABLE ARCHITECTURAL PROFILES & PROTOTYPES
+# ============================================================================
+
+def gothic_pts(hw, h_rect, h_tip) = [
+  (-hw, 0.0),
+  ( hw, 0.0),
+  ( hw, h_rect),
+  ( hw * 0.90, h_rect + (h_tip - h_rect) * 0.32),
+  ( hw * 0.68, h_rect + (h_tip - h_rect) * 0.62),
+  ( hw * 0.36, h_rect + (h_tip - h_rect) * 0.85),
+  ( 0.0, h_tip),
+  (-hw * 0.36, h_rect + (h_tip - h_rect) * 0.85),
+  (-hw * 0.68, h_rect + (h_tip - h_rect) * 0.62),
+  (-hw * 0.90, h_rect + (h_tip - h_rect) * 0.32),
+  (-hw, h_rect)
+]
+
+def round_arch_2d(hw, h_rect, r_top) = [
+  (-hw, 0.0), (hw, 0.0), (hw, h_rect)
+] + [(r_top * cos(pi * i / 10), h_rect + r_top * sin(pi * i / 10)) for i in range(1, 10)] + [(-hw, h_rect)]
+
+# Faceted glowing arcane crystal sconce
+_cry_shaft = cyl(0.085, 0.24, segs=6, at=(0, 0, 0))
+_cry_top = loft([(0.12, circle2d(0.085, segs=6)), (0.21, circle2d(0.004, segs=6))])
+_cry_bot = loft([(-0.21, circle2d(0.004, segs=6)), (-0.12, circle2d(0.085, segs=6))])
+_cry_gem = union([_cry_shaft, _cry_top, _cry_bot])
+  | mat("crystal_cyan", color=(0.30, 0.88, 1.00), roughness=0.18)
+
+_cry_cap_t = revolve([(0.0, 0.29), (0.025, 0.24), (0.098, 0.14), (0.098, 0.11), (0.0, 0.11)], segs=12)
+_cry_cap_b = revolve([(0.0, -0.11), (0.098, -0.11), (0.098, -0.14), (0.025, -0.24), (0.0, -0.29)], segs=12)
+_cry_caps = union([_cry_cap_t, _cry_cap_b])
+  | mat("gold_ornate", color=(0.86, 0.66, 0.26), metallic=0.65, roughness=0.32)
+
+_cry_sm_gem = _cry_gem | scale(0.62, 0.62, 0.62)
+_cry_sm_caps = _cry_caps | scale(0.62, 0.62, 0.62)
+
+# Large Gothic window (W=0.58, H=0.92, facing -Y)
+_win_frame_lg = extrude2d(gothic_pts(0.29, 0.50, 0.92), -0.09, 0.04, plane="xz")
+  | cut(extrude2d(gothic_pts(0.21, 0.46, 0.81), -0.14, 0.08, plane="xz"))
+  | add(box(0.66, 0.18, 0.07, at=(0, -0.03, 0.02)))
+  | mat("trim_stone", color=(0.84, 0.80, 0.75), roughness=0.78)
+_win_pane_lg_amber = extrude2d(gothic_pts(0.22, 0.46, 0.82), -0.04, 0.02, plane="xz")
+  | mat("glass_amber", color=(1.00, 0.78, 0.34), roughness=0.20)
+_win_pane_lg_dark = extrude2d(gothic_pts(0.22, 0.46, 0.82), -0.04, 0.02, plane="xz")
+  | mat("wood_dark", color=(0.36, 0.25, 0.34), roughness=0.62)
+
+# Medium Gothic window (W=0.44, H=0.72, facing -Y)
+_win_frame_md = extrude2d(gothic_pts(0.22, 0.38, 0.72), -0.08, 0.04, plane="xz")
+  | cut(extrude2d(gothic_pts(0.15, 0.35, 0.63), -0.12, 0.08, plane="xz"))
+  | add(box(0.50, 0.15, 0.06, at=(0, -0.03, 0.02)))
+  | mat("trim_stone", color=(0.84, 0.80, 0.75), roughness=0.78)
+_win_pane_md_amber = extrude2d(gothic_pts(0.16, 0.35, 0.64), -0.04, 0.02, plane="xz")
+  | mat("glass_amber", color=(1.00, 0.78, 0.34), roughness=0.20)
+_win_pane_md_dark = extrude2d(gothic_pts(0.16, 0.35, 0.64), -0.04, 0.02, plane="xz")
+  | mat("wood_dark", color=(0.36, 0.25, 0.34), roughness=0.62)
+
+# Sculpted semicircular Dalaran balcony (projects in -Y, deck at Z=0)
+_bal_r = 0.48
+_bal_bowl_full = revolve([
+  (0.0, -0.34),
+  (0.14, -0.32),
+  (0.28, -0.25),
+  (0.41, -0.14),
+  (_bal_r, -0.04),
+  (_bal_r + 0.03, 0.02),
+  (_bal_r + 0.03, 0.06),
+  (0.0, 0.06)
+], segs=24) | smooth(45)
+_bal_cut_rear = box(1.4, 0.9, 1.2, at=(0, 0.45, 0.0))
+_bal_bowl = _bal_bowl_full | cut(_bal_cut_rear)
+  | mat("trim_stone", color=(0.84, 0.80, 0.75), roughness=0.76)
+
+_bal_gold_rim = arc_tube(center=(0, 0, 0), rx=_bal_r + 0.035, rz=_bal_r + 0.035, start=180, end=360, r=0.028, segs=24)
+  | rot(-90, 0, 0) | move(0, 0, 0.02)
+  | smooth(50) | mat("gold_ornate", color=(0.86, 0.66, 0.26), metallic=0.65, roughness=0.32)
+
+_bal_rail_top = arc_tube(center=(0, 0, 0), rx=_bal_r - 0.01, rz=_bal_r - 0.01, start=180, end=360, r=0.032, segs=24)
+  | rot(-90, 0, 0) | move(0, 0, 0.34)
+_bal_rail_bot = arc_tube(center=(0, 0, 0), rx=_bal_r - 0.01, rz=_bal_r - 0.01, start=180, end=360, r=0.024, segs=24)
+  | rot(-90, 0, 0) | move(0, 0, 0.08)
+_bal_posts = union([
+  cyl(0.022, 0.26, segs=8, at=((_bal_r - 0.01) * cos(pi + pi * i / 10), (_bal_r - 0.01) * sin(pi + pi * i / 10), 0.21))
+  for i in range(11)
+])
+_bal_railing = union([_bal_rail_top, _bal_rail_bot, _bal_posts])
+  | mat("trim_stone", color=(0.86, 0.82, 0.77), roughness=0.75)
+
+# Wall lantern prototype (mounted facing -Y)
+_lant_body = cyl(0.055, 0.14, segs=6, at=(0, -0.09, 0))
+  | mat("glass_amber", color=(1.00, 0.82, 0.38), roughness=0.20)
+_lant_frame = union([
+  box(0.03, 0.12, 0.03, at=(0, -0.04, 0.09)),
+  cone(0.085, 0.01, 0.07, segs=6, at=(0, -0.09, 0.10)),
+  cone(0.01, 0.075, 0.06, segs=6, at=(0, -0.09, -0.10))
+]) | mat("gold_ornate", color=(0.84, 0.64, 0.25), metallic=0.65, roughness=0.34)
+
+# Sweeping Gothic hood arch frame (Main Hall 3rd floor, width=1.42, height=1.22, facing -Y)
+_hood_outer = extrude2d(gothic_pts(0.68, 0.24, 1.20), -0.09, 0.04, plane="xz")
+_hood_inner = extrude2d(gothic_pts(0.57, 0.20, 1.04), -0.14, 0.08, plane="xz")
+_hood_arch_proto = _hood_outer | cut(_hood_inner)
+  | mat("trim_stone", color=(0.85, 0.81, 0.76), roughness=0.76)
+
+# Pierced Gothic stone balustrade segment (width=0.90, height=0.42, along X)
+_balus_top = box(0.92, 0.14, 0.07, at=(0, 0, 0.39)) | bevel(all, 0.015, segs=1)
+_balus_bot = box(0.92, 0.14, 0.06, at=(0, 0, 0.03))
+_balus_bars = union([box(0.045, 0.08, 0.34, at=(-0.40 + 0.16 * i, 0, 0.21)) for i in range(6)])
+_balus_arches = union([
+  arc_tube(center=(-0.32 + 0.16 * i, 0, 0.27), rx=0.075, rz=0.085, start=0, end=180, r=0.022, segs=10)
+  for i in range(5)
+])
+_balus_seg = union([_balus_top, _balus_bot, _balus_bars, _balus_arches])
+  | mat("trim_stone", color=(0.85, 0.81, 0.76), roughness=0.76)
+
+# Arched doorway prototype (facing -Y)
+_door_frame = extrude2d(round_arch_2d(0.42, 0.60, 0.42), -0.10, 0.04, plane="xz")
+  | cut(extrude2d(round_arch_2d(0.32, 0.56, 0.32), -0.14, 0.08, plane="xz"))
+  | mat("trim_stone", color=(0.86, 0.82, 0.78), roughness=0.75)
+_door_leaf = extrude2d(round_arch_2d(0.33, 0.56, 0.33), -0.04, 0.02, plane="xz")
+  | mat("wood_dark", color=(0.35, 0.24, 0.32), roughness=0.72)
+_door_gold = union([
+  arc_tube(center=(0, -0.05, 0.56), rx=0.33, rz=0.33, start=0, end=180, r=0.022, segs=14),
+  box(0.03, 0.04, 0.82, at=(0, -0.05, 0.44))
+]) | mat("gold_ornate", color=(0.86, 0.66, 0.26), metallic=0.65, roughness=0.32)
+
+# ============================================================================
+# 2. CENTRAL MAIN HALL — FRONT HALF (x in [-1.72, +1.52], y in [-3.35, +0.45])
+#    Width = 3.24, Depth = 3.80 -> compact bold domed hall!
+# ============================================================================
+mh_x0 = -1.72
+mh_x1 =  1.52
+mh_cx = (mh_x0 + mh_x1) / 2
+mh_w  = mh_x1 - mh_x0
+mh_y0 = -3.35
+mh_y1 =  0.45
+mh_cy = (mh_y0 + mh_y1) / 2
+mh_d  = mh_y1 - mh_y0
+
+mh_plinth = box(mh_w + 0.16, mh_d + 0.16, 0.24, at=(mh_cx, mh_cy, 0.12))
+  | bevel(top_rim, 0.04, segs=2)
+  | mat("stone_plinth", color=(0.68, 0.64, 0.60), roughness=0.86)
+  | group("hall/foundation")
+
+mh_walls = box(mh_w, mh_d, 3.72, at=(mh_cx, mh_cy, 0.24 + 3.72 / 2))
+  | mat("wall_dalaran", color=(0.91, 0.87, 0.83), roughness=0.82)
+  | group("hall/walls")
+
+mh_belt1 = box(mh_w + 0.14, mh_d + 0.14, 0.12, at=(mh_cx, mh_cy, 1.42))
+  | bevel(all, 0.025, segs=1) | mat("trim_stone", color=(0.84, 0.80, 0.75), roughness=0.76) | group("hall/trim")
+mh_belt2 = box(mh_w + 0.14, mh_d + 0.14, 0.10, at=(mh_cx, mh_cy, 2.54))
+  | bevel(all, 0.02, segs=1) | mat("trim_stone", color=(0.84, 0.80, 0.75), roughness=0.76) | group("hall/trim")
+mh_cornice_sub = box(mh_w + 0.22, mh_d + 0.22, 0.14, at=(mh_cx, mh_cy, 3.92))
+  | bevel(all, 0.025, segs=1) | mat("trim_stone", color=(0.84, 0.80, 0.75), roughness=0.76) | group("hall/trim")
+mh_cornice_top = box(mh_w + 0.40, mh_d + 0.40, 0.18, at=(mh_cx, mh_cy, 4.08))
+  | bevel(all, 0.035, segs=2) | mat("trim_stone", color=(0.86, 0.82, 0.78), roughness=0.74) | group("hall/trim")
+
+# Dentil blocks under main hall cornice
+_dentil = box(0.08, 0.08, 0.08) | mat("trim_stone", color=(0.83, 0.79, 0.74), roughness=0.76)
+_dent_fb = [(mh_x0 - 0.10 + (mh_w + 0.20) * i / 14, mh_y0 - 0.12, 3.84) for i in range(15)]
+         + [(mh_x0 - 0.10 + (mh_w + 0.20) * i / 14, mh_y1 + 0.12, 3.84) for i in range(15)]
+_dent_lr = [(mh_x0 - 0.12, mh_y0 - 0.10 + (mh_d + 0.20) * i / 16, 3.84) for i in range(17)]
+         + [(mh_x1 + 0.12, mh_y0 - 0.10 + (mh_d + 0.20) * i / 16, 3.84) for i in range(17)]
+inst(_dentil, at=_dent_fb + _dent_lr, group="hall/trim", name="mh_dentils")
+
+# 4 Corner pilasters with capitals & cyan crystal sconces
+_pil = box(0.32, 0.32, 3.74) | bevel(vertical, 0.03, segs=1) | mat("trim_stone", color=(0.86, 0.82, 0.78), roughness=0.75)
+_pil_cap = box(0.42, 0.42, 0.18) | bevel(all, 0.03, segs=1) | mat("trim_stone", color=(0.88, 0.84, 0.80), roughness=0.74)
+_mh_corners = [(mh_x0, mh_y0), (mh_x1, mh_y0), (mh_x0, mh_y1), (mh_x1, mh_y1)]
+inst(_pil, at=[(p[0], p[1], 0.24 + 3.74 / 2) for p in _mh_corners], group="hall/pilasters", name="mh_pilasters")
+inst(_pil_cap, at=[(p[0], p[1], 3.84) for p in _mh_corners], group="hall/pilasters", name="mh_pil_caps")
+
+_pil_cry_pts = [
+  (mh_x0, mh_y0 - 0.17, 3.38), (mh_x1, mh_y0 - 0.17, 3.38),
+  (mh_x0, mh_y1 + 0.17, 3.38), (mh_x1, mh_y1 + 0.17, 3.38),
+  (mh_x0 - 0.17, mh_y0, 3.38), (mh_x0 - 0.17, mh_y1, 3.38),
+  (mh_x1 + 0.17, mh_y0, 3.38), (mh_x1 + 0.17, mh_y1, 3.38)
+]
+inst(_cry_sm_gem,  at=_pil_cry_pts, group="hall/crystals", name="mh_pil_crystals")
+inst(_cry_sm_caps, at=_pil_cry_pts, group="hall/crystals", name="mh_pil_cry_caps")
+
+# Main Hall FRONT face (y = mh_y0 = -3.35)
+_mh_f_amber_pts = [(-0.88, mh_y0, 0.28), (0.68, mh_y0, 0.28), (-0.88, mh_y0, 2.74)]
+_mh_f_dark_pts  = [(mh_cx, mh_y0, 1.54), (0.68, mh_y0, 2.74)]
+inst(_win_frame_lg,      at=_mh_f_amber_pts + _mh_f_dark_pts, group="hall/windows", name="mh_win_f_frames")
+inst(_win_pane_lg_amber, at=_mh_f_amber_pts, group="hall/windows", name="mh_win_f_amber")
+inst(_win_pane_lg_dark,  at=_mh_f_dark_pts,  group="hall/windows", name="mh_win_f_dark")
+
+# Main Hall REAR face (y = mh_y1 = +0.45)
+_win_frame_lg_r = _win_frame_lg | rot(0, 0, 180)
+_win_pane_lg_amber_r = _win_pane_lg_amber | rot(0, 0, 180)
+_win_pane_lg_dark_r  = _win_pane_lg_dark  | rot(0, 0, 180)
+_mh_r_amber_pts = [(-0.88, mh_y1, 0.28), (0.68, mh_y1, 0.28), (-0.88, mh_y1, 2.74)]
+_mh_r_dark_pts  = [(mh_cx, mh_y1, 1.54), (0.68, mh_y1, 2.74)]
+inst(_win_frame_lg_r,      at=_mh_r_amber_pts + _mh_r_dark_pts, group="hall/windows", name="mh_win_r_frames")
+inst(_win_pane_lg_amber_r, at=_mh_r_amber_pts, group="hall/windows", name="mh_win_r_amber")
+inst(_win_pane_lg_dark_r,  at=_mh_r_dark_pts,  group="hall/windows", name="mh_win_r_dark")
+
+# Sweeping twin pointed hood arches on Front & Rear 3rd floor
+inst(_hood_arch_proto, at=[(-0.86, mh_y0, 2.54), (0.66, mh_y0, 2.54)], group="hall/arches", name="mh_hoods_f")
+inst(_hood_arch_proto | rot(0, 0, 180), at=[(-0.86, mh_y1, 2.54), (0.66, mh_y1, 2.54)], group="hall/arches", name="mh_hoods_r")
+
+# Hero central cyan crystals on Front & Rear 3rd floor
+inst(_cry_gem,  at=[(mh_cx, mh_y0 - 0.12, 3.44), (mh_cx, mh_y1 + 0.12, 3.44)], group="hall/crystals", name="mh_hero_crystals")
+inst(_cry_caps, at=[(mh_cx, mh_y0 - 0.12, 3.44), (mh_cx, mh_y1 + 0.12, 3.44)], group="hall/crystals", name="mh_hero_cry_caps")
+
+# Main Hall Front & Rear semicircular balconies (3 Front, 3 Rear)
+_mh_bal_f = [(mh_cx, mh_y0, 1.50), (-0.88, mh_y0, 2.70), (0.68, mh_y0, 2.70)]
+_mh_bal_r = [(mh_cx, mh_y1, 1.50), (-0.88, mh_y1, 2.70), (0.68, mh_y1, 2.70)]
+inst(_bal_bowl,     at=_mh_bal_f, group="hall/balconies_f", name="mh_bal_bowl_f")
+inst(_bal_gold_rim, at=_mh_bal_f, group="hall/balconies_f", name="mh_bal_gold_f")
+inst(_bal_railing,  at=_mh_bal_f, group="hall/balconies_f", name="mh_bal_rail_f")
+inst(_bal_bowl     | rot(0, 0, 180), at=_mh_bal_r, group="hall/balconies_r", name="mh_bal_bowl_r")
+inst(_bal_gold_rim | rot(0, 0, 180), at=_mh_bal_r, group="hall/balconies_r", name="mh_bal_gold_r")
+inst(_bal_railing  | rot(0, 0, 180), at=_mh_bal_r, group="hall/balconies_r", name="mh_bal_rail_r")
+
+# Main Hall LEFT face (x = mh_x0, y in [-3.35, +0.45], matching LEFT VIEW right half!)
+_win_frame_lg_l = _win_frame_lg | rot(0, 0, -90)
+_win_pane_lg_amber_l = _win_pane_lg_amber | rot(0, 0, -90)
+_win_pane_lg_dark_l  = _win_pane_lg_dark  | rot(0, 0, -90)
+inst(_win_frame_lg_l,      at=[(mh_x0, -2.58, 0.28), (mh_x0, -2.52, 2.74), (mh_x0, -0.96, 2.74)], group="hall/windows", name="mh_win_l_frames")
+inst(_win_pane_lg_amber_l, at=[(mh_x0, -2.58, 0.28), (mh_x0, -0.96, 2.74)], group="hall/windows", name="mh_win_l_amber")
+inst(_win_pane_lg_dark_l,  at=[(mh_x0, -2.52, 2.74)], group="hall/windows", name="mh_win_l_dark")
+inst(_hood_arch_proto | rot(0, 0, -90), at=[(mh_x0, -2.52, 2.54), (mh_x0, -0.96, 2.54)], group="hall/arches", name="mh_hoods_l")
+inst(_bal_bowl     | rot(0, 0, -90), at=[(mh_x0, -2.52, 2.70), (mh_x0, -0.96, 2.70)], group="hall/balconies_l", name="mh_bal_bowl_l")
+inst(_bal_gold_rim | rot(0, 0, -90), at=[(mh_x0, -2.52, 2.70), (mh_x0, -0.96, 2.70)], group="hall/balconies_l", name="mh_bal_gold_l")
+inst(_bal_railing  | rot(0, 0, -90), at=[(mh_x0, -2.52, 2.70), (mh_x0, -0.96, 2.70)], group="hall/balconies_l", name="mh_bal_rail_l")
+inst(_cry_gem,  at=[(mh_x0 - 0.12, -1.74, 3.44)], group="hall/crystals", name="mh_cry_l")
+inst(_cry_caps, at=[(mh_x0 - 0.12, -1.74, 3.44)], group="hall/crystals", name="mh_cry_cap_l")
+
+# Main Hall RIGHT EXPOSED face (x = mh_x1, y in [-3.35, -0.65], full 2.70u exposed! Matches RIGHT VIEW left half!)
+_win_frame_lg_rt = _win_frame_lg | rot(0, 0, 90)
+_win_pane_lg_amber_rt = _win_pane_lg_amber | rot(0, 0, 90)
+_win_pane_lg_dark_rt  = _win_pane_lg_dark  | rot(0, 0, 90)
+inst(_win_frame_lg_rt,      at=[(mh_x1, -2.58, 0.28), (mh_x1, -1.24, 0.28), (mh_x1, -1.92, 1.54), (mh_x1, -2.58, 2.74)], group="hall/windows", name="mh_win_rt_frames")
+inst(_win_pane_lg_amber_rt, at=[(mh_x1, -2.58, 0.28), (mh_x1, -1.24, 0.28), (mh_x1, -2.58, 2.74)], group="hall/windows", name="mh_win_rt_amber")
+inst(_win_pane_lg_dark_rt,  at=[(mh_x1, -1.92, 1.54)], group="hall/windows", name="mh_win_rt_dark")
+inst(_hood_arch_proto | rot(0, 0, 90), at=[(mh_x1, -2.56, 2.54), (mh_x1, -1.20, 2.54)], group="hall/arches", name="mh_hoods_rt")
+inst(_bal_bowl     | rot(0, 0, 90), at=[(mh_x1, -1.92, 1.50), (mh_x1, -2.58, 2.70)], group="hall/balconies_rt", name="mh_bal_bowl_rt")
+inst(_bal_gold_rim | rot(0, 0, 90), at=[(mh_x1, -1.92, 1.50), (mh_x1, -2.58, 2.70)], group="hall/balconies_rt", name="mh_bal_gold_rt")
+inst(_bal_railing  | rot(0, 0, 90), at=[(mh_x1, -1.92, 1.50), (mh_x1, -2.58, 2.70)], group="hall/balconies_rt", name="mh_bal_rail_rt")
+inst(_cry_gem,  at=[(mh_x1 + 0.12, -1.88, 3.44)], group="hall/crystals", name="mh_cry_rt")
+inst(_cry_caps, at=[(mh_x1 + 0.12, -1.88, 3.44)], group="hall/crystals", name="mh_cry_cap_rt")
+
+# ============================================================================
+# 3. MAIN HALL ROUNDED PURPLE DOME, SINGLE CENTERED CUPOLA & EYE MEDALLION
+# ============================================================================
+# Full rounded cupola-mansard dome silhouette matching FRONT, REAR, LEFT & RIGHT!
+def mh_roof_w(t) = (mh_w + 0.20) * (1.0 - 0.64 * t * t)
+def mh_roof_d(t) = (mh_d + 0.20) * (1.0 - 0.60 * t * t)
+def mh_roof_z(t) = 4.16 + 1.34 * sin(t * pi / 2)
+
+mh_roof_shell = loft([
+  (mh_roof_z(i / 14), rect2d(mh_roof_w(i / 14), mh_roof_d(i / 14), at=(mh_cx, mh_cy), r=0.22 * (1.0 - 0.3 * i / 14), segs=5))
+  for i in range(15)
+]) | smooth(55)
+  | mat("roof_purple", color=(0.54, 0.30, 0.72), roughness=0.66)
+  | group("hall/roof")
+
+mh_roof_eave_gold = box(mh_w + 0.28, mh_d + 0.28, 0.09, at=(mh_cx, mh_cy, 4.19))
+  | bevel(all, 0.02, segs=1) | mat("gold_ornate", color=(0.86, 0.66, 0.26), metallic=0.65, roughness=0.32) | group("hall/roof_gold")
+
+def hip_rib_path(sx, sy) = [
+  (mh_cx + sx * (mh_roof_w(i / 12) / 2 - 0.02), mh_cy + sy * (mh_roof_d(i / 12) / 2 - 0.02), mh_roof_z(i / 12) + 0.02)
+  for i in range(13)
+]
+mh_rib_fl = tube(hip_rib_path(-1, -1), r=0.055, segs=10) | smooth(50) | mat("gold_ornate", color=(0.86, 0.66, 0.26), metallic=0.65, roughness=0.32) | group("hall/roof_gold")
+mh_rib_fr = tube(hip_rib_path( 1, -1), r=0.055, segs=10) | smooth(50) | mat("gold_ornate", color=(0.86, 0.66, 0.26), metallic=0.65, roughness=0.32) | group("hall/roof_gold")
+mh_rib_bl = tube(hip_rib_path(-1,  1), r=0.055, segs=10) | smooth(50) | mat("gold_ornate", color=(0.86, 0.66, 0.26), metallic=0.65, roughness=0.32) | group("hall/roof_gold")
+mh_rib_br = tube(hip_rib_path( 1,  1), r=0.055, segs=10) | smooth(50) | mat("gold_ornate", color=(0.86, 0.66, 0.26), metallic=0.65, roughness=0.32) | group("hall/roof_gold")
+
+# Single bold centered golden cupola crown & spire (matches FRONT, REAR, LEFT, RIGHT!)
+mh_ridge_deck = box(1.24, 1.56, 0.14, at=(mh_cx, mh_cy, 5.52))
+  | bevel(all, 0.04, segs=2) | mat("gold_ornate", color=(0.86, 0.66, 0.26), metallic=0.65, roughness=0.32) | group("hall/roof_gold")
+
+mh_cupola_main = revolve([
+  (0.0, 0.0), (0.62, 0.0), (0.62, 0.08), (0.56, 0.22), (0.40, 0.36), (0.18, 0.45),
+  (0.11, 0.50), (0.125, 0.55), (0.08, 0.60), (0.055, 0.66), (0.022, 1.32), (0.004, 1.40)
+], segs=28) | move(mh_cx, mh_cy, 5.54) | smooth(52)
+  | mat("gold_ornate", color=(0.88, 0.68, 0.28), metallic=0.68, roughness=0.30) | group("hall/roof_gold")
+
+# Small rear-right roof chimney pipe on main hall (visible in FRONT, REAR, LEFT)
+mh_chimney = revolve([
+  (0.0, 0.0), (0.11, 0.0), (0.11, 0.78), (0.145, 0.84), (0.145, 0.90), (0.09, 0.90), (0.09, 0.84), (0.0, 0.84)
+], segs=16) | move(0.76, -0.35, 5.08) | smooth(45)
+  | mat("gold_ornate", color=(0.82, 0.63, 0.26), metallic=0.62, roughness=0.36) | group("hall/roof_gold")
+
+# Iconic Front Circular Golden Eye-of-Dalaran Medallion Dormer (y = mh_y0 = -3.35)
+_eye_y = mh_y0 - 0.02
+_eye_z = 4.82
+_eye_drum = cyl(0.51, 0.74, segs=32) | rot(90, 0, 0) | move(0, 0.32, 0)
+_eye_outer = cyl(0.54, 0.16, segs=32) | rot(90, 0, 0) | cut(cyl(0.42, 0.28, segs=32) | rot(90, 0, 0)) | move(0, -0.04, 0)
+_eye_hood = arc_tube(center=(0, -0.06, 0), rx=0.58, rz=0.58, start=-12, end=192, r=0.055, segs=24)
+_eye_backing = cyl(0.44, 0.12, segs=28) | rot(90, 0, 0) | move(0, -0.02, 0)
+  | mat("glass_amber", color=(1.00, 0.80, 0.32), roughness=0.20)
+_eye_brow = arc_tube(center=(0, -0.09, -0.10), rx=0.36, rz=0.34, start=24, end=156, r=0.040, segs=18)
+_eye_lid_lo = arc_tube(center=(0, -0.09, 0.20), rx=0.34, rz=0.22, start=208, end=332, r=0.036, segs=16)
+_eye_iris = cyl(0.145, 0.07, segs=20) | rot(90, 0, 0) | cut(cyl(0.08, 0.14, segs=20) | rot(90, 0, 0)) | move(0, -0.10, 0.04)
+_eye_rays = union([
+  box(0.045, 0.07, 0.30, at=(-0.15, -0.09, -0.20)) | rot(0,  26, 0),
+  box(0.045, 0.07, 0.30, at=( 0.15, -0.09, -0.20)) | rot(0, -26, 0),
+  box(0.045, 0.07, 0.28, at=( 0.00, -0.09, -0.24))
+])
+eye_medallion_gold = union([_eye_drum, _eye_outer, _eye_hood, _eye_brow, _eye_lid_lo, _eye_iris, _eye_rays])
+  | smooth(45) | move(mh_cx, _eye_y, _eye_z)
+  | mat("gold_ornate", color=(0.88, 0.68, 0.26), metallic=0.68, roughness=0.30) | group("hall/eye_medallion")
+eye_medallion_glow = _eye_backing | move(mh_cx, _eye_y, _eye_z) | group("hall/eye_medallion")
+
+# 3 Left-Slope Pointed Gothic Dormers on Main Roof (central one larger, matching LEFT VIEW!)
+_dorm_sm_gold = extrude2d(gothic_pts(0.24, 0.18, 0.56), -0.26, 0.38, plane="yz")
+  | cut(extrude2d(gothic_pts(0.16, 0.14, 0.44), -0.32, 0.02, plane="yz"))
+  | mat("gold_ornate", color=(0.86, 0.66, 0.26), metallic=0.65, roughness=0.32)
+_dorm_sm_pane = extrude2d(gothic_pts(0.17, 0.14, 0.45), -0.18, 0.04, plane="yz")
+  | mat("wood_dark", color=(0.35, 0.24, 0.33), roughness=0.58)
+
+_dorm_lg_gold = extrude2d(gothic_pts(0.32, 0.24, 0.72), -0.28, 0.40, plane="yz")
+  | cut(extrude2d(gothic_pts(0.22, 0.20, 0.56), -0.34, 0.02, plane="yz"))
+  | mat("gold_ornate", color=(0.86, 0.66, 0.26), metallic=0.65, roughness=0.32)
+_dorm_lg_pane = extrude2d(gothic_pts(0.23, 0.20, 0.57), -0.20, 0.04, plane="yz")
+  | mat("wood_dark", color=(0.35, 0.24, 0.33), roughness=0.58)
+
+inst(_dorm_sm_gold, at=[(mh_x0 + 0.04, -2.55, 4.24), (mh_x0 + 0.04, -0.35, 4.24)], group="hall/dormers", name="mh_dormers_sm_gold")
+inst(_dorm_sm_pane, at=[(mh_x0 + 0.04, -2.55, 4.24), (mh_x0 + 0.04, -0.35, 4.24)], group="hall/dormers", name="mh_dormers_sm_pane")
+inst(_dorm_lg_gold, at=[(mh_x0 - 0.02, mh_cy, 4.24)], group="hall/dormers", name="mh_dormer_ctr_gold")
+inst(_dorm_lg_pane, at=[(mh_x0 - 0.02, mh_cy, 4.24)], group="hall/dormers", name="mh_dormer_ctr_pane")
+
+# ============================================================================
+# 4. RIGHT WING — REAR HALF (x in [+1.52, +3.52], y in [-0.65, +3.55])
+#    Staggered 2.70u behind Main Hall front face -> TWO DISTINCT VOLUMES on LEFT & RIGHT!
+# ============================================================================
+rw_x0 = 1.52
+rw_x1 = 3.52
+rw_cx = (rw_x0 + rw_x1) / 2
+rw_w  = rw_x1 - rw_x0
+rw_y0 = -0.65
+rw_y1 =  3.55
+rw_cy = (rw_y0 + rw_y1) / 2
+rw_d  = rw_y1 - rw_y0
+
+rw_plinth = box(rw_w + 0.16, rw_d + 0.16, 0.22, at=(rw_cx, rw_cy, 0.11))
+  | bevel(top_rim, 0.035, segs=2) | mat("stone_plinth", color=(0.68, 0.64, 0.60), roughness=0.86) | group("wing_r/foundation")
+
+rw_walls = box(rw_w, rw_d, 2.98, at=(rw_cx, rw_cy, 0.22 + 2.98 / 2))
+  | mat("wall_dalaran", color=(0.91, 0.87, 0.83), roughness=0.82) | group("wing_r/walls")
+
+rw_belt1 = box(rw_w + 0.12, rw_d + 0.12, 0.10, at=(rw_cx, rw_cy, 1.24))
+  | bevel(all, 0.02) | mat("trim_stone", color=(0.84, 0.80, 0.75), roughness=0.76) | group("wing_r/trim")
+rw_belt2 = box(rw_w + 0.12, rw_d + 0.12, 0.09, at=(rw_cx, rw_cy, 2.16))
+  | bevel(all, 0.02) | mat("trim_stone", color=(0.84, 0.80, 0.75), roughness=0.76) | group("wing_r/trim")
+rw_cornice = box(rw_w + 0.34, rw_d + 0.34, 0.18, at=(rw_cx, rw_cy, 3.26))
+  | bevel(all, 0.03, segs=2) | mat("trim_stone", color=(0.86, 0.82, 0.78), roughness=0.74) | group("wing_r/trim")
+
+# Right Wing pilasters (both outer RIGHT side AND exposed inner LEFT side seen behind courtyard in LEFT VIEW!)
+_rw_pil = box(0.24, 0.24, 2.98) | bevel(vertical, 0.025, segs=1) | mat("trim_stone", color=(0.86, 0.82, 0.78), roughness=0.75)
+_rw_pil_pts = [
+  (rw_x1, rw_y0, 0.22 + 2.98 / 2),
+  (rw_x1, rw_y1, 0.22 + 2.98 / 2),
+  (rw_x1,  0.75, 0.22 + 2.98 / 2),
+  (rw_x1,  2.15, 0.22 + 2.98 / 2),
+  # Left side of Right Wing (visible behind courtyard on LEFT VIEW!)
+  (rw_x0,  0.75, 0.22 + 2.98 / 2),
+  (rw_x0,  2.15, 0.22 + 2.98 / 2),
+  (rw_x0, rw_y1, 0.22 + 2.98 / 2)
+]
+inst(_rw_pil, at=_rw_pil_pts, group="wing_r/pilasters", name="rw_pilasters")
+
+_rw_cry_pts = [
+  (rw_x1 + 0.13, rw_y0, 2.78), (rw_x1 + 0.13, rw_y1, 2.78),
+  (rw_x1 + 0.13,  0.75, 2.78), (rw_x1 + 0.13,  2.15, 2.78),
+  (rw_x0 - 0.13,  0.75, 2.78), (rw_x0 - 0.13,  2.15, 2.78), (rw_x0 - 0.13, rw_y1, 2.78),
+  (rw_cx, rw_y0 - 0.10, 2.76), (rw_cx, rw_y1 + 0.10, 2.76)
+]
+inst(_cry_sm_gem,  at=_rw_cry_pts, group="wing_r/crystals", name="rw_crystals")
+inst(_cry_sm_caps, at=_rw_cry_pts, group="wing_r/crystals", name="rw_cry_caps")
+
+# Right Wing Front Entry Stairs + Arched Double Door + Lanterns (y = rw_y0 = -0.65)
+rw_stairs = union([
+  box(1.16, 0.44, 0.08, at=(rw_cx, rw_y0 - 0.22, 0.04)),
+  box(1.04, 0.34, 0.08, at=(rw_cx, rw_y0 - 0.17, 0.12)),
+  box(0.94, 0.24, 0.08, at=(rw_cx, rw_y0 - 0.12, 0.20))
+]) | bevel(top_rim, 0.015) | mat("stone_plinth", color=(0.72, 0.68, 0.64), roughness=0.84) | group("wing_r/entry")
+
+inst(_door_frame, at=[(rw_cx, rw_y0, 0.22)], group="wing_r/entry", name="rw_door_f_frame")
+inst(_door_leaf,  at=[(rw_cx, rw_y0, 0.22)], group="wing_r/entry", name="rw_door_f_leaf")
+inst(_door_gold,  at=[(rw_cx, rw_y0, 0.22)], group="wing_r/entry", name="rw_door_f_gold")
+inst(_lant_body,  at=[(rw_cx - 0.52, rw_y0, 0.72), (rw_cx + 0.52, rw_y0, 0.72)], group="wing_r/entry", name="rw_lant_f_glow")
+inst(_lant_frame, at=[(rw_cx - 0.52, rw_y0, 0.72), (rw_cx + 0.52, rw_y0, 0.72)], group="wing_r/entry", name="rw_lant_f_frame")
+
+# Right Wing Front windows
+_rw_f_win_pts = [
+  (rw_cx - 0.52, rw_y0, 1.32), (rw_cx, rw_y0, 1.32), (rw_cx + 0.52, rw_y0, 1.32),
+  (rw_cx - 0.44, rw_y0, 2.24), (rw_cx + 0.44, rw_y0, 2.24)
+]
+inst(_win_frame_md,     at=_rw_f_win_pts, group="wing_r/windows", name="rw_win_f_frames")
+inst(_win_pane_md_dark, at=_rw_f_win_pts, group="wing_r/windows", name="rw_win_f_dark")
+
+_rw_hood = extrude2d(gothic_pts(0.42, 0.18, 0.88), -0.07, 0.03, plane="xz")
+  | cut(extrude2d(gothic_pts(0.34, 0.16, 0.74), -0.12, 0.06, plane="xz"))
+  | mat("trim_stone", color=(0.85, 0.81, 0.76), roughness=0.76)
+inst(_rw_hood, at=[(rw_cx - 0.44, rw_y0, 2.18), (rw_cx + 0.44, rw_y0, 2.18)], group="wing_r/arches", name="rw_hoods_f")
+inst(_rw_hood | rot(0, 0, 180), at=[(rw_cx - 0.44, rw_y1, 2.18), (rw_cx + 0.44, rw_y1, 2.18)], group="wing_r/arches", name="rw_hoods_r")
+inst(_rw_hood | rot(0, 0, 90),  at=[(rw_x1, 0.05, 2.18), (rw_x1, 1.45, 2.18), (rw_x1, 2.85, 2.18)], group="wing_r/arches", name="rw_hoods_rt")
+# Left side Gothic hood arches on Right Wing (clearly visible behind courtyard on LEFT VIEW!)
+inst(_rw_hood | rot(0, 0, -90), at=[(rw_x0, 1.45, 2.18), (rw_x0, 2.85, 2.18)], group="wing_r/arches", name="rw_hoods_l")
+
+# Right Wing Rear windows (3x3 grid matching REAR VIEW)
+_win_frame_md_r = _win_frame_md | rot(0, 0, 180)
+_win_pane_md_amber_r = _win_pane_md_amber | rot(0, 0, 180)
+_win_pane_md_dark_r  = _win_pane_md_dark  | rot(0, 0, 180)
+_rw_r_amber = [
+  (rw_cx - 0.54, rw_y1, 0.30), (rw_cx, rw_y1, 0.30), (rw_cx + 0.54, rw_y1, 0.30),
+  (rw_cx - 0.54, rw_y1, 1.32), (rw_cx, rw_y1, 1.32)
+]
+_rw_r_dark = [
+  (rw_cx + 0.54, rw_y1, 1.32),
+  (rw_cx - 0.44, rw_y1, 2.24), (rw_cx + 0.44, rw_y1, 2.24)
+]
+inst(_win_frame_md_r,      at=_rw_r_amber + _rw_r_dark, group="wing_r/windows", name="rw_win_r_frames")
+inst(_win_pane_md_amber_r, at=_rw_r_amber, group="wing_r/windows", name="rw_win_r_amber")
+inst(_win_pane_md_dark_r,  at=_rw_r_dark,  group="wing_r/windows", name="rw_win_r_dark")
+
+# Right Wing RIGHT Facade (x = rw_x1 = +3.52, 3 crisp bays at y = +0.05, +1.45, +2.85!)
+_door_frame_rt = _door_frame | rot(0, 0, 90)
+_door_leaf_rt  = _door_leaf  | rot(0, 0, 90)
+_door_gold_rt  = _door_gold  | rot(0, 0, 90)
+inst(_door_frame_rt, at=[(rw_x1, 1.45, 0.22), (rw_x1, 2.85, 0.22)], group="wing_r/entry", name="rw_door_rt_frames")
+inst(_door_leaf_rt,  at=[(rw_x1, 1.45, 0.22), (rw_x1, 2.85, 0.22)], group="wing_r/entry", name="rw_door_rt_leaves")
+inst(_door_gold_rt,  at=[(rw_x1, 1.45, 0.22), (rw_x1, 2.85, 0.22)], group="wing_r/entry", name="rw_door_rt_gold")
+
+_win_frame_md_rt = _win_frame_md | rot(0, 0, 90)
+_win_pane_md_amber_rt = _win_pane_md_amber | rot(0, 0, 90)
+_win_pane_md_dark_rt  = _win_pane_md_dark  | rot(0, 0, 90)
+_rw_rt_amber = [(rw_x1, 0.05, 0.30), (rw_x1, -0.18, 1.32), (rw_x1, 1.45, 1.32)]
+_rw_rt_dark  = [(rw_x1, 0.28, 1.32), (rw_x1, 2.62, 1.32), (rw_x1, 3.08, 1.32),
+                (rw_x1, 0.05, 2.24), (rw_x1, 1.45, 2.24), (rw_x1, 2.85, 2.24)]
+inst(_win_frame_md_rt,      at=_rw_rt_amber + _rw_rt_dark, group="wing_r/windows", name="rw_win_rt_frames")
+inst(_win_pane_md_amber_rt, at=_rw_rt_amber, group="wing_r/windows", name="rw_win_rt_amber")
+inst(_win_pane_md_dark_rt,  at=_rw_rt_dark,  group="wing_r/windows", name="rw_win_rt_dark")
+
+# Right Wing LEFT Facade windows (x = rw_x0 = +1.52, visible behind Eye Gate on LEFT VIEW!)
+_win_frame_md_l = _win_frame_md | rot(0, 0, -90)
+_win_pane_md_dark_l = _win_pane_md_dark | rot(0, 0, -90)
+_rw_l_win = [(rw_x0, 1.45, 2.24), (rw_x0, 2.85, 2.24), (rw_x0, 1.45, 1.32), (rw_x0, 2.85, 1.32)]
+inst(_win_frame_md_l,     at=_rw_l_win, group="wing_r/windows", name="rw_win_l_frames")
+inst(_win_pane_md_dark_l, at=_rw_l_win, group="wing_r/windows", name="rw_win_l_dark")
+
+# Right Wing RIGHT balconies (front & rear bays on 3rd floor)
+_rw_bal_rt = [(rw_x1, 0.05, 2.18), (rw_x1, 2.85, 2.18)]
+inst(_bal_bowl     | rot(0, 0, 90), at=_rw_bal_rt, group="wing_r/balconies", name="rw_bal_bowl_rt")
+inst(_bal_gold_rim | rot(0, 0, 90), at=_rw_bal_rt, group="wing_r/balconies", name="rw_bal_gold_rt")
+inst(_bal_railing  | rot(0, 0, 90), at=_rw_bal_rt, group="wing_r/balconies", name="rw_bal_rail_rt")
+
+# Right Wing Two-Tone Roof: Purple Diamond Skirt + Ribbed Golden Barrel Dome
+rw_roof_skirt = loft([
+  (3.34 + 0.42 * i / 6, rect2d((rw_w + 0.22) * (1.0 - 0.12 * i / 6), (rw_d + 0.22) * (1.0 - 0.08 * i / 6), at=(rw_cx, rw_cy), r=0.10, segs=3))
+  for i in range(7)
+]) | smooth(50) | mat("roof_purple", color=(0.54, 0.30, 0.72), roughness=0.66) | group("wing_r/roof")
+
+rw_roof_belt = box(rw_w + 0.04, rw_d + 0.02, 0.09, at=(rw_cx, rw_cy, 3.76))
+  | bevel(all, 0.025, segs=1) | mat("gold_ornate", color=(0.88, 0.68, 0.28), metallic=0.68, roughness=0.30) | group("wing_r/roof_gold")
+
+def rw_dome_w(t) = (rw_w - 0.04) * (1.0 - 0.56 * t * t)
+def rw_dome_d(t) = (rw_d - 0.10) * (1.0 - 0.26 * t * t)
+def rw_dome_z(t) = 3.78 + 0.68 * sin(t * pi / 2)
+
+rw_roof_gold = loft([
+  (rw_dome_z(i / 10), rect2d(rw_dome_w(i / 10), rw_dome_d(i / 10), at=(rw_cx, rw_cy), r=0.12 * (1.0 - 0.4 * i / 10), segs=4))
+  for i in range(11)
+]) | smooth(55) | mat("gold_ornate", color=(0.88, 0.68, 0.28), metallic=0.68, roughness=0.30) | group("wing_r/roof_gold")
+
+def rw_rib_path(py) = [
+  (rw_cx - rw_dome_w(i / 10) / 2, py, rw_dome_z(i / 10) + 0.015) for i in range(11)
+] + [
+  (rw_cx + rw_dome_w((10 - i) / 10) / 2, py, rw_dome_z((10 - i) / 10) + 0.015) for i in range(11)
+]
+rw_dome_ribs = union([
+  tube(rw_rib_path(-0.05 + 0.42 * k), r=0.026, segs=8) for k in range(8)
+]) | smooth(45) | mat("gold_ornate", color=(0.90, 0.70, 0.30), metallic=0.70, roughness=0.28) | group("wing_r/roof_gold")
+
+rw_ridge_cap = box(0.76, 2.86, 0.12, at=(rw_cx, rw_cy, 4.48))
+  | bevel(all, 0.03, segs=2) | mat("gold_ornate", color=(0.88, 0.68, 0.28), metallic=0.68, roughness=0.30) | group("wing_r/roof_gold")
+
+rw_cupola = revolve([
+  (0.0, 0.0), (0.36, 0.0), (0.36, 0.14), (0.30, 0.28), (0.16, 0.36), (0.04, 0.42), (0.02, 0.68), (0.004, 0.74)
+], segs=20) | move(rw_cx, 2.45, 4.52) | smooth(48)
+  | mat("gold_ornate", color=(0.88, 0.68, 0.28), metallic=0.68, roughness=0.30) | group("wing_r/chimneys")
+
+def pipe_stack(px, py, z0, h) = revolve([
+  (0.0, 0.0), (0.12, 0.0), (0.10, 0.14), (0.085, h - 0.16),
+  (0.155, h - 0.06), (0.165, h), (0.09, h), (0.075, h - 0.10), (0.0, h - 0.10)
+], segs=16) | move(px, py, z0) | smooth(45)
+
+rw_pipes = union([
+  pipe_stack(rw_cx + 0.14,  2.95, 4.46, 0.96),
+  pipe_stack(rw_cx - 0.26,  1.88, 4.46, 0.76),
+  pipe_stack(rw_cx + 0.18,  0.88, 4.46, 0.66)
+]) | mat("gold_ornate", color=(0.84, 0.64, 0.26), metallic=0.64, roughness=0.34) | group("wing_r/chimneys")
+
+# ============================================================================
+# 5. TALL SLENDER PURPLE-DOMED MAGE TOWER (cx=+1.56, cy=+1.30, top z=7.48)
+# ============================================================================
+tt_x = 1.56
+tt_y = 1.30
+
+tt_shaft = revolve([
+  (0.0, 3.05), (0.37, 3.05), (0.35, 4.75), (0.41, 4.83), (0.37, 4.94),
+  (0.37, 5.24), (0.45, 5.34), (0.44, 5.78), (0.54, 5.88), (0.54, 5.98), (0.0, 5.98)
+], segs=28) | move(tt_x, tt_y, 0.0) | smooth(50)
+  | mat("wall_dalaran", color=(0.91, 0.87, 0.83), roughness=0.80) | group("towers/tall")
+
+tt_collars = union([
+  torus(0.38, 0.035, segs=24, rings=10) | move(tt_x, tt_y, 4.80),
+  torus(0.42, 0.035, segs=24, rings=10) | move(tt_x, tt_y, 5.28),
+  torus(0.51, 0.045, segs=24, rings=10) | move(tt_x, tt_y, 5.96)
+]) | smooth(50) | mat("gold_ornate", color=(0.88, 0.68, 0.28), metallic=0.68, roughness=0.30) | group("towers/tall")
+
+_tt_slit = box(0.11, 0.14, 0.28) | mat("wood_dark", color=(0.30, 0.22, 0.30), roughness=0.72)
+_tt_slits = union([
+  _tt_slit | rot(0, 0, i * 45) | move(tt_x + 0.42 * cos(2 * pi * i / 8), tt_y + 0.42 * sin(2 * pi * i / 8), 5.56)
+  for i in range(8)
+]) | group("towers/tall")
+
+tt_dome = revolve([
+  (0.0, 5.96), (0.46, 5.96), (0.48, 6.10), (0.46, 6.28), (0.40, 6.46),
+  (0.30, 6.64), (0.18, 6.80), (0.06, 6.92), (0.005, 6.97)
+], segs=28) | move(tt_x, tt_y, 0.0) | smooth(55)
+  | mat("roof_purple", color=(0.56, 0.31, 0.74), roughness=0.64) | group("towers/tall")
+
+tt_spire = revolve([
+  (0.0, 6.92), (0.11, 6.92), (0.08, 7.00), (0.10, 7.06), (0.055, 7.11), (0.022, 7.42), (0.004, 7.52)
+], segs=18) | move(tt_x, tt_y, 0.0) | smooth(50)
+  | mat("gold_ornate", color=(0.88, 0.68, 0.28), metallic=0.68, roughness=0.30) | group("towers/tall")
+
+_petal = extrude2d(gothic_pts(0.11, 0.04, 0.28), -0.03, 0.03, plane="xz")
+  | mat("gold_ornate", color=(0.88, 0.68, 0.28), metallic=0.68, roughness=0.30)
+tt_crown_petals = union([
+  _petal | rot(0, 0, i * 45 + 90) | move(tt_x + 0.47 * cos(2 * pi * i / 8), tt_y + 0.47 * sin(2 * pi * i / 8), 5.96)
+  for i in range(8)
+]) | group("towers/tall")
+
+# ============================================================================
+# 6. LEFT WALLED COURTYARD & ICONIC EYE-OF-DALARAN GATE (y in [-1.05, +3.50])
+#    Eye Gate centered at y = +1.65 (directly in front of Golden Wing on LEFT VIEW!)
+# ============================================================================
+ct_x0 = -3.62
+ct_x1 = -1.72
+ct_y0 = -1.65
+ct_y1 =  3.50
+
+# Courtyard stone pavement terrace (covers full L-shaped garden courtyard!)
+ct_floor_left = box(ct_x1 - ct_x0, ct_y1 - ct_y0, 0.16, at=((ct_x0 + ct_x1) / 2, (ct_y0 + ct_y1) / 2, 0.08))
+  | mat("stone_plinth", color=(0.72, 0.68, 0.64), roughness=0.86) | group("courtyard/floor")
+ct_floor_rear = box(mh_w, ct_y1 - mh_y1, 0.16, at=(mh_cx, (mh_y1 + ct_y1) / 2, 0.08))
+  | mat("stone_plinth", color=(0.72, 0.68, 0.64), roughness=0.86) | group("courtyard/floor")
+
+# Front courtyard wall (y = ct_y0 = -1.65) + balustrade
+ct_wall_f = box(ct_x1 - ct_x0, 0.24, 1.38, at=((ct_x0 + ct_x1) / 2, ct_y0, 0.69))
+  | mat("wall_dalaran", color=(0.89, 0.85, 0.80), roughness=0.84) | group("courtyard/walls")
+ct_ledge_f = box(ct_x1 - ct_x0 + 0.12, 0.34, 0.10, at=((ct_x0 + ct_x1) / 2, ct_y0, 1.40))
+  | bevel(all, 0.02) | mat("trim_stone", color=(0.84, 0.80, 0.75), roughness=0.76) | group("courtyard/walls")
+inst(_balus_seg, at=[(-3.16, ct_y0, 1.44), (-2.24, ct_y0, 1.44)], group="courtyard/balustrade", name="ct_balus_f")
+
+# Rear courtyard wall (y = ct_y1 = +3.50, x from ct_x0 to ct_x1) + balustrade
+ct_wall_r = box(ct_x1 - ct_x0, 0.24, 1.38, at=((ct_x0 + ct_x1) / 2, ct_y1, 0.69))
+  | mat("wall_dalaran", color=(0.89, 0.85, 0.80), roughness=0.84) | group("courtyard/walls")
+ct_ledge_r = box(ct_x1 - ct_x0 + 0.12, 0.34, 0.10, at=((ct_x0 + ct_x1) / 2, ct_y1, 1.40))
+  | bevel(all, 0.02) | mat("trim_stone", color=(0.84, 0.80, 0.75), roughness=0.76) | group("courtyard/walls")
+inst(_balus_seg, at=[(-3.16, ct_y1, 1.44), (-2.24, ct_y1, 1.44)], group="courtyard/balustrade", name="ct_balus_r")
+
+# Left courtyard wall split around the Eye Gate (gate center y = +1.65, clear opening y in [+0.95, +2.35])
+_gate_y = 1.65
+_gate_r = 0.70
+
+ct_wall_lf = box(0.24, 2.62, 1.38, at=(ct_x0, -0.34, 0.69))
+  | mat("wall_dalaran", color=(0.89, 0.85, 0.80), roughness=0.84) | group("courtyard/walls")
+ct_ledge_lf = box(0.34, 2.68, 0.10, at=(ct_x0, -0.34, 1.40))
+  | bevel(all, 0.02) | mat("trim_stone", color=(0.84, 0.80, 0.75), roughness=0.76) | group("courtyard/walls")
+
+ct_wall_lr = box(0.24, 1.18, 1.38, at=(ct_x0, 2.91, 0.69))
+  | mat("wall_dalaran", color=(0.89, 0.85, 0.80), roughness=0.84) | group("courtyard/walls")
+ct_ledge_lr = box(0.34, 1.24, 0.10, at=(ct_x0, 2.91, 1.40))
+  | bevel(all, 0.02) | mat("trim_stone", color=(0.84, 0.80, 0.75), roughness=0.76) | group("courtyard/walls")
+
+_balus_seg_y = _balus_seg | rot(0, 0, 90)
+inst(_balus_seg_y, at=[(ct_x0, -1.12, 1.44), (ct_x0, -0.22, 1.44), (ct_x0, 0.48, 1.44), (ct_x0, 2.92, 1.44)], group="courtyard/balustrade", name="ct_balus_l")
+
+# Corner courtyard piers with sculpted finial caps
+_ct_pier = box(0.36, 0.36, 1.94) | bevel(vertical, 0.03) | mat("trim_stone", color=(0.86, 0.82, 0.78), roughness=0.75)
+_ct_finial = revolve([(0.0, 0.0), (0.14, 0.0), (0.09, 0.08), (0.10, 0.16), (0.04, 0.24), (0.005, 0.30)], segs=16)
+  | smooth(45) | mat("gold_ornate", color=(0.86, 0.66, 0.26), metallic=0.65, roughness=0.32)
+inst(_ct_pier,   at=[(ct_x0, ct_y0, 0.97), (ct_x0, ct_y1, 0.97)], group="courtyard/walls", name="ct_corner_piers")
+inst(_ct_finial, at=[(ct_x0, ct_y0, 1.94), (ct_x0, ct_y1, 1.94)], group="courtyard/walls", name="ct_pier_finials")
+
+# Iconic Left Courtyard Eye-of-Dalaran Portal Archway (x = ct_x0, cy = +1.65)
+gate_piers = union([
+  box(0.34, 0.26, 1.54, at=(ct_x0, _gate_y - _gate_r, 0.77)) | bevel(vertical, 0.03),
+  box(0.34, 0.26, 1.54, at=(ct_x0, _gate_y + _gate_r, 0.77)) | bevel(vertical, 0.03),
+  box(0.42, 0.34, 0.12, at=(ct_x0, _gate_y - _gate_r, 1.54)) | bevel(all, 0.02),
+  box(0.42, 0.34, 0.12, at=(ct_x0, _gate_y + _gate_r, 1.54)) | bevel(all, 0.02)
+]) | mat("trim_stone", color=(0.86, 0.82, 0.78), roughness=0.75) | group("courtyard/eye_gate")
+
+gate_arch_stone = arc_tube(center=(0, 0, 0), rx=_gate_r + 0.05, rz=_gate_r + 0.05, start=0, end=180, r=0.11, segs=24)
+  | rot(0, 0, 90) | move(ct_x0, _gate_y, 1.52)
+  | smooth(50) | mat("trim_stone", color=(0.86, 0.82, 0.78), roughness=0.75) | group("courtyard/eye_gate")
+
+gate_arch_gold = union([
+  arc_tube(center=(0, 0, 0), rx=_gate_r + 0.16, rz=_gate_r + 0.16, start=0, end=180, r=0.046, segs=24) | rot(0, 0, 90) | move(ct_x0, _gate_y, 1.52),
+  arc_tube(center=(0, 0, 0), rx=_gate_r - 0.06, rz=_gate_r - 0.06, start=0, end=180, r=0.036, segs=24) | rot(0, 0, 90) | move(ct_x0, _gate_y, 1.52),
+  arc_tube(center=(0, 0, 0), rx=0.52, rz=0.46, start=18, end=162, r=0.044, segs=18) | rot(0, 0, 90) | move(ct_x0, _gate_y, 1.38),
+  arc_tube(center=(0, 0, 0), rx=0.42, rz=0.30, start=205, end=335, r=0.040, segs=16) | rot(0, 0, 90) | move(ct_x0, _gate_y, 1.98),
+  torus(0.14, 0.038, segs=20, rings=10) | rot(0, 90, 0) | move(ct_x0, _gate_y, 1.72),
+  arc_tube(center=(0, 0, 0), rx=0.28, rz=0.28, start=-30, end=160, r=0.036, segs=14) | rot(0, 0, 90) | move(ct_x0, _gate_y - 0.34, 1.34),
+  arc_tube(center=(0, 0, 0), rx=0.28, rz=0.28, start=20, end=210, r=0.036, segs=14) | rot(0, 0, 90) | move(ct_x0, _gate_y + 0.34, 1.34),
+  box(0.08, 1.32, 0.06, at=(ct_x0, _gate_y, 1.52))
+]) | smooth(45) | mat("gold_ornate", color=(0.88, 0.68, 0.28), metallic=0.68, roughness=0.30) | group("courtyard/eye_gate")
+
+_gate_tymp_pts = [(-0.62, 0.0), (0.62, 0.0)] + [(0.62 * cos(pi * i / 16), 0.62 * sin(pi * i / 16)) for i in range(1, 16)]
+gate_eye_cyan = extrude2d(_gate_tymp_pts, ct_x0 - 0.014, ct_x0 + 0.014, plane="yz")
+  | move(0, _gate_y, 1.52)
+  | mat("crystal_cyan", color=(0.30, 0.88, 1.00), roughness=0.18) | group("courtyard/eye_gate")
+
+# Courtyard inner arched doorway on Right Wing left wall (visible right through the Eye Gate!)
+inst(_door_frame | rot(0, 0, -90), at=[(rw_x0, _gate_y, 0.16)], group="wing_r/entry", name="ct_inner_door_frame")
+inst(_door_leaf  | rot(0, 0, -90), at=[(rw_x0, _gate_y, 0.16)], group="wing_r/entry", name="ct_inner_door_leaf")
+inst(_door_gold  | rot(0, 0, -90), at=[(rw_x0, _gate_y, 0.16)], group="wing_r/entry", name="ct_inner_door_gold")
+
+# ============================================================================
+# 7. LEFT ANNEX & GOLDEN ONION-DOMED TURRET (tucked at y in [-0.70, +0.75])
+#    Matches FRONT left, REAR right, RIGHT between dome & tower, without blocking LEFT Golden Wing!
+# ============================================================================
+an_x0 = -3.26
+an_x1 = -1.72
+an_cx = (an_x0 + an_x1) / 2
+an_w  = an_x1 - an_x0
+an_y0 =  0.04
+an_y1 =  1.08
+an_cy = (an_y0 + an_y1) / 2
+an_d  = an_y1 - an_y0
+
+annex_walls = box(an_w, an_d, 2.78, at=(an_cx, an_cy, 1.39))
+  | mat("wall_dalaran", color=(0.90, 0.86, 0.82), roughness=0.82) | group("annex_l/walls")
+annex_cornice = box(an_w + 0.28, an_d + 0.28, 0.16, at=(an_cx, an_cy, 2.84))
+  | bevel(all, 0.03, segs=2) | mat("trim_stone", color=(0.86, 0.82, 0.78), roughness=0.75) | group("annex_l/trim")
+
+inst(_win_frame_md,     at=[(an_cx - 0.34, an_y0, 1.82), (an_cx + 0.32, an_y0, 1.82)], group="annex_l/windows", name="annex_win_f")
+inst(_win_pane_md_dark, at=[(an_cx - 0.34, an_y0, 1.82), (an_cx + 0.32, an_y0, 1.82)], group="annex_l/windows", name="annex_pane_f")
+inst(_win_frame_md | rot(0, 0, -90),     at=[(an_x0, an_cy - 0.32, 1.82), (an_x0, an_cy + 0.32, 1.82)], group="annex_l/windows", name="annex_win_l")
+inst(_win_pane_md_dark | rot(0, 0, -90), at=[(an_x0, an_cy - 0.32, 1.82), (an_x0, an_cy + 0.32, 1.82)], group="annex_l/windows", name="annex_pane_l")
+
+annex_roof = loft([
+  (2.90 + 0.62 * sin((i / 8) * pi / 2), rect2d((an_w + 0.18) * (1.0 - 0.45 * (i / 8) * (i / 8)), (an_d + 0.18) * (1.0 - 0.45 * (i / 8) * (i / 8)), at=(an_cx, an_cy), r=0.08, segs=3))
+  for i in range(9)
+]) | smooth(50) | mat("roof_purple", color=(0.54, 0.30, 0.72), roughness=0.66) | group("annex_l/roof")
+
+annex_roof_gold = box(an_w + 0.24, an_d + 0.24, 0.08, at=(an_cx, an_cy, 2.94))
+  | bevel(all, 0.02) | mat("gold_ornate", color=(0.86, 0.66, 0.26), metallic=0.65, roughness=0.32) | group("annex_l/roof")
+
+# Left Golden Onion-Domed Turret (cx = -2.65, cy = +0.58, top z = 5.95)
+gt_x = -2.65
+gt_y =  0.58
+
+gt_shaft = revolve([
+  (0.0, 2.85), (0.31, 2.85), (0.29, 4.30), (0.36, 4.40), (0.36, 4.50), (0.0, 4.50)
+], segs=24) | move(gt_x, gt_y, 0.0) | smooth(48)
+  | mat("wall_dalaran", color=(0.91, 0.87, 0.83), roughness=0.80) | group("towers/gold")
+
+_gt_slit = box(0.08, 0.12, 0.20) | mat("wood_dark", color=(0.30, 0.22, 0.30), roughness=0.72)
+_gt_slits = union([
+  _gt_slit | rot(0, 0, i * 60) | move(gt_x + 0.28 * cos(2 * pi * i / 6), gt_y + 0.28 * sin(2 * pi * i / 6), 3.96)
+  for i in range(6)
+]) | group("towers/gold")
+
+gt_dome = revolve([
+  (0.0, 4.48), (0.36, 4.48), (0.45, 4.62), (0.50, 4.78), (0.48, 4.94),
+  (0.40, 5.10), (0.26, 5.24), (0.12, 5.36), (0.06, 5.44),
+  (0.085, 5.50), (0.048, 5.56), (0.020, 5.84), (0.004, 5.95)
+], segs=28) | move(gt_x, gt_y, 0.0) | smooth(55)
+  | mat("gold_ornate", color=(0.88, 0.68, 0.28), metallic=0.68, roughness=0.30) | group("towers/gold")
+
+# ============================================================================
+# 8. STREET MERCHANT CART WITH PURPLE CANOPY (front of Main Hall!)
+# ============================================================================
+cart_x =  0.34
+cart_y = -3.74
+
+_whl_rim = torus(0.19, 0.026, segs=20, rings=8) | rot(90, 0, 0)
+_whl_hub = cyl(0.045, 0.07, segs=12) | rot(90, 0, 0)
+_whl_spokes = union([box(0.022, 0.022, 0.36) | rot(0, i * 45, 0) for i in range(4)])
+_wheel = union([_whl_rim, _whl_hub, _whl_spokes])
+  | mat("wood_dark", color=(0.48, 0.32, 0.22), roughness=0.78)
+
+inst(_wheel, at=[(cart_x - 0.34, cart_y - 0.25, 0.21), (cart_x + 0.34, cart_y - 0.25, 0.21),
+                 (cart_x - 0.34, cart_y + 0.25, 0.21), (cart_x + 0.34, cart_y + 0.25, 0.21)],
+     group="props/cart", name="cart_wheels")
+
+cart_body = union([
+  box(0.94, 0.50, 0.36, at=(cart_x, cart_y, 0.42)) | bevel(all, 0.025, segs=1),
+  box(1.04, 0.58, 0.05, at=(cart_x, cart_y, 0.62)) | bevel(all, 0.015),
+  cyl(0.024, 0.56, segs=10, at=(cart_x - 0.44, cart_y - 0.22, 0.90)),
+  cyl(0.024, 0.56, segs=10, at=(cart_x + 0.44, cart_y - 0.22, 0.90)),
+  cyl(0.024, 0.56, segs=10, at=(cart_x - 0.44, cart_y + 0.22, 0.90)),
+  cyl(0.024, 0.56, segs=10, at=(cart_x + 0.44, cart_y + 0.22, 0.90)),
+  cyl(0.020, 0.34, segs=8) | rot(0, 90, 0) | move(cart_x + 0.62, cart_y - 0.16, 0.46),
+  cyl(0.020, 0.34, segs=8) | rot(0, 90, 0) | move(cart_x + 0.62, cart_y + 0.16, 0.46)
+]) | mat("wood_dark", color=(0.50, 0.34, 0.24), roughness=0.76) | group("props/cart")
+
+cart_canopy = loft([
+  (1.10, rect2d(1.16, 0.70, at=(cart_x, cart_y), r=0.06, segs=3)),
+  (1.18, rect2d(1.10, 0.66, at=(cart_x, cart_y), r=0.06, segs=3)),
+  (1.30, rect2d(0.84, 0.48, at=(cart_x, cart_y), r=0.08, segs=3)),
+  (1.40, rect2d(0.36, 0.18, at=(cart_x, cart_y), r=0.05, segs=3)),
+  (1.44, rect2d(0.08, 0.05, at=(cart_x, cart_y), r=0.02, segs=3))
+]) | smooth(50) | mat("accent_canopy", color=(0.66, 0.24, 0.72), roughness=0.76) | group("props/cart")
+
+cart_gold_trim = union([
+  box(1.18, 0.72, 0.035, at=(cart_x, cart_y, 1.12)) | bevel(all, 0.01),
+  revolve([(0.0, 1.43), (0.05, 1.47), (0.03, 1.54), (0.005, 1.59)], segs=12) | move(cart_x, cart_y, 0.0)
+]) | mat("gold_ornate", color=(0.88, 0.68, 0.28), metallic=0.68, roughness=0.30) | group("props/cart")
+
+cart_potions = union([
+  sphere(0.045, segs=12, rings=8) | move(cart_x - 0.22, cart_y - 0.10, 0.69),
+  sphere(0.038, segs=12, rings=8) | move(cart_x - 0.10, cart_y - 0.12, 0.68),
+  cyl(0.035, 0.10, segs=10, at=(cart_x + 0.16, cart_y - 0.10, 0.70))
+]) | mat("crystal_cyan", color=(0.30, 0.88, 1.00), roughness=0.18) | group("props/cart")
+
+cart_lantern = sphere(0.055, segs=12, rings=8) | move(cart_x - 0.36, cart_y - 0.18, 1.02)
+  | mat("glass_amber", color=(1.00, 0.82, 0.36), roughness=0.20) | group("props/cart")

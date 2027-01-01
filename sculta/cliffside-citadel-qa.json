@@ -1,0 +1,743 @@
+{
+  "summary": {
+    "engine": "sxz-node-glb-pipeline (zero-python)",
+    "input_glb": "exports/cliffside-citadel_raw.glb",
+    "modules": 19,
+    "leaves_covered": 193,
+    "raw_draw_calls": 193,
+    "batched_draw_calls": 49,
+    "draw_call_reduction_pct": 74.6,
+    "full_triangles": 26576,
+    "full_bytes": 911188,
+    "lods": {
+      "lod1": {
+        "triangles": 14236,
+        "tri_reduction_pct": 46.4,
+        "bytes": 599524,
+        "byte_reduction_pct": 34.2
+      },
+      "lod2": {
+        "triangles": 8814,
+        "tri_reduction_pct": 66.8,
+        "bytes": 422628,
+        "byte_reduction_pct": 53.6
+      }
+    },
+    "watertight_modules": 19,
+    "total_open_edges": 0,
+    "total_non_manifold_edges": 0,
+    "floating_modules": [],
+    "timings_ms": {
+      "simplify_qem": 133.27,
+      "inter_module_contact_qa": 0.26,
+      "total_pipeline": 468.86
+    }
+  },
+  "modules": [
+    {
+      "id": "cliff_central",
+      "rawDrawCalls": 4,
+      "batchedDrawCalls": 2,
+      "triangles": 2780,
+      "bytes": 79964,
+      "watertight": true,
+      "open_edges": 0,
+      "non_manifold_edges": 0,
+      "volume": 86.9328,
+      "area": 154.0523,
+      "lods": {
+        "lod1": {
+          "emitted": true,
+          "tris": 1390,
+          "reduction_pct": 50,
+          "bytes": 46072,
+          "ms": 20.49
+        },
+        "lod2": {
+          "emitted": true,
+          "tris": 778,
+          "reduction_pct": 72,
+          "bytes": 29464,
+          "ms": 9.33
+        }
+      }
+    },
+    {
+      "id": "cliff_west_crag",
+      "rawDrawCalls": 2,
+      "batchedDrawCalls": 2,
+      "triangles": 964,
+      "bytes": 28152,
+      "watertight": true,
+      "open_edges": 0,
+      "non_manifold_edges": 0,
+      "volume": 14.3877,
+      "area": 39.5884,
+      "lods": {
+        "lod1": {
+          "emitted": true,
+          "tris": 516,
+          "reduction_pct": 46.5,
+          "bytes": 17480,
+          "ms": 2.34
+        },
+        "lod2": {
+          "emitted": true,
+          "tris": 318,
+          "reduction_pct": 67,
+          "bytes": 12300,
+          "ms": 3.32
+        }
+      }
+    },
+    {
+      "id": "cliff_foreground_hill",
+      "rawDrawCalls": 2,
+      "batchedDrawCalls": 2,
+      "triangles": 812,
+      "bytes": 25176,
+      "watertight": true,
+      "open_edges": 0,
+      "non_manifold_edges": 0,
+      "volume": 7.6492,
+      "area": 42.2457,
+      "lods": {
+        "lod1": {
+          "emitted": true,
+          "tris": 406,
+          "reduction_pct": 50,
+          "bytes": 15088,
+          "ms": 1.76
+        },
+        "lod2": {
+          "emitted": true,
+          "tris": 226,
+          "reduction_pct": 72.2,
+          "bytes": 10136,
+          "ms": 2.72
+        }
+      }
+    },
+    {
+      "id": "cliff_sea_stack",
+      "rawDrawCalls": 3,
+      "batchedDrawCalls": 3,
+      "triangles": 416,
+      "bytes": 16316,
+      "watertight": true,
+      "open_edges": 0,
+      "non_manifold_edges": 0,
+      "volume": 2.8131,
+      "area": 18.0874,
+      "lods": {
+        "lod1": {
+          "emitted": true,
+          "tris": 278,
+          "reduction_pct": 33.2,
+          "bytes": 12876,
+          "ms": 1.31
+        },
+        "lod2": {
+          "emitted": true,
+          "tris": 216,
+          "reduction_pct": 48.1,
+          "bytes": 11184,
+          "ms": 0.59
+        }
+      }
+    },
+    {
+      "id": "hero_keep_body",
+      "rawDrawCalls": 24,
+      "batchedDrawCalls": 4,
+      "triangles": 2620,
+      "bytes": 99816,
+      "watertight": true,
+      "open_edges": 0,
+      "non_manifold_edges": 0,
+      "volume": 12.8542,
+      "area": 73.3618,
+      "lods": {
+        "lod1": {
+          "emitted": true,
+          "tris": 1314,
+          "reduction_pct": 49.8,
+          "bytes": 61476,
+          "ms": 5.2
+        },
+        "lod2": {
+          "emitted": true,
+          "tris": 736,
+          "reduction_pct": 71.9,
+          "bytes": 41152,
+          "ms": 7.03
+        }
+      }
+    },
+    {
+      "id": "hero_keep_turrets",
+      "rawDrawCalls": 12,
+      "batchedDrawCalls": 3,
+      "triangles": 3586,
+      "bytes": 94720,
+      "watertight": true,
+      "open_edges": 0,
+      "non_manifold_edges": 0,
+      "volume": 2.031,
+      "area": 19.5974,
+      "lods": {
+        "lod1": {
+          "emitted": true,
+          "tris": 1792,
+          "reduction_pct": 50,
+          "bytes": 70228,
+          "ms": 7.81
+        },
+        "lod2": {
+          "emitted": true,
+          "tris": 1002,
+          "reduction_pct": 72.1,
+          "bytes": 42728,
+          "ms": 8.78
+        }
+      }
+    },
+    {
+      "id": "hero_keep_spires",
+      "rawDrawCalls": 22,
+      "batchedDrawCalls": 4,
+      "triangles": 1288,
+      "bytes": 50608,
+      "watertight": true,
+      "open_edges": 0,
+      "non_manifold_edges": 0,
+      "volume": 2.4792,
+      "area": 25.2274,
+      "lods": {
+        "lod1": {
+          "emitted": true,
+          "tris": 650,
+          "reduction_pct": 49.5,
+          "bytes": 33728,
+          "ms": 2.45
+        },
+        "lod2": {
+          "emitted": true,
+          "tris": 366,
+          "reduction_pct": 71.6,
+          "bytes": 22756,
+          "ms": 5.93
+        }
+      }
+    },
+    {
+      "id": "sky_bridge",
+      "rawDrawCalls": 1,
+      "batchedDrawCalls": 1,
+      "triangles": 416,
+      "bytes": 18416,
+      "watertight": true,
+      "open_edges": 0,
+      "non_manifold_edges": 0,
+      "volume": 0.0622,
+      "area": 1.7049,
+      "lods": {
+        "lod1": {
+          "emitted": true,
+          "tris": 208,
+          "reduction_pct": 50,
+          "bytes": 9880,
+          "ms": 1.33
+        },
+        "lod2": {
+          "emitted": true,
+          "tris": 116,
+          "reduction_pct": 72.1,
+          "bytes": 6592,
+          "ms": 1.54
+        }
+      }
+    },
+    {
+      "id": "east_keep_tower",
+      "rawDrawCalls": 22,
+      "batchedDrawCalls": 4,
+      "triangles": 3804,
+      "bytes": 129968,
+      "watertight": true,
+      "open_edges": 0,
+      "non_manifold_edges": 0,
+      "volume": 8.4429,
+      "area": 49.1547,
+      "lods": {
+        "lod1": {
+          "emitted": true,
+          "tris": 1902,
+          "reduction_pct": 50,
+          "bytes": 80516,
+          "ms": 7.31
+        },
+        "lod2": {
+          "emitted": true,
+          "tris": 1064,
+          "reduction_pct": 72,
+          "bytes": 53208,
+          "ms": 10.87
+        }
+      }
+    },
+    {
+      "id": "east_manor_terrace",
+      "rawDrawCalls": 38,
+      "batchedDrawCalls": 5,
+      "triangles": 2238,
+      "bytes": 81784,
+      "watertight": true,
+      "open_edges": 0,
+      "non_manifold_edges": 0,
+      "volume": 8.9165,
+      "area": 68.0179,
+      "lods": {
+        "lod1": {
+          "emitted": true,
+          "tris": 1158,
+          "reduction_pct": 48.3,
+          "bytes": 50540,
+          "ms": 3.37
+        },
+        "lod2": {
+          "emitted": true,
+          "tris": 690,
+          "reduction_pct": 69.2,
+          "bytes": 38320,
+          "ms": 5.12
+        }
+      }
+    },
+    {
+      "id": "east_curtain_walls",
+      "rawDrawCalls": 5,
+      "batchedDrawCalls": 2,
+      "triangles": 694,
+      "bytes": 29360,
+      "watertight": true,
+      "open_edges": 0,
+      "non_manifold_edges": 0,
+      "volume": 2.9185,
+      "area": 20.7788,
+      "lods": {
+        "lod1": {
+          "emitted": true,
+          "tris": 346,
+          "reduction_pct": 50.1,
+          "bytes": 17944,
+          "ms": 1.14
+        },
+        "lod2": {
+          "emitted": true,
+          "tris": 198,
+          "reduction_pct": 71.5,
+          "bytes": 11240,
+          "ms": 1.66
+        }
+      }
+    },
+    {
+      "id": "west_outpost_keep",
+      "rawDrawCalls": 12,
+      "batchedDrawCalls": 4,
+      "triangles": 1858,
+      "bytes": 57900,
+      "watertight": true,
+      "open_edges": 0,
+      "non_manifold_edges": 0,
+      "volume": 5.6039,
+      "area": 32.9055,
+      "lods": {
+        "lod1": {
+          "emitted": true,
+          "tris": 928,
+          "reduction_pct": 50.1,
+          "bytes": 36844,
+          "ms": 3.02
+        },
+        "lod2": {
+          "emitted": true,
+          "tris": 520,
+          "reduction_pct": 72,
+          "bytes": 24844,
+          "ms": 3.91
+        }
+      }
+    },
+    {
+      "id": "chasm_upper_bridge",
+      "rawDrawCalls": 2,
+      "batchedDrawCalls": 2,
+      "triangles": 252,
+      "bytes": 11480,
+      "watertight": true,
+      "open_edges": 0,
+      "non_manifold_edges": 0,
+      "volume": 0.7392,
+      "area": 8.6279,
+      "lods": {
+        "lod1": {
+          "emitted": true,
+          "tris": 176,
+          "reduction_pct": 30.2,
+          "bytes": 8608,
+          "ms": 0.24
+        },
+        "lod2": {
+          "emitted": true,
+          "tris": 148,
+          "reduction_pct": 41.3,
+          "bytes": 7476,
+          "ms": 0.29
+        }
+      }
+    },
+    {
+      "id": "chasm_scaffolding",
+      "rawDrawCalls": 1,
+      "batchedDrawCalls": 1,
+      "triangles": 1270,
+      "bytes": 47440,
+      "watertight": true,
+      "open_edges": 0,
+      "non_manifold_edges": 0,
+      "volume": 0.0577,
+      "area": 4.3812,
+      "lods": {
+        "lod1": {
+          "emitted": false,
+          "tris": 1270,
+          "reduction_pct": 0,
+          "bytes": 47440,
+          "ms": 0
+        },
+        "lod2": {
+          "emitted": false,
+          "tris": 1270,
+          "reduction_pct": 0,
+          "bytes": 47440,
+          "ms": 0
+        }
+      }
+    },
+    {
+      "id": "chasm_lower_bridge",
+      "rawDrawCalls": 1,
+      "batchedDrawCalls": 1,
+      "triangles": 178,
+      "bytes": 8352,
+      "watertight": true,
+      "open_edges": 0,
+      "non_manifold_edges": 0,
+      "volume": 1.7053,
+      "area": 12.8266,
+      "lods": {
+        "lod1": {
+          "emitted": true,
+          "tris": 88,
+          "reduction_pct": 50.6,
+          "bytes": 5036,
+          "ms": 0.34
+        },
+        "lod2": {
+          "emitted": true,
+          "tris": 50,
+          "reduction_pct": 71.9,
+          "bytes": 3752,
+          "ms": 0.42
+        }
+      }
+    },
+    {
+      "id": "west_bell_tower",
+      "rawDrawCalls": 3,
+      "batchedDrawCalls": 3,
+      "triangles": 2114,
+      "bytes": 72080,
+      "watertight": true,
+      "open_edges": 0,
+      "non_manifold_edges": 0,
+      "volume": 2.325,
+      "area": 27.222,
+      "lods": {
+        "lod1": {
+          "emitted": true,
+          "tris": 1062,
+          "reduction_pct": 49.8,
+          "bytes": 42088,
+          "ms": 3.78
+        },
+        "lod2": {
+          "emitted": true,
+          "tris": 598,
+          "reduction_pct": 71.7,
+          "bytes": 28136,
+          "ms": 5.64
+        }
+      }
+    },
+    {
+      "id": "west_five_arch_viaduct",
+      "rawDrawCalls": 1,
+      "batchedDrawCalls": 1,
+      "triangles": 504,
+      "bytes": 18824,
+      "watertight": true,
+      "open_edges": 0,
+      "non_manifold_edges": 0,
+      "volume": 1.4042,
+      "area": 20.9915,
+      "lods": {
+        "lod1": {
+          "emitted": true,
+          "tris": 252,
+          "reduction_pct": 50,
+          "bytes": 12136,
+          "ms": 0.77
+        },
+        "lod2": {
+          "emitted": true,
+          "tris": 140,
+          "reduction_pct": 72.2,
+          "bytes": 6976,
+          "ms": 1.21
+        }
+      }
+    },
+    {
+      "id": "east_ruined_viaduct",
+      "rawDrawCalls": 1,
+      "batchedDrawCalls": 1,
+      "triangles": 394,
+      "bytes": 15392,
+      "watertight": true,
+      "open_edges": 0,
+      "non_manifold_edges": 0,
+      "volume": 0.8778,
+      "area": 12.9963,
+      "lods": {
+        "lod1": {
+          "emitted": true,
+          "tris": 196,
+          "reduction_pct": 50.3,
+          "bytes": 10564,
+          "ms": 1
+        },
+        "lod2": {
+          "emitted": true,
+          "tris": 110,
+          "reduction_pct": 72.1,
+          "bytes": 5748,
+          "ms": 0.83
+        }
+      }
+    },
+    {
+      "id": "hamlet_cottages",
+      "rawDrawCalls": 37,
+      "batchedDrawCalls": 4,
+      "triangles": 388,
+      "bytes": 25440,
+      "watertight": true,
+      "open_edges": 0,
+      "non_manifold_edges": 0,
+      "volume": 1.1217,
+      "area": 20.8459,
+      "lods": {
+        "lod1": {
+          "emitted": true,
+          "tris": 304,
+          "reduction_pct": 21.6,
+          "bytes": 20980,
+          "ms": 0.2
+        },
+        "lod2": {
+          "emitted": true,
+          "tris": 268,
+          "reduction_pct": 30.9,
+          "bytes": 19176,
+          "ms": 0.22
+        }
+      }
+    }
+  ],
+  "contacts": [
+    {
+      "id": "cliff_central",
+      "grounded": true,
+      "min_y": 0,
+      "nearest_module": "cliff_west_crag",
+      "min_gap": 0,
+      "touching_count": 12,
+      "floating_warning": false
+    },
+    {
+      "id": "cliff_west_crag",
+      "grounded": true,
+      "min_y": 0,
+      "nearest_module": "cliff_central",
+      "min_gap": 0,
+      "touching_count": 8,
+      "floating_warning": false
+    },
+    {
+      "id": "cliff_foreground_hill",
+      "grounded": true,
+      "min_y": 0,
+      "nearest_module": "cliff_central",
+      "min_gap": 0,
+      "touching_count": 4,
+      "floating_warning": false
+    },
+    {
+      "id": "cliff_sea_stack",
+      "grounded": true,
+      "min_y": 0,
+      "nearest_module": "cliff_central",
+      "min_gap": 0,
+      "touching_count": 4,
+      "floating_warning": false
+    },
+    {
+      "id": "hero_keep_body",
+      "grounded": false,
+      "min_y": 4.22,
+      "nearest_module": "cliff_central",
+      "min_gap": 0,
+      "touching_count": 6,
+      "floating_warning": false
+    },
+    {
+      "id": "hero_keep_turrets",
+      "grounded": false,
+      "min_y": 4.22,
+      "nearest_module": "cliff_central",
+      "min_gap": 0,
+      "touching_count": 6,
+      "floating_warning": false
+    },
+    {
+      "id": "hero_keep_spires",
+      "grounded": false,
+      "min_y": 7.61,
+      "nearest_module": "hero_keep_body",
+      "min_gap": 0,
+      "touching_count": 4,
+      "floating_warning": false
+    },
+    {
+      "id": "sky_bridge",
+      "grounded": false,
+      "min_y": 7.45,
+      "nearest_module": "hero_keep_body",
+      "min_gap": 0,
+      "touching_count": 4,
+      "floating_warning": false
+    },
+    {
+      "id": "east_keep_tower",
+      "grounded": false,
+      "min_y": 4.22,
+      "nearest_module": "cliff_central",
+      "min_gap": 0,
+      "touching_count": 7,
+      "floating_warning": false
+    },
+    {
+      "id": "east_manor_terrace",
+      "grounded": false,
+      "min_y": 2.88,
+      "nearest_module": "cliff_central",
+      "min_gap": 0,
+      "touching_count": 4,
+      "floating_warning": false
+    },
+    {
+      "id": "east_curtain_walls",
+      "grounded": false,
+      "min_y": 2.08,
+      "nearest_module": "cliff_central",
+      "min_gap": 0,
+      "touching_count": 4,
+      "floating_warning": false
+    },
+    {
+      "id": "west_outpost_keep",
+      "grounded": false,
+      "min_y": 2.585,
+      "nearest_module": "cliff_west_crag",
+      "min_gap": 0,
+      "touching_count": 3,
+      "floating_warning": false
+    },
+    {
+      "id": "chasm_upper_bridge",
+      "grounded": false,
+      "min_y": 2.7,
+      "nearest_module": "cliff_central",
+      "min_gap": 0,
+      "touching_count": 6,
+      "floating_warning": false
+    },
+    {
+      "id": "chasm_scaffolding",
+      "grounded": false,
+      "min_y": 1.56,
+      "nearest_module": "cliff_central",
+      "min_gap": 0,
+      "touching_count": 5,
+      "floating_warning": false
+    },
+    {
+      "id": "chasm_lower_bridge",
+      "grounded": true,
+      "min_y": 0,
+      "nearest_module": "cliff_central",
+      "min_gap": 0,
+      "touching_count": 5,
+      "floating_warning": false
+    },
+    {
+      "id": "west_bell_tower",
+      "grounded": true,
+      "min_y": 0,
+      "nearest_module": "west_five_arch_viaduct",
+      "min_gap": 0,
+      "touching_count": 1,
+      "floating_warning": false
+    },
+    {
+      "id": "west_five_arch_viaduct",
+      "grounded": true,
+      "min_y": 0,
+      "nearest_module": "cliff_west_crag",
+      "min_gap": 0,
+      "touching_count": 2,
+      "floating_warning": false
+    },
+    {
+      "id": "east_ruined_viaduct",
+      "grounded": true,
+      "min_y": 0,
+      "nearest_module": "cliff_sea_stack",
+      "min_gap": 0,
+      "touching_count": 1,
+      "floating_warning": false
+    },
+    {
+      "id": "hamlet_cottages",
+      "grounded": true,
+      "min_y": 0.02,
+      "nearest_module": "cliff_central",
+      "min_gap": 0,
+      "touching_count": 4,
+      "floating_warning": false
+    }
+  ]
+}

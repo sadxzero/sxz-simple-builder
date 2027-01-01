@@ -32,6 +32,34 @@ export interface ExclusionBox2D {
   maxZ: number;
 }
 
+export interface IvySurfaceTriangleSoup {
+  /** Packed triangle vertices in building-root space: 9 floats per triangle (ax,ay,az, bx,by,bz, cx,cy,cz). */
+  positions: Float32Array;
+  /** Packed unit face normals: 3 floats per triangle. */
+  normals: Float32Array;
+  /** Packed triangle centroids: 3 floats per triangle. */
+  centroids: Float32Array;
+  /** Triangle surface areas: 1 float per triangle. */
+  areas: Float32Array;
+  /** Material slot per triangle (or null if unmapped). */
+  slots: Array<MaterialSlotName | null>;
+  /** Owning element ID per triangle. */
+  elementIds: string[];
+  /** Owning group ID per triangle (or empty string). */
+  groupIds: string[];
+  /** Total number of triangles. */
+  triangleCount: number;
+  /** Overall AABB of the solid building geometry (used for normalized height bands). */
+  bounds: {
+    minX: number;
+    maxX: number;
+    minY: number;
+    maxY: number;
+    minZ: number;
+    maxZ: number;
+  };
+}
+
 export interface GeometryBuildContext {
   detailLevel: number;
   palette: Record<string, string>;
@@ -41,7 +69,13 @@ export interface GeometryBuildContext {
   footprint?: { width: number; depth: number };
   /** 2D XZ ground-level exclusion AABBs of solid/water/stair elements so flora never clips into walls. */
   exclusionBoxes?: ExclusionBox2D[];
+  /** Cached solid building triangle soup (building-root space) for real geometry-clinging `ivy_scatter`. */
+  ivySurfaceSoup?: IvySurfaceTriangleSoup;
+  /** Inverse matrix from building-root space into the `ivy_scatter` element's local space. */
+  ivyTargetToLocal?: THREE.Matrix4;
+  onAsyncAssetStart?: () => void;
   onAsyncAssetLoaded?: () => void;
+  onAsyncAssetFailed?: (error?: unknown) => void;
   /** When true (SceneManager), pure show/hide detail parts are kept as tagged sub-meshes so detailLevel toggles .visible without rebuilding geometry. */
   includeSubDetailNodes?: boolean;
   /** Internal hook used by buildElementObject to track primary material bindings for zero-rebuild material swaps. */

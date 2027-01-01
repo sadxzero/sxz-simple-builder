@@ -689,7 +689,7 @@ function buildIvyVine(
 }
 
 /**
- * Generates small stylized architectural details (`arch_detail`) inspired by Kernelbay & Tiny Glade:
+ * Generates small stylized architectural details (`arch_detail`):
  * `corbel`, `shutter`, `awning`, `wall_lantern`, `quoin_column`, `roof_crest`, `catenary_chain`, `ivy_vine`.
  */
 export function buildArchDetail(

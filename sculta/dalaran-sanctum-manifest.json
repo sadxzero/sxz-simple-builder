@@ -1,0 +1,422 @@
+[
+  {
+    "id": "hall_structure",
+    "name": "Корпус главного зала",
+    "groupId": "main_hall",
+    "category": "structure",
+    "minDetail": 0,
+    "materialSlot": "wall",
+    "filename": "hall_structure.glb",
+    "position": [
+      -0.1,
+      0.0,
+      1.45
+    ],
+    "size": [
+      3.66,
+      4.17,
+      4.22
+    ],
+    "leafCount": 120,
+    "bytes": 89048
+  },
+  {
+    "id": "hall_roof",
+    "name": "Фиолетовый купол и шпиль",
+    "groupId": "main_hall",
+    "category": "structure",
+    "minDetail": 0,
+    "materialSlot": "roof",
+    "filename": "hall_roof.glb",
+    "position": [
+      -0.1,
+      4.145,
+      1.45
+    ],
+    "size": [
+      3.52,
+      2.795,
+      4.08
+    ],
+    "leafCount": 9,
+    "bytes": 84416
+  },
+  {
+    "id": "hall_eye_medallion",
+    "name": "Медальон Ока Даларана",
+    "groupId": "main_hall",
+    "category": "trim",
+    "minDetail": 10,
+    "materialSlot": "gold",
+    "filename": "hall_eye_medallion.glb",
+    "position": [
+      -0.1,
+      4.28,
+      3.0925
+    ],
+    "size": [
+      1.268,
+      1.175,
+      0.825
+    ],
+    "leafCount": 2,
+    "bytes": 79172
+  },
+  {
+    "id": "hall_dormers",
+    "name": "Слуховые окна на крыше",
+    "groupId": "main_hall",
+    "category": "opening",
+    "minDetail": 20,
+    "materialSlot": "gold",
+    "filename": "hall_dormers.glb",
+    "position": [
+      -1.66,
+      4.24,
+      1.45
+    ],
+    "size": [
+      0.72,
+      0.72,
+      2.68
+    ],
+    "leafCount": 6,
+    "bytes": 22612
+  },
+  {
+    "id": "hall_balconies_front",
+    "name": "Балконы главного зала (передние)",
+    "groupId": "main_hall",
+    "category": "trim",
+    "minDetail": 15,
+    "materialSlot": "trim",
+    "filename": "hall_balconies_front.glb",
+    "position": [
+      -0.1,
+      1.16,
+      3.6105
+    ],
+    "size": [
+      2.646,
+      1.912,
+      0.565
+    ],
+    "leafCount": 9,
+    "bytes": 85872
+  },
+  {
+    "id": "hall_balconies_rear",
+    "name": "Балконы главного зала (задние)",
+    "groupId": "main_hall",
+    "category": "trim",
+    "minDetail": 15,
+    "materialSlot": "trim",
+    "filename": "hall_balconies_rear.glb",
+    "position": [
+      -0.1,
+      1.16,
+      -0.7105
+    ],
+    "size": [
+      2.646,
+      1.912,
+      0.565
+    ],
+    "leafCount": 9,
+    "bytes": 85872
+  },
+  {
+    "id": "hall_balconies_left",
+    "name": "Балконы главного зала (левые)",
+    "groupId": "main_hall",
+    "category": "trim",
+    "minDetail": 15,
+    "materialSlot": "trim",
+    "filename": "hall_balconies_left.glb",
+    "position": [
+      -1.9805,
+      2.36,
+      1.74
+    ],
+    "size": [
+      0.565,
+      0.712,
+      2.646
+    ],
+    "leafCount": 6,
+    "bytes": 85496
+  },
+  {
+    "id": "hall_balconies_right",
+    "name": "Балконы главного зала (правые)",
+    "groupId": "main_hall",
+    "category": "trim",
+    "minDetail": 15,
+    "materialSlot": "trim",
+    "filename": "hall_balconies_right.glb",
+    "position": [
+      1.7805,
+      1.16,
+      2.25
+    ],
+    "size": [
+      0.565,
+      1.912,
+      1.746
+    ],
+    "leafCount": 6,
+    "bytes": 85516
+  },
+  {
+    "id": "hall_crystals",
+    "name": "Арканные кристаллы главного зала",
+    "groupId": "main_hall",
+    "category": "trim",
+    "minDetail": 20,
+    "materialSlot": "crystal",
+    "filename": "hall_crystals.glb",
+    "position": [
+      -0.1,
+      3.15,
+      1.45
+    ],
+    "size": [
+      3.702,
+      0.58,
+      4.262
+    ],
+    "leafCount": 24,
+    "bytes": 15112
+  },
+  {
+    "id": "wing_r_structure",
+    "name": "Корпус правого крыла",
+    "groupId": "right_wing",
+    "category": "structure",
+    "minDetail": 0,
+    "materialSlot": "wall",
+    "filename": "wing_r_structure.glb",
+    "position": [
+      2.52,
+      0.0,
+      -1.315
+    ],
+    "size": [
+      2.34,
+      3.35,
+      4.81
+    ],
+    "leafCount": 90,
+    "bytes": 108344
+  },
+  {
+    "id": "wing_r_roof",
+    "name": "Золото-фиолетовая крыша крыла",
+    "groupId": "right_wing",
+    "category": "structure",
+    "minDetail": 0,
+    "materialSlot": "gold",
+    "filename": "wing_r_roof.glb",
+    "position": [
+      2.52,
+      3.34,
+      -1.45
+    ],
+    "size": [
+      2.22,
+      1.2,
+      4.42
+    ],
+    "leafCount": 5,
+    "bytes": 163548
+  },
+  {
+    "id": "wing_r_chimneys",
+    "name": "Купол и магические трубы",
+    "groupId": "right_wing",
+    "category": "trim",
+    "minDetail": 15,
+    "materialSlot": "gold",
+    "filename": "wing_r_chimneys.glb",
+    "position": [
+      2.4875,
+      4.46,
+      -1.915
+    ],
+    "size": [
+      0.785,
+      0.96,
+      2.4
+    ],
+    "leafCount": 2,
+    "bytes": 28944
+  },
+  {
+    "id": "wing_r_balconies",
+    "name": "Балконы правого крыла",
+    "groupId": "right_wing",
+    "category": "trim",
+    "minDetail": 15,
+    "materialSlot": "trim",
+    "filename": "wing_r_balconies.glb",
+    "position": [
+      3.7805,
+      1.84,
+      -1.45
+    ],
+    "size": [
+      0.565,
+      0.712,
+      3.886
+    ],
+    "leafCount": 6,
+    "bytes": 85548
+  },
+  {
+    "id": "wing_r_crystals",
+    "name": "Арканные кристаллы правого крыла",
+    "groupId": "right_wing",
+    "category": "trim",
+    "minDetail": 20,
+    "materialSlot": "crystal",
+    "filename": "wing_r_crystals.glb",
+    "position": [
+      2.52,
+      2.5802,
+      -1.45
+    ],
+    "size": [
+      2.382,
+      0.38,
+      4.522
+    ],
+    "leafCount": 18,
+    "bytes": 14268
+  },
+  {
+    "id": "tower_purple_tall",
+    "name": "Высокая фиолетовая башня",
+    "groupId": "towers",
+    "category": "structure",
+    "minDetail": 0,
+    "materialSlot": "roof",
+    "filename": "tower_purple_tall.glb",
+    "position": [
+      1.56,
+      3.05,
+      -1.3
+    ],
+    "size": [
+      1.11,
+      4.47,
+      1.11
+    ],
+    "leafCount": 5,
+    "bytes": 86752
+  },
+  {
+    "id": "tower_gold_onion",
+    "name": "Башенка с золотым куполом",
+    "groupId": "towers",
+    "category": "structure",
+    "minDetail": 0,
+    "materialSlot": "gold",
+    "filename": "tower_gold_onion.glb",
+    "position": [
+      -2.65,
+      2.85,
+      -0.58
+    ],
+    "size": [
+      1.0,
+      3.1,
+      1.0
+    ],
+    "leafCount": 2,
+    "bytes": 24940
+  },
+  {
+    "id": "courtyard_walls",
+    "name": "Стены и балюстрады дворика",
+    "groupId": "courtyard",
+    "category": "structure",
+    "minDetail": 0,
+    "materialSlot": "wall",
+    "filename": "courtyard_walls.glb",
+    "position": [
+      -1.14,
+      0.0,
+      -0.925
+    ],
+    "size": [
+      5.32,
+      2.24,
+      5.51
+    ],
+    "leafCount": 22,
+    "bytes": 105228
+  },
+  {
+    "id": "courtyard_eye_gate",
+    "name": "Арка Ока Даларана",
+    "groupId": "courtyard",
+    "category": "opening",
+    "minDetail": 10,
+    "materialSlot": "crystal",
+    "filename": "courtyard_eye_gate.glb",
+    "position": [
+      -3.62,
+      0.0,
+      -1.65
+    ],
+    "size": [
+      0.42,
+      2.426,
+      1.812
+    ],
+    "leafCount": 4,
+    "bytes": 135292
+  },
+  {
+    "id": "left_annex",
+    "name": "Левая пристройка с крышей",
+    "groupId": "courtyard",
+    "category": "structure",
+    "minDetail": 0,
+    "materialSlot": "wall",
+    "filename": "left_annex.glb",
+    "position": [
+      -2.49,
+      0.0,
+      -0.56
+    ],
+    "size": [
+      1.82,
+      3.52,
+      1.32
+    ],
+    "leafCount": 12,
+    "bytes": 43652
+  },
+  {
+    "id": "merchant_cart",
+    "name": "Торговая повозка с тентом",
+    "groupId": "street_props",
+    "category": "prop",
+    "minDetail": 15,
+    "materialSlot": "accent",
+    "filename": "merchant_cart.glb",
+    "position": [
+      0.44,
+      -0.006,
+      3.74
+    ],
+    "size": [
+      1.38,
+      1.596,
+      0.72
+    ],
+    "leafCount": 9,
+    "bytes": 93852
+  }
+]

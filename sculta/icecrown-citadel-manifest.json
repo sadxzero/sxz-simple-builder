@@ -1,0 +1,443 @@
+[
+  {
+    "id": "glacial_cliff",
+    "name": "Ледяная скала основания",
+    "groupId": "glacial_terrain",
+    "category": "structure",
+    "minDetail": 0,
+    "materialSlot": "stone",
+    "filename": "glacial_cliff.glb",
+    "position": [
+      0.1092,
+      0.0,
+      0.0383
+    ],
+    "size": [
+      7.644,
+      1.38,
+      7.941
+    ],
+    "leafCount": 3,
+    "bytes": 24780
+  },
+  {
+    "id": "ice_bridge",
+    "name": "Восходящий снежный мост",
+    "groupId": "glacial_terrain",
+    "category": "structure",
+    "minDetail": 0,
+    "materialSlot": "trim",
+    "filename": "ice_bridge.glb",
+    "position": [
+      0.0,
+      0.0,
+      2.72
+    ],
+    "size": [
+      3.0,
+      1.68,
+      2.4
+    ],
+    "leafCount": 4,
+    "bytes": 48768
+  },
+  {
+    "id": "crag_left",
+    "name": "Ледяные скалы (левый фланг)",
+    "groupId": "glacial_crags",
+    "category": "structure",
+    "minDetail": 10,
+    "materialSlot": "accent",
+    "filename": "crag_left.glb",
+    "position": [
+      -3.27,
+      0.0,
+      0.02
+    ],
+    "size": [
+      2.18,
+      4.75,
+      5.297
+    ],
+    "leafCount": 1,
+    "bytes": 27072
+  },
+  {
+    "id": "crag_right",
+    "name": "Ледяные скалы (правый фланг)",
+    "groupId": "glacial_crags",
+    "category": "structure",
+    "minDetail": 10,
+    "materialSlot": "accent",
+    "filename": "crag_right.glb",
+    "position": [
+      3.265,
+      0.0,
+      -0.0304
+    ],
+    "size": [
+      2.13,
+      4.55,
+      5.238
+    ],
+    "leafCount": 1,
+    "bytes": 27432
+  },
+  {
+    "id": "crag_rear",
+    "name": "Ледяные скалы (тыл)",
+    "groupId": "glacial_crags",
+    "category": "structure",
+    "minDetail": 10,
+    "materialSlot": "accent",
+    "filename": "crag_rear.glb",
+    "position": [
+      0.015,
+      0.0,
+      -2.9032
+    ],
+    "size": [
+      5.916,
+      4.95,
+      2.011
+    ],
+    "leafCount": 1,
+    "bytes": 19248
+  },
+  {
+    "id": "pylon_fl_1",
+    "name": "Обелиск с огнём (передний левый)",
+    "groupId": "frost_pylons",
+    "category": "prop",
+    "minDetail": 15,
+    "materialSlot": "crystal",
+    "filename": "pylon_fl_1.glb",
+    "position": [
+      -1.08,
+      0.04,
+      3.52
+    ],
+    "size": [
+      0.439,
+      1.66,
+      0.477
+    ],
+    "leafCount": 2,
+    "bytes": 24376
+  },
+  {
+    "id": "pylon_fr_1",
+    "name": "Обелиск с огнём (передний правый)",
+    "groupId": "frost_pylons",
+    "category": "prop",
+    "minDetail": 15,
+    "materialSlot": "crystal",
+    "filename": "pylon_fr_1.glb",
+    "position": [
+      1.08,
+      0.04,
+      3.52
+    ],
+    "size": [
+      0.439,
+      1.66,
+      0.477
+    ],
+    "leafCount": 2,
+    "bytes": 24572
+  },
+  {
+    "id": "pylon_fl_2",
+    "name": "Обелиск с огнём (средний левый)",
+    "groupId": "frost_pylons",
+    "category": "prop",
+    "minDetail": 15,
+    "materialSlot": "crystal",
+    "filename": "pylon_fl_2.glb",
+    "position": [
+      -0.98,
+      0.56,
+      2.76
+    ],
+    "size": [
+      0.457,
+      1.64,
+      0.47
+    ],
+    "leafCount": 2,
+    "bytes": 24476
+  },
+  {
+    "id": "pylon_fr_2",
+    "name": "Обелиск с огнём (средний правый)",
+    "groupId": "frost_pylons",
+    "category": "prop",
+    "minDetail": 15,
+    "materialSlot": "crystal",
+    "filename": "pylon_fr_2.glb",
+    "position": [
+      0.98,
+      0.56,
+      2.76
+    ],
+    "size": [
+      0.457,
+      1.64,
+      0.47
+    ],
+    "leafCount": 2,
+    "bytes": 24592
+  },
+  {
+    "id": "pylon_fl_3",
+    "name": "Обелиск с огнём (верхний левый)",
+    "groupId": "frost_pylons",
+    "category": "prop",
+    "minDetail": 15,
+    "materialSlot": "crystal",
+    "filename": "pylon_fl_3.glb",
+    "position": [
+      -1.26,
+      0.9,
+      2.14
+    ],
+    "size": [
+      0.466,
+      1.6,
+      0.461
+    ],
+    "leafCount": 2,
+    "bytes": 24536
+  },
+  {
+    "id": "pylon_fr_3",
+    "name": "Обелиск с огнём (верхний правый)",
+    "groupId": "frost_pylons",
+    "category": "prop",
+    "minDetail": 15,
+    "materialSlot": "crystal",
+    "filename": "pylon_fr_3.glb",
+    "position": [
+      1.26,
+      0.9,
+      2.14
+    ],
+    "size": [
+      0.466,
+      1.6,
+      0.461
+    ],
+    "leafCount": 2,
+    "bytes": 24652
+  },
+  {
+    "id": "bastion_drum",
+    "name": "Нижний саронитовый бастион",
+    "groupId": "citadel_lower",
+    "category": "structure",
+    "minDetail": 0,
+    "materialSlot": "wall",
+    "filename": "bastion_drum.glb",
+    "position": [
+      0.0,
+      1.18,
+      -0.25
+    ],
+    "size": [
+      5.32,
+      1.86,
+      5.32
+    ],
+    "leafCount": 4,
+    "bytes": 226384
+  },
+  {
+    "id": "bastion_spikes",
+    "name": "Шипы нижнего парапета",
+    "groupId": "citadel_lower",
+    "category": "trim",
+    "minDetail": 15,
+    "materialSlot": "gold",
+    "filename": "bastion_spikes.glb",
+    "position": [
+      0.0,
+      2.515,
+      -0.4617
+    ],
+    "size": [
+      6.605,
+      0.665,
+      6.182
+    ],
+    "leafCount": 2,
+    "bytes": 132960
+  },
+  {
+    "id": "bastion_wings",
+    "name": "Бронированные крылья бастиона",
+    "groupId": "citadel_lower",
+    "category": "structure",
+    "minDetail": 10,
+    "materialSlot": "wall",
+    "filename": "bastion_wings.glb",
+    "position": [
+      0.0,
+      1.24,
+      0.1
+    ],
+    "size": [
+      6.108,
+      4.36,
+      2.18
+    ],
+    "leafCount": 2,
+    "bytes": 72536
+  },
+  {
+    "id": "gatehouse_portal",
+    "name": "Рогатые врата и зубчатый хребет",
+    "groupId": "citadel_lower",
+    "category": "opening",
+    "minDetail": 0,
+    "materialSlot": "gold",
+    "filename": "gatehouse_portal.glb",
+    "position": [
+      0.0,
+      1.16,
+      1.6358
+    ],
+    "size": [
+      2.84,
+      6.92,
+      2.612
+    ],
+    "leafCount": 13,
+    "bytes": 244416
+  },
+  {
+    "id": "mid_keep",
+    "name": "Средний ярус цитадели",
+    "groupId": "citadel_upper",
+    "category": "structure",
+    "minDetail": 0,
+    "materialSlot": "wall",
+    "filename": "mid_keep.glb",
+    "position": [
+      0.0,
+      2.75,
+      -0.25
+    ],
+    "size": [
+      5.102,
+      2.01,
+      5.102
+    ],
+    "leafCount": 3,
+    "bytes": 177236
+  },
+  {
+    "id": "upper_drum",
+    "name": "Верхний барабан и кольцевая галерея",
+    "groupId": "citadel_upper",
+    "category": "structure",
+    "minDetail": 0,
+    "materialSlot": "wall",
+    "filename": "upper_drum.glb",
+    "position": [
+      0.0,
+      4.5,
+      -0.25
+    ],
+    "size": [
+      3.41,
+      2.04,
+      3.41
+    ],
+    "leafCount": 3,
+    "bytes": 398936
+  },
+  {
+    "id": "crown_spires",
+    "name": "Корона игольчатых шпилей",
+    "groupId": "citadel_upper",
+    "category": "trim",
+    "minDetail": 10,
+    "materialSlot": "roof",
+    "filename": "crown_spires.glb",
+    "position": [
+      0.02,
+      4.35,
+      -0.7029
+    ],
+    "size": [
+      4.348,
+      4.3,
+      2.734
+    ],
+    "leafCount": 1,
+    "bytes": 70876
+  },
+  {
+    "id": "central_needle",
+    "name": "Центральный шпиль Ледяного Трона",
+    "groupId": "spire",
+    "category": "structure",
+    "minDetail": 0,
+    "materialSlot": "roof",
+    "filename": "central_needle.glb",
+    "position": [
+      0.0,
+      6.32,
+      -0.25
+    ],
+    "size": [
+      2.16,
+      4.1,
+      2.16
+    ],
+    "leafCount": 2,
+    "bytes": 25672
+  },
+  {
+    "id": "spire_blade_fins",
+    "name": "Клинки короны шпиля",
+    "groupId": "spire",
+    "category": "trim",
+    "minDetail": 5,
+    "materialSlot": "gold",
+    "filename": "spire_blade_fins.glb",
+    "position": [
+      0.0,
+      6.15,
+      -0.3603
+    ],
+    "size": [
+      2.44,
+      3.73,
+      2.491
+    ],
+    "leafCount": 1,
+    "bytes": 15096
+  },
+  {
+    "id": "summit_beacon",
+    "name": "Арканный маяк вершины",
+    "groupId": "spire",
+    "category": "prop",
+    "minDetail": 0,
+    "materialSlot": "crystal",
+    "filename": "summit_beacon.glb",
+    "position": [
+      0.0,
+      7.84,
+      0.09
+    ],
+    "size": [
+      0.3,
+      1.08,
+      0.26
+    ],
+    "leafCount": 1,
+    "bytes": 6280
+  }
+]

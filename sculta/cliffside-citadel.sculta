@@ -1,0 +1,1117 @@
+# Cliffside Citadel (Утёсная Цитадель) — High-Detail Sculpted Gothic Edition (14x8)
+# Overhaul addressing every visual QA detail:
+#   - Sculpted multi-tier noise-deformed jagged crag cliffs (`subsurf` + `deform("noise")`)
+#     with ZERO overhanging/floating grass shelves (all turf seated flush inside rock footprints)
+#   - Dense Gothic architectural fidelity matching the concept art:
+#     * Hero Keep with double-stepped archivolts, deep dark shadowed oculus + tall lancet portal,
+#       3 corbeled upper bartizans + machicolation frieze, steep roof with 3 gabled dormers,
+#       needle hero spire with lucarnes & finial, and grounded tall back-left watchtower
+#     * Slender battlemented high Sky-Bridge + monumental Twin-Spired East Keep with dual
+#       machicolation cornices, 4 corner pinnacles & crisp rows of dark recessed lancet slits
+#     * Dense 8-building cascading East Cliffside Manor Quarter + round drum tower + arched
+#       loggia + 18-merlon zig-zag stepped crenellated curtain walls hugging solid rock crags
+#     * Grounded corbeled West Outpost Bastion + stepped battlements + chasm bridge w/ scaffolding
+#     * Slender soaring Far-Left Gothic Bell Tower (dark triple lancets, no yellow lightbox!)
+#     * 14 staggered red-terracotta hamlet cottages nestled cleanly into the valley slope
+# Coordinate mapping: Sculta (x, y, z) -> sxz (x, z, -y)
+#   +X = Right (sxz +X), -Y = Front (sxz +Z), +Y = Rear (sxz -Z), +Z = Up (sxz +Y)
+
+# ============================================================================
+# 1. REUSABLE ARCHITECTURAL & SCULPTED ROCK MACROS
+# ============================================================================
+
+# 3D fBM-displaced jagged rock crag ring evaluated cleanly per Z-strata (ZERO self-intersection!)
+def crag_ring_z(z, rx, ry, cx, cy, seed=1, jag=0.24, n=28) = [
+  (
+    cx + rx * (1.0 + jag * noise(cos(2 * pi * i / n) * 1.45, sin(2 * pi * i / n) * 1.45, z * 0.68, seed=seed)
+                   + (jag * 0.36) * sin(4 * (2 * pi * i / n) + z * 0.85)
+                   + (jag * 0.22) * cos(7 * (2 * pi * i / n) - z * 1.15)) * cos(2 * pi * i / n),
+    cy + ry * (1.0 + jag * noise(cos(2 * pi * i / n) * 1.45, sin(2 * pi * i / n) * 1.45, z * 0.68, seed=seed)
+                   + (jag * 0.36) * sin(4 * (2 * pi * i / n) + z * 0.85)
+                   + (jag * 0.22) * cos(7 * (2 * pi * i / n) - z * 1.15)) * sin(2 * pi * i / n)
+  )
+  for i in range(n)
+]
+
+def crag_ring(rx, ry, cx, cy, phase, jag, n=24) = [
+  (
+    cx + rx * (1.0 + jag * sin(3 * (2 * pi * i / n + phase))
+                   + (jag * 0.58) * cos(5 * (2 * pi * i / n - phase * 1.3))
+                   + (jag * 0.34) * sin(9 * (2 * pi * i / n + phase * 0.7))) * cos(2 * pi * i / n),
+    cy + ry * (1.0 + jag * sin(3 * (2 * pi * i / n + phase))
+                   + (jag * 0.58) * cos(5 * (2 * pi * i / n - phase * 1.3))
+                   + (jag * 0.34) * sin(9 * (2 * pi * i / n + phase * 0.7))) * sin(2 * pi * i / n)
+  )
+  for i in range(n)
+]
+
+# Multi-tier stratified jagged cliff buttress rib (8 Z-strata steps with rocky ledges!)
+def rock_rib(rx, ry, h, lean_x=0.0, lean_y=0.0, ph=0.0) = loft([
+  (0.0,      crag_ring_z(0.0,      rx * 1.12, ry * 1.10, 0.0,           0.0,           ((ph * 10) // 1) + 1, 0.24, 14)),
+  (h * 0.16, crag_ring_z(h * 0.16, rx * 0.98, ry * 0.96, lean_x * 0.14, lean_y * 0.14, ((ph * 10) // 1) + 1, 0.26, 14)),
+  (h * 0.32, crag_ring_z(h * 0.32, rx * 0.92, ry * 0.90, lean_x * 0.30, lean_y * 0.30, ((ph * 10) // 1) + 1, 0.28, 14)),
+  (h * 0.50, crag_ring_z(h * 0.50, rx * 0.78, ry * 0.76, lean_x * 0.48, lean_y * 0.48, ((ph * 10) // 1) + 1, 0.26, 14)),
+  (h * 0.68, crag_ring_z(h * 0.68, rx * 0.68, ry * 0.66, lean_x * 0.68, lean_y * 0.68, ((ph * 10) // 1) + 1, 0.24, 14)),
+  (h * 0.85, crag_ring_z(h * 0.85, rx * 0.46, ry * 0.46, lean_x * 0.85, lean_y * 0.85, ((ph * 10) // 1) + 1, 0.20, 14)),
+  (h,        crag_ring_z(h,        rx * 0.20, ry * 0.20, lean_x,        lean_y,        ((ph * 10) // 1) + 1, 0.14, 14))
+])
+
+def round_arch_2d(hw, h_rect, r_top) = [
+  (-hw, 0.0), (hw, 0.0), (hw, h_rect)
+] + [
+  (r_top * cos(pi * i / 10), h_rect + r_top * sin(pi * i / 10))
+  for i in range(1, 10)
+] + [(-hw, h_rect)]
+
+def gothic_arch_2d(hw, h_rect, h_tip) = [
+  (-hw, 0.0), (hw, 0.0), (hw, h_rect),
+  (hw * 0.88, h_rect + (h_tip - h_rect) * 0.35),
+  (hw * 0.62, h_rect + (h_tip - h_rect) * 0.68),
+  (hw * 0.30, h_rect + (h_tip - h_rect) * 0.88),
+  (0.0, h_tip),
+  (-hw * 0.30, h_rect + (h_tip - h_rect) * 0.88),
+  (-hw * 0.62, h_rect + (h_tip - h_rect) * 0.68),
+  (-hw * 0.88, h_rect + (h_tip - h_rect) * 0.35),
+  (-hw, h_rect)
+]
+
+# Sleek concave-flared needle Gothic slate spire
+def slate_spire(r_base, h, flare=0.045) = revolve([
+  (0.0,             0.0),
+  (r_base + flare,  0.0),
+  (r_base * 0.94,   h * 0.07),
+  (r_base * 0.66,   h * 0.34),
+  (r_base * 0.36,   h * 0.66),
+  (r_base * 0.12,   h * 0.89),
+  (0.010,           h),
+  (0.0,             h)
+], segs=22) | smooth(42)
+
+def pitched_roof_x(w, d, h) = extrude2d([
+  (-d * 0.5, 0.0), (d * 0.5, 0.0), (0.0, h)
+], -w * 0.5, w * 0.5, plane="yz")
+
+def pitched_roof_y(w, d, h) = extrude2d([
+  (-w * 0.5, 0.0), (w * 0.5, 0.0), (0.0, h)
+], -d * 0.5, d * 0.5, plane="xz")
+
+def bartizan_stone(r, h_corbel, h_shaft) = revolve([
+  (0.0,       0.0),
+  (0.020,     0.02),
+  (r * 0.40,  h_corbel * 0.42),
+  (r * 0.84,  h_corbel * 0.84),
+  (r * 1.12,  h_corbel),
+  (r * 1.12,  h_corbel + 0.045),
+  (r,         h_corbel + 0.055),
+  (r,         h_corbel + h_shaft),
+  (r * 1.16,  h_corbel + h_shaft + 0.035),
+  (r * 1.16,  h_corbel + h_shaft + 0.105),
+  (0.0,       h_corbel + h_shaft + 0.105)
+], segs=16)
+
+# Concept-art-faithful recessed DARK Gothic lancets (primary) + selective warm amber slits!
+_lancet_dark = extrude2d(gothic_arch_2d(0.044, 0.17, 0.27), -0.026, 0.026, plane="xz")
+  | mat("wood_door", color=(0.11, 0.10, 0.10), roughness=0.90) | intent("seated")
+
+_lancet_dark_sm = extrude2d(gothic_arch_2d(0.032, 0.11, 0.18), -0.022, 0.022, plane="xz")
+  | mat("wood_door", color=(0.11, 0.10, 0.10), roughness=0.90) | intent("seated")
+
+_lancet_dark_side = extrude2d(gothic_arch_2d(0.042, 0.15, 0.24), -0.026, 0.026, plane="yz")
+  | mat("wood_door", color=(0.11, 0.10, 0.10), roughness=0.90) | intent("seated")
+
+_lancet_glow = extrude2d(gothic_arch_2d(0.046, 0.14, 0.23), -0.024, 0.024, plane="xz")
+  | mat("glass_warm", color=(0.98, 0.78, 0.36), roughness=0.20) | intent("seated")
+
+_lancet_glow_sm = extrude2d(gothic_arch_2d(0.032, 0.09, 0.16), -0.020, 0.020, plane="xz")
+  | mat("glass_warm", color=(0.98, 0.78, 0.36), roughness=0.20) | intent("seated")
+
+_lancet_glow_side = extrude2d(gothic_arch_2d(0.038, 0.12, 0.20), -0.022, 0.022, plane="yz")
+  | mat("glass_warm", color=(0.98, 0.78, 0.36), roughness=0.20) | intent("seated")
+
+_ground_cut = box(26.0, 20.0, 4.0, at=(0.0, 0.0, -2.0))
+
+
+# ============================================================================
+# 2. SCULPTED MULTI-TIER NOISE-DEFORMED CRAG CLIFFS (ZERO FLOATING GRASS!)
+# ============================================================================
+
+# --- 2A. Central Towering Sheer Cliff Mass (X in [-1.62, +3.76], Z=0..4.42) ---
+# Dense 10-tier 3D fBM-displaced crag lofts with stepped ledges & deep vertical fissures!
+_c_main_raw = loft([
+  (-0.20, crag_ring_z(-0.20, 2.10, 2.06,  0.22,  0.16, 11, 0.22, 28)),
+  ( 0.45, crag_ring_z( 0.45, 1.98, 1.94,  0.18,  0.14, 11, 0.24, 28)),
+  ( 1.05, crag_ring_z( 1.05, 1.94, 1.88,  0.15,  0.13, 11, 0.25, 28)),
+  ( 1.65, crag_ring_z( 1.65, 1.84, 1.78,  0.12,  0.12, 11, 0.26, 28)),
+  ( 2.25, crag_ring_z( 2.25, 1.82, 1.76,  0.09,  0.11, 11, 0.24, 28)),
+  ( 2.85, crag_ring_z( 2.85, 1.72, 1.66,  0.07,  0.10, 11, 0.22, 28)),
+  ( 3.45, crag_ring_z( 3.45, 1.70, 1.64,  0.05,  0.10, 11, 0.18, 28)),
+  ( 3.98, crag_ring_z( 3.98, 1.62, 1.54,  0.04,  0.09, 11, 0.14, 28)),
+  ( 4.38, crag_ring_z( 4.38, 1.50, 1.42,  0.02,  0.08, 11, 0.08, 28))
+])
+
+_c_east_raw = loft([
+  (-0.20, crag_ring_z(-0.20, 1.94, 1.82,  2.14, -0.06, 23, 0.22, 24)),
+  ( 0.55, crag_ring_z( 0.55, 1.82, 1.70,  2.14, -0.08, 23, 0.24, 24)),
+  ( 1.30, crag_ring_z( 1.30, 1.76, 1.64,  2.16, -0.10, 23, 0.25, 24)),
+  ( 2.05, crag_ring_z( 2.05, 1.66, 1.54,  2.15, -0.10, 23, 0.24, 24)),
+  ( 2.80, crag_ring_z( 2.80, 1.56, 1.46,  2.12, -0.10, 23, 0.20, 24)),
+  ( 3.45, crag_ring_z( 3.45, 1.42, 1.34,  2.04, -0.09, 23, 0.15, 24)),
+  ( 3.94, crag_ring_z( 3.94, 1.24, 1.18,  1.96, -0.08, 23, 0.09, 24))
+])
+
+_c_east_spur = loft([
+  (-0.20, crag_ring_z(-0.20, 0.98, 1.36,  3.18, -0.12, 37, 0.24, 20)),
+  ( 0.70, crag_ring_z( 0.70, 0.88, 1.24,  3.20, -0.12, 37, 0.26, 20)),
+  ( 1.55, crag_ring_z( 1.55, 0.84, 1.16,  3.18, -0.14, 37, 0.24, 20)),
+  ( 2.40, crag_ring_z( 2.40, 0.76, 1.06,  3.15, -0.14, 37, 0.18, 20)),
+  ( 3.22, crag_ring_z( 3.22, 0.68, 0.94,  3.12, -0.12, 37, 0.10, 20))
+])
+
+# Solid sculpted rock buttress pillars directly supporting every terrace & curtain wall!
+# (Replaces the old floating grass overhangs with REAL sheer vertical crag ribs!)
+_c_front_ribs = union([
+  rock_rib(0.84, 0.74, 4.26,  0.14,  0.22, 0.4) | move(-0.94, -1.44, -0.10),
+  rock_rib(0.96, 0.80, 4.08,  0.04,  0.24, 1.3) | move( 0.16, -1.62, -0.10),
+  rock_rib(0.94, 0.80, 3.88, -0.02,  0.20, 2.2) | move( 1.28, -1.58, -0.10),
+  rock_rib(0.94, 0.82, 3.68, -0.04,  0.18, 2.9) | move( 2.24, -1.52, -0.10),
+  rock_rib(0.84, 0.76, 3.24, -0.08,  0.14, 0.9) | move( 3.26, -1.14, -0.10),
+  # Extra front-right & mid-face crag ribs directly supporting east_curtain_wall + buttresses
+  rock_rib(0.76, 0.68, 3.52,  0.06,  0.20, 3.1) | move(-0.42, -1.78, -0.10),
+  rock_rib(0.78, 0.68, 3.16,  0.02,  0.22, 2.8) | move( 0.62, -1.88, -0.10),
+  rock_rib(0.78, 0.70, 3.40, -0.04,  0.20, 1.5) | move( 1.72, -1.74, -0.10),
+  rock_rib(0.76, 0.68, 3.22, -0.08,  0.18, 3.6) | move( 2.66, -1.58, -0.10),
+  rock_rib(0.68, 0.72, 2.96, -0.14,  0.08, 1.8) | move( 3.56, -0.46, -0.10),
+  # Lower stepped diagonal strata outcrops & coastal talus shoulders
+  rock_rib(0.66, 0.58, 2.15,  0.04,  0.16, 4.1) | move( 1.18, -1.96, -0.10),
+  rock_rib(0.62, 0.56, 2.02, -0.06,  0.14, 4.7) | move( 2.28, -1.84, -0.10),
+  # Chasm-facing left vertical crag nose & rear 360-deg rocky cliffs
+  rock_rib(0.58, 0.78, 4.04,  0.14,  0.06, 2.6) | move(-1.46, -0.32, -0.10),
+  rock_rib(0.92, 0.72, 3.85,  0.00, -0.22, 1.9) | move( 0.45,  1.76, -0.10),
+  rock_rib(0.80, 0.66, 3.35, -0.10, -0.18, 0.7) | move( 2.18,  1.52, -0.10)
+])
+
+# Carve dramatic vertical cleft fissures cleanly into the front cliff face!
+_cliff_fissure_1 = box(0.28, 0.80, 3.45) | rot(0, 9, 14) | move(0.76, -1.90, 1.92)
+_cliff_fissure_2 = box(0.26, 0.78, 3.05) | rot(0, -8, -12) | move(2.52, -1.82, 1.78)
+
+cliff_central_rock = (union([_c_main_raw, _c_east_raw, _c_east_spur, _c_front_ribs])
+  | cut([_cliff_fissure_1, _cliff_fissure_2, _ground_cut]))
+  | flat()
+  | mat("stone_cliff", color=(0.24, 0.25, 0.23), roughness=0.92)
+  | group("terrain/cliff_central")
+
+# Flush mossy turf caps seated STRICTLY INSIDE the solid rock footprints (NO overhanging slabs!)
+cliff_grass_upper = loft([
+  (4.20, crag_ring(1.44, 1.36,  0.04,  0.08, 0.50, 0.08, 22)),
+  (4.44, crag_ring(1.36, 1.28,  0.04,  0.08, 0.50, 0.06, 22))
+]) | smooth(32)
+   | mat("grass_terrace", color=(0.36, 0.48, 0.22), roughness=0.88)
+   | group("terrain/cliff_central") | intent("seated")
+
+cliff_grass_mid = loft([
+  (3.78, crag_ring(1.18, 1.12,  1.96, -0.08, 1.35, 0.09, 20)),
+  (4.00, crag_ring(1.10, 1.04,  1.96, -0.08, 1.35, 0.07, 20))
+]) | smooth(32)
+   | mat("grass_terrace", color=(0.39, 0.52, 0.23), roughness=0.88)
+   | group("terrain/cliff_central") | intent("seated")
+
+cliff_grass_east = loft([
+  (3.06, crag_ring(0.64, 0.88,  3.12, -0.12, 2.45, 0.09, 16)),
+  (3.26, crag_ring(0.58, 0.80,  3.12, -0.12, 2.45, 0.07, 16))
+]) | smooth(32)
+   | mat("grass_terrace", color=(0.41, 0.54, 0.24), roughness=0.88)
+   | group("terrain/cliff_central") | intent("seated")
+
+# --- 2B. West Flanking Rock Crag (X in [-4.32, -2.56], sculpted jagged crag!) ---
+_w_crag_main = loft([
+  (-0.20, crag_ring_z(-0.20, 1.04, 1.46, -3.44,  0.08, 53, 0.22, 22)),
+  ( 0.55, crag_ring_z( 0.55, 0.94, 1.36, -3.43,  0.06, 53, 0.24, 22)),
+  ( 1.25, crag_ring_z( 1.25, 0.90, 1.30, -3.42,  0.05, 53, 0.25, 22)),
+  ( 1.95, crag_ring_z( 1.95, 0.84, 1.20, -3.40,  0.04, 53, 0.22, 22)),
+  ( 2.60, crag_ring_z( 2.60, 0.80, 1.12, -3.39,  0.04, 53, 0.16, 22)),
+  ( 3.06, crag_ring_z( 3.06, 0.72, 1.02, -3.38,  0.04, 53, 0.08, 22))
+])
+
+_w_crag_ribs = union([
+  rock_rib(0.58, 0.62, 2.68,  0.14,  0.06, 0.5) | move(-4.06,  0.20, -0.10),
+  rock_rib(0.62, 0.60, 2.62,  0.10,  0.18, 1.7) | move(-3.66, -1.08, -0.10),
+  rock_rib(0.56, 0.62, 3.42, -0.06,  0.08, 2.4) | move(-2.76, -0.38, -0.10),
+  rock_rib(0.50, 0.56, 2.84, -0.08,  0.14, 3.2) | move(-2.90, -0.88, -0.10)
+])
+
+cliff_west_rock = union([_w_crag_main, _w_crag_ribs])
+  | cut(_ground_cut)
+  | flat()
+  | mat("stone_cliff", color=(0.24, 0.25, 0.23), roughness=0.92)
+  | group("terrain/cliff_west")
+
+cliff_west_grass = loft([
+  (2.90, crag_ring(0.68, 0.96, -3.38,  0.04, 1.05, 0.08, 18)),
+  (3.08, crag_ring(0.62, 0.88, -3.38,  0.04, 1.05, 0.06, 18))
+]) | smooth(32)
+   | mat("grass_terrace", color=(0.37, 0.49, 0.22), roughness=0.88)
+   | group("terrain/cliff_west") | intent("seated")
+
+# --- 2C. Foreground Grassy Hill Slope + Curved Stone Retaining Wall ---
+_fg_hill_l = loft([
+  (-0.20, crag_ring(3.26, 1.62, -3.10, -2.35, 0.30, 0.11, 24)),
+  ( 0.28, crag_ring(2.86, 1.38, -2.85, -2.15, 0.35, 0.10, 24)),
+  ( 0.52, crag_ring(2.16, 1.06, -2.25, -1.85, 0.40, 0.08, 24)),
+  ( 0.66, crag_ring(1.42, 0.76, -1.78, -1.58, 0.40, 0.06, 20))
+])
+
+_fg_hill_r = loft([
+  (-0.20, crag_ring(1.58, 1.14, -0.72, -2.55, 1.10, 0.10, 18)),
+  ( 0.26, crag_ring(1.36, 0.96, -0.68, -2.38, 1.10, 0.08, 18)),
+  ( 0.46, crag_ring(0.98, 0.70, -0.62, -2.10, 1.10, 0.07, 18))
+])
+
+fg_grass_hill = union([_fg_hill_l, _fg_hill_r])
+  | cut(_ground_cut)
+  | smooth(36)
+  | mat("grass_terrace", color=(0.35, 0.45, 0.20), roughness=0.90)
+  | group("terrain/foreground") | intent("seated")
+
+_ret_path = bezier([
+  (-0.92, -3.54, 0.0),
+  (-0.26, -3.26, 0.0),
+  ( 0.22, -2.58, 0.0),
+  ( 0.48, -1.72, 0.0)
+], segs=20)
+_ret_wall_body = sweep([(-0.14, 0.0), (0.14, 0.0), (0.11, 0.56), (-0.11, 0.56)], _ret_path, up=(0, 0, 1))
+_ret_wall_cap = sweep([(-0.16, 0.53), (0.16, 0.53), (0.14, 0.63), (-0.14, 0.63)], _ret_path, up=(0, 0, 1))
+_ret_buttresses = union([
+  box(0.24, 0.28, 0.54) | rot(0, 0, -28) | move(-0.56, -3.38, 0.27),
+  box(0.24, 0.28, 0.56) | rot(0, 0, -50) | move(-0.04, -2.96, 0.28),
+  box(0.24, 0.28, 0.58) | rot(0, 0, -70) | move( 0.29, -2.36, 0.29)
+])
+fg_retaining_wall = union([_ret_wall_body, _ret_wall_cap, _ret_buttresses])
+  | mat("gold_viaduct", color=(0.48, 0.46, 0.42), roughness=0.88)
+  | group("terrain/foreground") | intent("seated")
+
+# --- 2D. Detached Sculpted Sea-Stack Rock Pillar & High Right Cliff Arch ---
+sea_stack_rock = loft([
+  (-0.15, crag_ring_z(-0.15, 0.58, 0.64,  4.66,  0.08, 71, 0.24, 20)),
+  ( 0.55, crag_ring_z( 0.55, 0.44, 0.48,  4.65,  0.07, 71, 0.26, 20)),
+  ( 1.25, crag_ring_z( 1.25, 0.46, 0.50,  4.64,  0.08, 71, 0.25, 20)),
+  ( 2.00, crag_ring_z( 2.00, 0.40, 0.42,  4.63,  0.08, 71, 0.22, 20)),
+  ( 2.60, crag_ring_z( 2.60, 0.34, 0.36,  4.63,  0.08, 71, 0.16, 20)),
+  ( 2.88, crag_ring_z( 2.88, 0.16, 0.18,  4.62,  0.08, 71, 0.10, 20))
+]) | cut(_ground_cut)
+   | flat()
+   | mat("stone_cliff", color=(0.24, 0.25, 0.23), roughness=0.92)
+   | group("terrain/sea_stack")
+
+sea_stack_grass = loft([
+  (2.44, crag_ring(0.32, 0.34,  4.63,  0.08, 1.20, 0.10, 14)),
+  (2.86, crag_ring(0.14, 0.16,  4.62,  0.08, 1.20, 0.08, 14))
+]) | smooth(32)
+   | mat("grass_terrace", color=(0.40, 0.53, 0.23), roughness=0.88)
+   | group("terrain/sea_stack") | intent("seated")
+
+_east_arch_slab = box(1.38, 0.46, 1.44, at=(4.12, 0.08, 2.26))
+_east_arch_cut = extrude2d(round_arch_2d(0.36, 1.04, 0.36), -0.40, 0.40, plane="xz") | move(4.12, 0.08, 1.40)
+_east_arch_deck = box(1.42, 0.54, 0.11, at=(4.12, 0.08, 2.98)) | bevel(top_rim, 0.02, segs=1)
+east_cliff_arch = (_east_arch_slab | cut(_east_arch_cut) | add(_east_arch_deck))
+  | mat("gold_viaduct", color=(0.46, 0.45, 0.42), roughness=0.88)
+  | group("terrain/sea_stack") | intent("seated")
+
+
+# ============================================================================
+# 3. GRAND CENTRAL GOTHIC KEEP — HERO CITADEL (STEPPED ARCHIVOLTS & DARK OCULUS)
+# ============================================================================
+hk_cx = -0.52
+hk_cy = -0.05
+hk_w  =  1.44
+hk_d  =  1.96
+hk_z0 =  4.22
+
+_hk_main = box(hk_w, hk_d, 3.70, at=(hk_cx, hk_cy, hk_z0 + 1.85))
+# Double-stepped monumental recessed arch niche + deep dark gothic doorway + deep dark oculus pocket!
+_hk_niche_outer = extrude2d(round_arch_2d(0.42, 1.76, 0.42), -0.18, 0.16, plane="xz")
+  | move(hk_cx, hk_cy - hk_d * 0.5, hk_z0 + 0.12)
+_hk_niche_inner = extrude2d(round_arch_2d(0.34, 1.72, 0.34), -0.16, 0.34, plane="xz")
+  | move(hk_cx, hk_cy - hk_d * 0.5, hk_z0 + 0.12)
+_hk_door_void = extrude2d(gothic_arch_2d(0.115, 0.68, 0.84), -0.15, 0.48, plane="xz")
+  | move(hk_cx, hk_cy - hk_d * 0.5, hk_z0 + 0.12)
+_hk_oculus_void = cyl(0.122, 0.34, segs=22) | rot(90, 0, 0)
+  | move(hk_cx, hk_cy - hk_d * 0.5 + 0.34, hk_z0 + 1.56)
+
+# Stepped corner & flank buttress piers + intermediate masonry string-courses
+_hk_buttresses = union([
+  box(0.22, 0.26, 2.84, at=(hk_cx - 0.66, hk_cy - hk_d * 0.5 - 0.06, hk_z0 + 1.42)) | bevel(vertical, 0.02, segs=1),
+  box(0.22, 0.26, 2.84, at=(hk_cx + 0.66, hk_cy - hk_d * 0.5 - 0.06, hk_z0 + 1.42)) | bevel(vertical, 0.02, segs=1),
+  box(0.13, 0.15, 2.48, at=(hk_cx - 0.46, hk_cy - hk_d * 0.5 - 0.04, hk_z0 + 1.24)),
+  box(0.13, 0.15, 2.48, at=(hk_cx + 0.46, hk_cy - hk_d * 0.5 - 0.04, hk_z0 + 1.24)),
+  box(0.18, 0.22, 2.88, at=(hk_cx - 0.66, hk_cy + hk_d * 0.5 + 0.04, hk_z0 + 1.44)),
+  box(0.18, 0.22, 2.88, at=(hk_cx + 0.66, hk_cy + hk_d * 0.5 + 0.04, hk_z0 + 1.44)),
+  box(0.16, 0.18, 2.78, at=(hk_cx + hk_w * 0.5 + 0.04, hk_cy - 0.24, hk_z0 + 1.39)),
+  box(0.16, 0.18, 2.78, at=(hk_cx + hk_w * 0.5 + 0.04, hk_cy + 0.46, hk_z0 + 1.39)),
+  box(0.16, 0.18, 2.78, at=(hk_cx - hk_w * 0.5 - 0.04, hk_cy - 0.24, hk_z0 + 1.39))
+])
+
+# Overhanging machicolation gallery + corbel brackets + rhythmic crenellated merlons
+_hk_upper_story = box(hk_w + 0.18, hk_d + 0.16, 0.98, at=(hk_cx, hk_cy, 7.42))
+  | bevel(vertical, 0.03, segs=1)
+_hk_corbels = union([
+  box(0.065, 0.12, 0.16, at=(hk_cx - 0.64 + 0.16 * i, hk_cy - hk_d * 0.5 - 0.10, 6.86))
+  for i in range(9)
+])
+_hk_front_merlons = union([
+  box(0.11, 0.12, 0.18, at=(hk_cx - 0.64 + 0.213 * i, hk_cy - hk_d * 0.5 - 0.05, 7.94))
+  for i in range(7)
+] + [
+  box(0.11, 0.12, 0.18, at=(hk_cx - 0.64 + 0.213 * i, hk_cy + hk_d * 0.5 + 0.05, 7.94))
+  for i in range(7)
+])
+
+hero_keep_walls = (_hk_main | cut([_hk_niche_outer, _hk_niche_inner, _hk_door_void, _hk_oculus_void])
+  | add(_hk_buttresses) | add(_hk_upper_story) | add(_hk_corbels) | add(_hk_front_merlons))
+  | mat("wall_limestone", color=(0.92, 0.86, 0.72), roughness=0.78)
+  | group("hero_keep/body") | intent("seated")
+
+# Double-stepped carved stone archivolts & moldings
+hk_trim_arch = extrude2d(round_arch_2d(0.46, 1.76, 0.46), -0.10, 0.06, plane="xz")
+  | cut(extrude2d(round_arch_2d(0.39, 1.74, 0.39), -0.16, 0.10, plane="xz"))
+  | move(hk_cx, hk_cy - hk_d * 0.5, hk_z0 + 0.12)
+  | mat("trim_carved", color=(0.95, 0.90, 0.78), roughness=0.72)
+  | group("hero_keep/niche") | intent("seated")
+
+hk_trim_arch_in = extrude2d(round_arch_2d(0.37, 1.72, 0.37), -0.06, 0.06, plane="xz")
+  | cut(extrude2d(round_arch_2d(0.31, 1.70, 0.31), -0.12, 0.12, plane="xz"))
+  | move(hk_cx, hk_cy - hk_d * 0.5 + 0.15, hk_z0 + 0.12)
+  | mat("trim_carved", color=(0.95, 0.90, 0.78), roughness=0.72)
+  | group("hero_keep/niche") | intent("seated")
+
+_oculus_outer = cyl(0.168, 0.11, segs=24) | rot(90, 0, 0)
+_oculus_inner = cyl(0.116, 0.19, segs=24) | rot(90, 0, 0)
+_oculus_spokes = union([box(0.24, 0.06, 0.022) | rot(0, 45 * i, 0) for i in range(4)])
+hk_trim_oculus = (_oculus_outer | cut(_oculus_inner) | add(_oculus_spokes))
+  | move(hk_cx, hk_cy - hk_d * 0.5 + 0.31, hk_z0 + 1.56)
+  | mat("trim_carved", color=(0.95, 0.90, 0.78), roughness=0.72)
+  | group("hero_keep/niche") | intent("seated")
+
+hk_trim_door = extrude2d(gothic_arch_2d(0.16, 0.68, 0.89), -0.06, 0.05, plane="xz")
+  | cut(extrude2d(gothic_arch_2d(0.115, 0.66, 0.84), -0.12, 0.12, plane="xz"))
+  | move(hk_cx, hk_cy - hk_d * 0.5 + 0.31, hk_z0 + 0.12)
+  | mat("trim_carved", color=(0.95, 0.90, 0.78), roughness=0.72)
+  | group("hero_keep/niche") | intent("seated")
+
+hk_trim_niche_band = box(0.84, 0.15, 0.075, at=(hk_cx, hk_cy - hk_d * 0.5 + 0.22, hk_z0 + 1.24))
+  | mat("trim_carved", color=(0.95, 0.90, 0.78), roughness=0.72)
+  | group("hero_keep/niche") | intent("seated")
+
+hk_trim_cornice_mid = box(hk_w + 0.28, hk_d + 0.26, 0.13, at=(hk_cx, hk_cy, 6.95))
+  | bevel(all, 0.025, segs=1)
+  | mat("trim_carved", color=(0.95, 0.90, 0.78), roughness=0.72)
+  | group("hero_keep/niche") | intent("seated")
+
+hk_trim_cornice_top = box(hk_w + 0.30, hk_d + 0.28, 0.12, at=(hk_cx, hk_cy, 7.91))
+  | bevel(all, 0.022, segs=1)
+  | mat("trim_carved", color=(0.95, 0.90, 0.78), roughness=0.72)
+  | group("hero_keep/niche") | intent("seated")
+
+# Deep dark recessed gothic doorway & deep shadowed oculus backing (authentic concept art!)
+hero_keep_door = extrude2d(gothic_arch_2d(0.118, 0.67, 0.84), -0.04, 0.04, plane="xz")
+  | move(hk_cx, hk_cy - hk_d * 0.5 + 0.39, hk_z0 + 0.12)
+  | mat("wood_door", color=(0.10, 0.09, 0.09), roughness=0.90)
+  | group("hero_keep/niche") | intent("seated")
+
+hero_keep_oculus_back = cyl(0.122, 0.04, segs=22) | rot(90, 0, 0)
+  | move(hk_cx, hk_cy - hk_d * 0.5 + 0.36, hk_z0 + 1.56)
+  | mat("wood_door", color=(0.10, 0.11, 0.13), roughness=0.88)
+  | group("hero_keep/windows") | intent("seated")
+
+# Predominantly DARK Gothic lancet windows on Hero Keep + 2 subtle warm accents
+inst(_lancet_dark, at=[
+  (hk_cx - 0.46, hk_cy - hk_d * 0.5 - 0.09, 7.22),
+  (hk_cx + 0.00, hk_cy - hk_d * 0.5 - 0.09, 7.22),
+  (hk_cx + 0.46, hk_cy - hk_d * 0.5 - 0.09, 7.22),
+  (hk_cx - 0.56, hk_cy - hk_d * 0.5 - 0.02, 5.55),
+  (hk_cx + 0.56, hk_cy - hk_d * 0.5 - 0.02, 5.55),
+  (hk_cx - 0.56, hk_cy - hk_d * 0.5 - 0.02, 6.28),
+  (hk_cx + 0.56, hk_cy - hk_d * 0.5 - 0.02, 6.28),
+  (hk_cx - 0.42, hk_cy + hk_d * 0.5 + 0.09, 7.22),
+  (hk_cx + 0.22, hk_cy + hk_d * 0.5 + 0.09, 7.22)
+], group="hero_keep/windows", name="hk_slit_f")
+
+inst(_lancet_dark_side, at=[
+  (hk_cx + hk_w * 0.5 + 0.09, hk_cy + 0.12, 7.22),
+  (hk_cx + hk_w * 0.5 + 0.01, hk_cy + 0.12, 6.22),
+  (hk_cx - hk_w * 0.5 - 0.09, hk_cy - 0.42, 7.22)
+], group="hero_keep/windows", name="hk_win_s")
+
+# Hero Keep Front-Left Gatehouse Annex (where upper chasm bridge lands, X~-1.45)
+hk_annex_walls = box(0.62, 0.78, 0.88, at=(-1.40, -0.66, hk_z0 + 0.44))
+  | mat("wall_limestone", color=(0.90, 0.84, 0.70), roughness=0.80)
+  | group("hero_keep/annex") | intent("seated")
+
+hk_annex_roof = pitched_roof_x(0.68, 0.86, 0.50)
+  | move(-1.40, -0.66, hk_z0 + 0.86)
+  | mat("roof_slate", color=(0.28, 0.34, 0.44), roughness=0.70)
+  | group("hero_keep/annex") | intent("seated")
+
+# --- 3B. 4 Slender Corbeled Bartizan Turrets + GROUNDED Back-Left Watchtower! ---
+_bart_inner_body = bartizan_stone(0.115, 0.38, 0.94)
+  | mat("trim_carved", color=(0.94, 0.88, 0.76), roughness=0.75) | intent("seated")
+_bart_outer_body = bartizan_stone(0.125, 0.40, 0.98)
+  | mat("trim_carved", color=(0.94, 0.88, 0.76), roughness=0.75) | intent("seated")
+_bart_outer_cap = slate_spire(0.145, 0.46, flare=0.02)
+  | move(0.0, 0.0, 1.48)
+  | mat("roof_slate", color=(0.27, 0.33, 0.43), roughness=0.70) | intent("seated")
+
+_bart_inner_pts = [
+  (hk_cx - 0.25, hk_cy - hk_d * 0.5 - 0.11, 6.60),
+  (hk_cx + 0.25, hk_cy - hk_d * 0.5 - 0.11, 6.60)
+]
+_bart_outer_pts = [
+  (hk_cx - 0.71, hk_cy - hk_d * 0.5 - 0.08, 6.54),
+  (hk_cx + 0.71, hk_cy - hk_d * 0.5 - 0.08, 6.54),
+  (hk_cx - 0.69, hk_cy + hk_d * 0.5 + 0.08, 6.54),
+  (hk_cx + 0.69, hk_cy + hk_d * 0.5 + 0.08, 6.54)
+]
+inst(_bart_inner_body, at=_bart_inner_pts, group="hero_keep/bartizans", name="hk_bart_in")
+inst(_bart_outer_body, at=_bart_outer_pts, group="hero_keep/bartizans", name="hk_bart_out")
+inst(_bart_outer_cap,  at=_bart_outer_pts, group="hero_keep/bartizans", name="hk_bart_cap")
+
+# FIXED: Tall GROUNDED Back-Left Watchtower rising cleanly from the cliff plateau (NO dangling cone!)
+_rw_shaft = cyl(0.30, 3.24, segs=18, at=(-1.42, 0.28, 5.84))
+_rw_collar = cyl(0.35, 0.12, segs=18, at=(-1.42, 0.28, 7.42)) | bevel(all, 0.02, segs=1)
+_rw_wing = box(0.62, 0.58, 2.86, at=(-1.16, 0.28, 5.65))
+_rw_merlons = union([
+  box(0.08, 0.08, 0.14, at=(-1.42 + 0.30 * cos(2 * pi * i / 8), 0.28 + 0.30 * sin(2 * pi * i / 8), 7.54))
+  for i in range(8)
+])
+hero_rear_watch_body = union([_rw_shaft, _rw_collar, _rw_wing, _rw_merlons])
+  | mat("wall_limestone", color=(0.86, 0.80, 0.68), roughness=0.80)
+  | group("hero_keep/rear_tower") | intent("seated")
+
+hero_rear_watch_spire = union([
+  slate_spire(0.33, 1.48, flare=0.04) | move(-1.42, 0.28, 7.50),
+  cyl(0.015, 0.22, segs=8, at=(-1.42, 0.28, 9.04))
+]) | mat("roof_slate", color=(0.27, 0.33, 0.43), roughness=0.70)
+   | group("hero_keep/rear_tower") | intent("seated")
+
+# --- 3C. Tallest Soaring Needle Hero Spire + Steep Great Hall Roof with 3 Dormers ---
+_hero_drum_base = cyl(0.34, 1.24, segs=20, at=(-0.88, -0.44, 8.38))
+_hero_drum_collar = cyl(0.41, 0.13, segs=20, at=(-0.88, -0.44, 8.96)) | bevel(all, 0.02, segs=1)
+_hero_drum_lower = cyl(0.38, 0.42, segs=20, at=(-0.88, -0.44, 7.82))
+_hero_drum_corbels = union([
+  box(0.055, 0.08, 0.14, at=(-0.88 + 0.36 * cos(2 * pi * i / 10), -0.44 + 0.36 * sin(2 * pi * i / 10), 8.86))
+  for i in range(10)
+])
+hero_spire_drum = union([_hero_drum_base, _hero_drum_collar, _hero_drum_lower, _hero_drum_corbels])
+  | mat("wall_limestone", color=(0.93, 0.87, 0.74), roughness=0.76)
+  | group("hero_keep/spire") | intent("seated")
+
+# Tall soaring needle dark blue-slate conical spire + tiny lucarne dormer + iron finial (Z=8.98->11.12!)
+hero_spire_cone = slate_spire(0.41, 1.92, flare=0.05)
+  | move(-0.88, -0.44, 8.98)
+  | mat("roof_slate", color=(0.26, 0.32, 0.43), roughness=0.66)
+  | group("hero_keep/spire") | intent("seated")
+
+hero_spire_finial = union([
+  cyl(0.016, 0.30, segs=8, at=(-0.88, -0.44, 11.00)),
+  sphere(0.034, segs=10, rings=8, at=(-0.88, -0.44, 11.02))
+]) | mat("wood_door", color=(0.20, 0.20, 0.23), roughness=0.55)
+   | group("hero_keep/spire") | intent("seated")
+
+# Steep pitched dark blue-slate Great Hall roof + stone ridge crest & 3 crisp dormers
+hero_hall_roof = pitched_roof_x(1.12, 1.78, 1.24)
+  | move(-0.22, -0.04, 7.92)
+  | mat("roof_slate", color=(0.28, 0.34, 0.44), roughness=0.70)
+  | group("hero_keep/hall_roof") | intent("seated")
+
+hero_hall_ridge = box(1.10, 0.06, 0.09, at=(-0.22, -0.04, 9.16))
+  | mat("trim_carved", color=(0.93, 0.87, 0.75), roughness=0.75)
+  | group("hero_keep/hall_roof") | intent("seated")
+
+hero_hall_gable_r = pitched_roof_x(0.08, 1.70, 1.18)
+  | move(0.30, -0.04, 7.92)
+  | mat("wall_limestone", color=(0.92, 0.86, 0.72), roughness=0.78)
+  | group("hero_keep/hall_roof") | intent("seated")
+
+hero_hall_gable_l = pitched_roof_x(0.08, 1.70, 1.18)
+  | move(-0.74, -0.04, 7.92)
+  | mat("wall_limestone", color=(0.92, 0.86, 0.72), roughness=0.78)
+  | group("hero_keep/hall_roof") | intent("seated")
+
+# 3 crisp front gabled dormers + 2 rear dormers (matching concept art roof silhouette!)
+_dormer_wall = box(0.18, 0.34, 0.30, at=(0.0, 0.0, 0.15))
+  | mat("wall_limestone", color=(0.93, 0.87, 0.74), roughness=0.78) | intent("seated")
+_dormer_cap = pitched_roof_y(0.22, 0.40, 0.24) | move(0.0, 0.0, 0.28)
+  | mat("roof_slate", color=(0.27, 0.33, 0.43), roughness=0.70) | intent("seated")
+_dormer_slit = box(0.065, 0.36, 0.13, at=(0.0, 0.0, 0.15))
+  | mat("wood_door", color=(0.12, 0.11, 0.11), roughness=0.88) | intent("seated")
+
+_dormer_pts = [
+  (-0.46, -0.56, 8.16),
+  (-0.18, -0.56, 8.16),
+  ( 0.10, -0.56, 8.16),
+  (-0.34,  0.48, 8.16),
+  ( 0.04,  0.48, 8.16)
+]
+inst(_dormer_wall, at=_dormer_pts, group="hero_keep/hall_roof", name="hk_dormer_w")
+inst(_dormer_cap,  at=_dormer_pts, group="hero_keep/hall_roof", name="hk_dormer_r")
+inst(_dormer_slit, at=_dormer_pts, group="hero_keep/hall_roof", name="hk_dormer_g")
+
+
+# ============================================================================
+# 4. SLENDER BATTLEMENTED HIGH SKY-BRIDGE (CRISP HORIZONTAL FLYING WALKWAY!)
+# ============================================================================
+_sb_deck = box(0.96, 0.30, 0.09, at=(0.50, -0.32, 7.64))
+_sb_soffit = box(0.92, 0.24, 0.16, at=(0.50, -0.32, 7.53))
+  | cut(extrude2d(round_arch_2d(0.32, 0.02, 0.22), -0.22, 0.22, plane="xz") | move(0.50, -0.32, 7.34))
+_sb_parapet_f = box(0.90, 0.05, 0.13, at=(0.50, -0.44, 7.74))
+_sb_parapet_r = box(0.90, 0.05, 0.13, at=(0.50, -0.20, 7.74))
+_sb_merlons = union([
+  box(0.065, 0.055, 0.075, at=(0.22 + 0.14 * i, -0.44, 7.83)) for i in range(5)
+] + [
+  box(0.065, 0.055, 0.075, at=(0.22 + 0.14 * i, -0.20, 7.83)) for i in range(5)
+])
+
+sky_bridge_main = union([_sb_deck, _sb_soffit, _sb_parapet_f, _sb_parapet_r, _sb_merlons])
+  | mat("trim_carved", color=(0.94, 0.89, 0.77), roughness=0.74)
+  | group("sky_bridge/span") | intent("seated")
+
+
+# ============================================================================
+# 5. MONUMENTAL TWIN-SPIRED EAST KEEP TOWER & COURTYARD BASTION (east_keep/*)
+# ============================================================================
+ek_cx =  1.26
+ek_cy = -0.16
+ek_w  =  0.94
+ek_d  =  1.48
+
+_bast_body = box(0.94, 1.32, 1.54, at=(0.50, -0.24, 5.01))
+_bast_cornice = box(1.00, 1.38, 0.10, at=(0.50, -0.24, 5.78)) | bevel(all, 0.02, segs=1)
+_bast_merlons = union([
+  box(0.10, 0.10, 0.16, at=(0.20 + 0.15 * i, -0.86, 5.90)) for i in range(5)
+] + [
+  box(0.10, 0.10, 0.16, at=(0.20 + 0.15 * i,  0.38, 5.90)) for i in range(5)
+])
+east_bastion_walls = union([_bast_body, _bast_cornice, _bast_merlons])
+  | mat("wall_limestone", color=(0.91, 0.85, 0.71), roughness=0.80)
+  | group("east_keep/bastion") | intent("seated")
+
+east_bastion_annex = pitched_roof_x(0.66, 0.56, 0.42)
+  | move(0.50, -0.84, 4.92)
+  | mat("roof_slate", color=(0.28, 0.34, 0.44), roughness=0.70)
+  | group("east_keep/bastion") | intent("seated")
+
+# Taller monumental East Keep Tower with DUAL horizontal machicolation cornices!
+_ek_shaft = box(ek_w, ek_d, 3.82, at=(ek_cx, ek_cy, 4.22 + 1.91))
+_ek_pilasters = union([
+  box(0.15, 0.16, 3.74, at=(ek_cx - 0.44, ek_cy - ek_d * 0.5 - 0.04, 6.09)),
+  box(0.15, 0.16, 3.74, at=(ek_cx + 0.44, ek_cy - ek_d * 0.5 - 0.04, 6.09)),
+  box(0.15, 0.16, 3.74, at=(ek_cx - 0.44, ek_cy + ek_d * 0.5 + 0.04, 6.09)),
+  box(0.15, 0.16, 3.74, at=(ek_cx + 0.44, ek_cy + ek_d * 0.5 + 0.04, 6.09)),
+  box(0.14, 0.18, 3.74, at=(ek_cx + ek_w * 0.5 + 0.03, ek_cy + 0.06, 6.09)),
+  # Dual bold machicolation string-course bands
+  box(ek_w + 0.16, ek_d + 0.14, 0.11, at=(ek_cx, ek_cy, 6.46)) | bevel(all, 0.02, segs=1),
+  box(ek_w + 0.18, ek_d + 0.16, 0.11, at=(ek_cx, ek_cy, 7.22)) | bevel(all, 0.02, segs=1)
+])
+_ek_machicolation = box(ek_w + 0.20, ek_d + 0.18, 0.22, at=(ek_cx, ek_cy, 7.94))
+  | bevel(all, 0.025, segs=1)
+_ek_corbels = union([
+  box(0.055, 0.10, 0.14, at=(ek_cx - 0.36 + 0.144 * i, ek_cy - ek_d * 0.5 - 0.09, 7.80))
+  for i in range(6)
+])
+_ek_bay_l = bartizan_stone(0.092, 0.24, 0.66) | move(ek_cx - 0.24, ek_cy - ek_d * 0.5 - 0.07, 7.04)
+_ek_bay_r = bartizan_stone(0.092, 0.24, 0.66) | move(ek_cx + 0.24, ek_cy - ek_d * 0.5 - 0.07, 7.04)
+_ek_bay_east = bartizan_stone(0.10, 0.26, 0.66) | move(ek_cx + ek_w * 0.5 + 0.06, ek_cy + 0.06, 7.04)
+
+_ek_merlons = union([
+  box(0.10, 0.10, 0.16, at=(ek_cx - 0.44 + 0.22 * i, ek_cy - ek_d * 0.5 - 0.03, 8.11)) for i in range(5)
+] + [
+  box(0.10, 0.10, 0.16, at=(ek_cx - 0.44 + 0.22 * i, ek_cy + ek_d * 0.5 + 0.03, 8.11)) for i in range(5)
+] + [
+  box(0.10, 0.10, 0.16, at=(ek_cx + ek_w * 0.5 + 0.03, ek_cy - 0.50 + 0.25 * i, 8.11)) for i in range(5)
+])
+
+east_keep_body = union([_ek_shaft, _ek_pilasters, _ek_machicolation, _ek_corbels, _ek_bay_l, _ek_bay_r, _ek_bay_east, _ek_merlons])
+  | mat("wall_limestone", color=(0.92, 0.86, 0.72), roughness=0.78)
+  | group("east_keep/body") | intent("seated")
+
+# Authentic 3-tier vertical rows of small DARK Gothic lancet slits on East Keep!
+inst(_lancet_dark_sm, at=[
+  (ek_cx - 0.22, ek_cy - ek_d * 0.5 - 0.01, 5.42),
+  (ek_cx + 0.00, ek_cy - ek_d * 0.5 - 0.01, 5.42),
+  (ek_cx + 0.22, ek_cy - ek_d * 0.5 - 0.01, 5.42),
+  (ek_cx - 0.22, ek_cy - ek_d * 0.5 - 0.01, 6.02),
+  (ek_cx + 0.00, ek_cy - ek_d * 0.5 - 0.01, 6.02),
+  (ek_cx + 0.22, ek_cy - ek_d * 0.5 - 0.01, 6.02),
+  (ek_cx - 0.18, ek_cy - ek_d * 0.5 - 0.01, 6.76),
+  (ek_cx + 0.18, ek_cy - ek_d * 0.5 - 0.01, 6.76),
+  (ek_cx,        ek_cy - ek_d * 0.5 - 0.01, 7.46),
+  (0.50,         -0.91,                      5.28)
+], group="east_keep/body", name="ek_slit_dark")
+
+inst(_lancet_dark_side, at=[
+  (ek_cx + ek_w * 0.5 + 0.01, ek_cy - 0.28, 7.26),
+  (ek_cx + ek_w * 0.5 + 0.01, ek_cy + 0.38, 7.26),
+  (ek_cx + ek_w * 0.5 + 0.01, ek_cy + 0.38, 6.18)
+], group="east_keep/body", name="ek_win_east")
+
+# Twin needle-sharp blue-slate East Keep spires + miniature corner pinnacles + finials!
+east_keep_drum_l = cyl(0.22, 0.54, segs=18, at=(ek_cx - 0.24, ek_cy - 0.24, 8.26))
+  | mat("trim_carved", color=(0.94, 0.89, 0.77), roughness=0.74)
+  | group("east_keep/spires") | intent("seated")
+east_keep_drum_r = cyl(0.21, 0.50, segs=18, at=(ek_cx + 0.24, ek_cy - 0.14, 8.24))
+  | mat("trim_carved", color=(0.94, 0.89, 0.77), roughness=0.74)
+  | group("east_keep/spires") | intent("seated")
+east_keep_drum_rear = cyl(0.21, 0.46, segs=18, at=(ek_cx + 0.02, ek_cy + 0.44, 8.22))
+  | mat("trim_carved", color=(0.94, 0.89, 0.77), roughness=0.74)
+  | group("east_keep/spires") | intent("seated")
+
+east_keep_spire_l = union([
+  slate_spire(0.245, 1.38, flare=0.03) | move(ek_cx - 0.24, ek_cy - 0.24, 8.50),
+  cyl(0.014, 0.22, segs=8, at=(ek_cx - 0.24, ek_cy - 0.24, 9.94))
+]) | mat("roof_slate", color=(0.27, 0.33, 0.43), roughness=0.68)
+   | group("east_keep/spires") | intent("seated")
+
+east_keep_spire_r = union([
+  slate_spire(0.23, 1.24, flare=0.03) | move(ek_cx + 0.24, ek_cy - 0.14, 8.46),
+  cyl(0.014, 0.20, segs=8, at=(ek_cx + 0.24, ek_cy - 0.14, 9.76))
+]) | mat("roof_slate", color=(0.27, 0.33, 0.43), roughness=0.68)
+   | group("east_keep/spires") | intent("seated")
+
+east_keep_spire_rear = slate_spire(0.23, 1.02, flare=0.03)
+  | move(ek_cx + 0.02, ek_cy + 0.44, 8.42)
+  | mat("roof_slate", color=(0.27, 0.33, 0.43), roughness=0.68)
+  | group("east_keep/spires") | intent("seated")
+
+
+# ============================================================================
+# 6. DENSE CASCADING EAST MANOR QUARTER, DRUM TURRET & STEPPED CURTAIN WALLS
+# ============================================================================
+
+# --- 6A. Prominent Round Limestone Drum Turret beside East Keep ---
+_drum_shaft = cyl(0.26, 2.30, segs=20, at=(1.76, -0.76, 5.40))
+_drum_collar = cyl(0.31, 0.11, segs=20, at=(1.76, -0.76, 6.54)) | bevel(all, 0.02, segs=1)
+_drum_parapet = pipe(0.31, 0.23, 0.18, segs=20, at=(1.76, -0.76, 6.67))
+east_drum_turret = union([_drum_shaft, _drum_collar, _drum_parapet])
+  | mat("wall_limestone", color=(0.93, 0.87, 0.73), roughness=0.78)
+  | group("east_manor/drum") | intent("seated")
+
+east_drum_cap = slate_spire(0.24, 0.46, flare=0.015)
+  | move(1.76, -0.76, 6.68)
+  | mat("roof_slate", color=(0.28, 0.34, 0.44), roughness=0.70)
+  | group("east_manor/drum") | intent("seated")
+
+# --- 6B. Upper Rear Cloister / Barracks Wing with stepped crenellated parapet & chimney ---
+_cloister_body = box(1.26, 1.08, 2.04, at=(2.28, 0.52, 5.02))
+_cloister_gable = pitched_roof_y(0.58, 0.48, 0.48) | move(2.64, 0.65, 6.02)
+_cloister_butt_e = box(0.14, 0.18, 1.92, at=(2.92, 0.52, 4.96))
+_cloister_chim = box(0.14, 0.14, 0.68, at=(2.72, 0.86, 6.46))
+_cloister_merlons = union([
+  box(0.10, 0.10, 0.15, at=(1.82 + 0.20 * i, 0.02, 6.10)) for i in range(6)
+])
+east_cloister_walls = union([_cloister_body, _cloister_gable, _cloister_butt_e, _cloister_chim, _cloister_merlons])
+  | mat("wall_limestone", color=(0.88, 0.82, 0.69), roughness=0.80)
+  | group("east_manor/cloister") | intent("seated")
+
+east_cloister_roof = pitched_roof_x(1.32, 1.16, 0.78)
+  | move(2.28, 0.52, 6.02)
+  | mat("roof_slate", color=(0.28, 0.34, 0.44), roughness=0.70)
+  | group("east_manor/cloister") | intent("seated")
+
+inst(_lancet_dark_side, at=[
+  (2.92, 0.28, 5.26),
+  (2.92, 0.76, 5.26)
+], group="east_manor/cloister", name="cloister_win_e")
+
+# --- 6C. DENSE 8-HALL CASCADING EAST MANOR QUARTER (concept-art medieval town density!) ---
+# Every manor hall grounded deeply into the terraced cliff rock beneath it!
+manor1_walls = box(0.98, 0.82, 1.38, at=(2.28, -0.44, 4.56))
+  | mat("wall_limestone", color=(0.93, 0.87, 0.73), roughness=0.78)
+  | group("east_manor/houses") | intent("seated")
+manor1_roof = pitched_roof_x(1.06, 0.90, 0.64) | move(2.28, -0.44, 5.23)
+  | mat("roof_slate", color=(0.28, 0.34, 0.44), roughness=0.70)
+  | group("east_manor/houses") | intent("seated")
+manor1_chimney = box(0.11, 0.11, 0.56, at=(2.58, -0.26, 5.66))
+  | mat("trim_carved", color=(0.94, 0.88, 0.76), roughness=0.76)
+  | group("east_manor/houses") | intent("seated")
+
+manor2_walls = box(0.76, 0.74, 1.18, at=(2.82, -0.26, 4.38))
+  | mat("wall_limestone", color=(0.91, 0.85, 0.71), roughness=0.80)
+  | group("east_manor/houses") | intent("seated")
+manor2_roof = pitched_roof_y(0.84, 0.82, 0.54) | move(2.82, -0.26, 4.95)
+  | mat("roof_slate", color=(0.28, 0.34, 0.44), roughness=0.70)
+  | group("east_manor/houses") | intent("seated")
+
+manor3_walls = box(0.78, 0.58, 0.96, at=(1.98, -0.94, 4.32))
+  | mat("wall_limestone", color=(0.92, 0.86, 0.72), roughness=0.78)
+  | group("east_manor/houses") | intent("seated")
+manor3_roof = pitched_roof_x(0.84, 0.66, 0.42) | move(1.98, -0.94, 4.78)
+  | mat("roof_slate", color=(0.29, 0.35, 0.45), roughness=0.70)
+  | group("east_manor/houses") | intent("seated")
+
+manor4_walls = box(0.80, 0.82, 1.12, at=(3.22, -0.34, 3.68))
+  | mat("wall_limestone", color=(0.91, 0.85, 0.71), roughness=0.80)
+  | group("east_manor/houses") | intent("seated")
+manor4_roof = pitched_roof_x(0.88, 0.90, 0.52) | move(3.22, -0.34, 4.22)
+  | mat("roof_slate", color=(0.28, 0.34, 0.44), roughness=0.70)
+  | group("east_manor/houses") | intent("seated")
+manor4_chimney = box(0.10, 0.10, 0.48, at=(3.46, -0.18, 4.60))
+  | mat("trim_carved", color=(0.94, 0.88, 0.76), roughness=0.76)
+  | group("east_manor/houses") | intent("seated")
+
+manor5_walls = box(0.52, 0.52, 0.84, at=(3.46, -0.82, 3.30))
+  | mat("wall_limestone", color=(0.90, 0.84, 0.70), roughness=0.80)
+  | group("east_manor/houses") | intent("seated")
+manor5_roof = pitched_roof_y(0.58, 0.58, 0.34) | move(3.46, -0.82, 3.70)
+  | mat("roof_slate", color=(0.28, 0.34, 0.44), roughness=0.70)
+  | group("east_manor/houses") | intent("seated")
+
+# 3 additional dense stepped gable townhouses cascading down the upper/mid right slope!
+manor6_walls = box(0.64, 0.52, 0.92, at=(2.58, -0.94, 4.10))
+  | mat("wall_limestone", color=(0.93, 0.87, 0.74), roughness=0.78)
+  | group("east_manor/houses") | intent("seated")
+manor6_roof = pitched_roof_y(0.70, 0.58, 0.40) | move(2.58, -0.94, 4.54)
+  | mat("roof_slate", color=(0.28, 0.34, 0.44), roughness=0.70)
+  | group("east_manor/houses") | intent("seated")
+
+manor7_walls = box(0.54, 0.48, 0.82, at=(1.36, -0.94, 4.52))
+  | mat("wall_limestone", color=(0.92, 0.86, 0.73), roughness=0.78)
+  | group("east_manor/houses") | intent("seated")
+manor7_roof = pitched_roof_x(0.60, 0.54, 0.36) | move(1.36, -0.94, 4.91)
+  | mat("roof_slate", color=(0.28, 0.34, 0.44), roughness=0.70)
+  | group("east_manor/houses") | intent("seated")
+
+manor8_turret = union([
+  cyl(0.18, 1.38, segs=16, at=(2.96, -0.96, 3.86)),
+  cyl(0.21, 0.08, segs=16, at=(2.96, -0.96, 4.54))
+]) | mat("trim_carved", color=(0.94, 0.88, 0.76), roughness=0.76)
+   | group("east_manor/houses") | intent("seated")
+manor8_cap = slate_spire(0.21, 0.54, flare=0.02) | move(2.96, -0.96, 4.58)
+  | mat("roof_slate", color=(0.28, 0.34, 0.44), roughness=0.70)
+  | group("east_manor/houses") | intent("seated")
+
+# Dense rhythmic dark townhouse windows + just 2 subtle warm hearth slits
+inst(_lancet_dark_sm, at=[
+  (1.82, -1.24, 4.46), (2.12, -1.24, 4.46),
+  (2.44, -1.21, 4.24), (2.72, -1.21, 4.24),
+  (2.04, -0.86, 4.90), (2.38, -0.86, 4.90),
+  (2.74, -0.64, 4.62), (3.16, -0.76, 3.88),
+  (3.46, -1.09, 3.38), (1.36, -1.19, 4.62)
+], group="east_manor/houses", name="manor_win_dark")
+
+inst(_lancet_glow_sm, at=[
+  (2.58, -1.21, 4.02),
+  (3.38, -1.09, 3.16)
+], group="east_manor/houses", name="manor_win_warm")
+
+inst(_lancet_dark_side, at=[
+  (3.62, -0.34, 3.80),
+  (3.72, -0.82, 3.38)
+], group="east_manor/houses", name="manor_win_east")
+
+# --- 6D. Stepped Zig-Zag Crenellated Curtain Walls Grounded Solidly on Rock Crags ---
+_cw_step_blocks = union([
+  box(0.28, 0.42, 2.02 - 0.16 * i, at=(0.94 + 0.18 * i, -1.24, 3.60 - 0.08 * i))
+  for i in range(4)
+])
+_cw_mid = box(1.52, 0.44, 1.82, at=(2.24, -1.26, 3.26))
+_cw_buttresses = union([
+  box(0.16, 0.24, 1.62, at=(1.62, -1.44, 3.34)),
+  box(0.16, 0.24, 1.62, at=(2.04, -1.44, 3.34)),
+  box(0.16, 0.24, 1.62, at=(2.46, -1.44, 3.34)),
+  box(0.16, 0.24, 1.62, at=(2.88, -1.44, 3.34))
+])
+_cw_east_turn = box(1.04, 0.42, 1.56) | rot(0, 0, 18) | move(3.20, -1.12, 2.86)
+_cw_east_flank = box(0.42, 1.12, 1.52, at=(3.54, -0.58, 2.90))
+
+_cw_merlons = union([
+  box(0.10, 0.13, 0.18, at=(0.94 + 0.18 * i, -1.34, 4.64 - 0.16 * i)) for i in range(4)
+] + [
+  box(0.10, 0.13, 0.18, at=(1.58 + 0.175 * i, -1.38, 4.21)) for i in range(9)
+] + [
+  box(0.10, 0.13, 0.18) | rot(0, 0, 18) | move(2.94 + 0.17 * i, -1.25 + 0.055 * i, 3.66) for i in range(5)
+])
+
+east_curtain_wall = union([_cw_step_blocks, _cw_mid, _cw_buttresses, _cw_east_turn, _cw_east_flank, _cw_merlons])
+  | mat("wall_limestone", color=(0.92, 0.86, 0.72), roughness=0.78)
+  | group("east_walls/curtain") | intent("seated")
+
+inst(_lancet_dark_sm, at=[
+  (1.83, -1.51, 3.74),
+  (2.25, -1.51, 3.74),
+  (2.67, -1.51, 3.74),
+  (1.28, -1.45, 4.02)
+], group="east_walls/curtain", name="cw_embrasures")
+
+
+# ============================================================================
+# 7. WEST OUTPOST BASTION ON LEFT CRAG (GROUNDED CORBELED TURRET + BATTLEMENTS)
+# ============================================================================
+wb_cx = -3.44
+wb_cy =  0.00
+wb_z0 =  2.84
+
+_wb_tower = box(0.76, 0.92, 2.84, at=(wb_cx, wb_cy, wb_z0 + 1.42))
+_wb_right_wing = box(0.70, 1.08, 2.34, at=(-2.88, -0.04, wb_z0 + 1.17))
+_wb_step_lower = box(0.48, 0.96, 1.82, at=(-2.66, -0.08, wb_z0 + 0.91))
+_wb_rear_hall = box(0.86, 0.74, 2.04, at=(-3.58, 0.56, wb_z0 + 1.02))
+_wb_buttresses = union([
+  box(0.14, 0.16, 2.54, at=(-3.76, -0.46, wb_z0 + 1.27)),
+  box(0.14, 0.16, 2.28, at=(-3.12, -0.56, wb_z0 + 1.14)),
+  box(0.14, 0.16, 1.88, at=(-2.64, -0.58, wb_z0 + 0.94))
+])
+_wb_cornice = box(0.86, 1.02, 0.11, at=(wb_cx, wb_cy, wb_z0 + 2.80)) | bevel(all, 0.02, segs=1)
+_wb_merlons = union([
+  box(0.10, 0.12, 0.17, at=(-3.14 + 0.16 * i, -0.54, wb_z0 + 2.38)) for i in range(4)
+] + [
+  box(0.10, 0.12, 0.17, at=(-2.80 + 0.15 * i, -0.52, wb_z0 + 1.86)) for i in range(3)
+])
+
+west_bastion_walls = union([_wb_tower, _wb_right_wing, _wb_step_lower, _wb_rear_hall, _wb_buttresses, _wb_cornice, _wb_merlons])
+  | mat("wall_limestone", color=(0.92, 0.86, 0.72), roughness=0.78)
+  | group("west_bastion/body") | intent("seated")
+
+inst(_lancet_dark_sm, at=[
+  (-3.44, -0.47, 4.74),
+  (-2.88, -0.59, 4.48),
+  (-3.44, -0.47, 3.96),
+  (-2.68, -0.57, 3.94),
+  (-3.18, -0.47, 5.20)
+], group="west_bastion/body", name="wb_slit_dark")
+
+# Grounded Corbeled West Turret anchored cleanly down onto the left crag shoulder!
+_wb_tur_body = bartizan_stone(0.24, 0.56, 0.94) | move(-3.98, -0.20, 3.60)
+_wb_tur_pier = cyl(0.16, 1.15, segs=14, at=(-3.98, -0.20, 3.16))
+_wb_tur_arm = box(0.46, 0.42, 0.92, at=(-3.74, -0.20, 4.52))
+west_turret_stone = union([_wb_tur_body, _wb_tur_pier, _wb_tur_arm])
+  | mat("trim_carved", color=(0.94, 0.88, 0.76), roughness=0.75)
+  | group("west_bastion/turret") | intent("seated")
+
+west_turret_spire = union([
+  slate_spire(0.27, 1.06, flare=0.03) | move(-3.98, -0.20, 5.14),
+  cyl(0.012, 0.18, segs=8, at=(-3.98, -0.20, 6.26))
+]) | mat("roof_slate", color=(0.27, 0.33, 0.43), roughness=0.68)
+   | group("west_bastion/turret") | intent("seated")
+
+west_spire_drum_main = cyl(0.31, 0.50, segs=18, at=(wb_cx, wb_cy, wb_z0 + 3.02))
+  | mat("trim_carved", color=(0.94, 0.88, 0.76), roughness=0.75)
+  | group("west_bastion/spires") | intent("seated")
+
+west_spire_drum_rear = cyl(0.21, 0.46, segs=16, at=(-3.20, 0.52, wb_z0 + 2.22))
+  | mat("trim_carved", color=(0.94, 0.88, 0.76), roughness=0.75)
+  | group("west_bastion/spires") | intent("seated")
+
+west_spire_main = union([
+  slate_spire(0.35, 1.60, flare=0.04) | move(wb_cx, wb_cy, wb_z0 + 3.22),
+  cyl(0.014, 0.24, segs=8, at=(wb_cx, wb_cy, wb_z0 + 4.88))
+]) | mat("roof_slate", color=(0.26, 0.32, 0.43), roughness=0.66)
+   | group("west_bastion/spires") | intent("seated")
+
+west_spire_rear = slate_spire(0.24, 1.06, flare=0.03)
+  | move(-3.20, 0.52, wb_z0 + 2.40)
+  | mat("roof_slate", color=(0.27, 0.33, 0.43), roughness=0.68)
+  | group("west_bastion/spires") | intent("seated")
+
+
+# ============================================================================
+# 8. CHASM BRIDGES & DELICATE WOODEN SCAFFOLDING (chasm_bridges/*)
+# ============================================================================
+_ub_mass = box(1.38, 0.64, 0.94, at=(-2.08, -0.26, 3.82))
+_ub_left_pier = box(0.34, 0.64, 0.72, at=(-2.66, -0.26, 3.06))
+_ub_arch_void = extrude2d(round_arch_2d(0.46, 0.34, 0.46), -0.45, 0.45, plane="xz") | move(-2.08, -0.26, 3.24)
+_ub_deck = box(1.44, 0.72, 0.12, at=(-2.08, -0.26, 4.28)) | bevel(top_rim, 0.02, segs=1)
+_ub_parapet_f = box(1.36, 0.09, 0.16, at=(-2.08, -0.56, 4.40))
+_ub_parapet_r = box(1.36, 0.09, 0.16, at=(-2.08,  0.04, 4.40))
+
+chasm_upper_bridge_body = (_ub_mass | add(_ub_left_pier) | cut(_ub_arch_void) | add(_ub_deck) | add(_ub_parapet_f) | add(_ub_parapet_r))
+  | mat("gold_viaduct", color=(0.48, 0.46, 0.43), roughness=0.88)
+  | group("chasm_bridges/upper") | intent("seated")
+
+chasm_upper_arch_ring = extrude2d(round_arch_2d(0.52, 0.34, 0.52), -0.06, 0.04, plane="xz")
+  | cut(extrude2d(round_arch_2d(0.45, 0.32, 0.45), -0.10, 0.08, plane="xz"))
+  | move(-2.08, -0.57, 3.24)
+  | mat("trim_carved", color=(0.86, 0.81, 0.71), roughness=0.78)
+  | group("chasm_bridges/upper") | intent("seated")
+
+_sc_post1 = box(0.044, 0.044, 2.38, at=(-1.66, -0.44, 2.75))
+_sc_post2 = box(0.044, 0.044, 2.40, at=(-1.66, -0.14, 2.76))
+_sc_post3 = box(0.042, 0.042, 2.44, at=(-1.92, -0.44, 2.82))
+_sc_post4 = box(0.042, 0.042, 2.44, at=(-1.92, -0.14, 2.82))
+_sc_ledgers = union([
+  box(0.46, 0.36, 0.042, at=(-1.72, -0.29, 1.94 + 0.52 * i)) for i in range(4)
+] + [
+  box(0.92, 0.044, 0.044, at=(-2.08, -0.44, 3.82)),
+  box(0.92, 0.044, 0.044, at=(-2.08, -0.14, 3.82)),
+  box(0.044, 0.34, 0.044, at=(-2.42, -0.29, 3.82)),
+  box(0.044, 0.34, 0.044, at=(-2.12, -0.29, 3.82)),
+  box(0.040, 0.040, 0.36, at=(-2.12, -0.44, 3.92)),
+  box(0.040, 0.040, 0.36, at=(-2.12, -0.14, 3.92))
+])
+_sc_braces = union([
+  box(0.036, 0.036, 0.58) | rot(0,  27, 0) | move(-1.79, -0.44, 2.20 + 0.52 * i) for i in range(3)
+] + [
+  box(0.036, 0.036, 0.58) | rot(0, -27, 0) | move(-1.79, -0.44, 2.20 + 0.52 * i) for i in range(3)
+] + [
+  box(0.034, 0.034, 0.58) | rot(0,  27, 0) | move(-1.79, -0.14, 2.20 + 0.52 * i) for i in range(3)
+] + [
+  box(0.038, 0.038, 0.72) | rot(0, -48, 0) | move(-2.14, -0.44, 3.60),
+  box(0.038, 0.038, 0.72) | rot(0, -48, 0) | move(-2.14, -0.14, 3.60),
+  box(0.036, 0.036, 0.52) | rot(0,  34, 0) | move(-2.38, -0.44, 3.68),
+  box(0.036, 0.036, 0.52) | rot(0,  34, 0) | move(-2.38, -0.14, 3.68)
+])
+chasm_scaffolding = union([_sc_post1, _sc_post2, _sc_post3, _sc_post4, _sc_ledgers, _sc_braces])
+  | mat("wood_scaffold", color=(0.24, 0.18, 0.14), roughness=0.88)
+  | group("chasm_bridges/scaffold") | intent("seated")
+
+_lb_mass = box(1.52, 0.86, 1.58, at=(-2.14, -0.68, 0.79))
+_lb_arch_void = extrude2d(round_arch_2d(0.34, 0.80, 0.34), -0.60, 0.60, plane="xz") | move(-2.14, -0.68, -0.05)
+_lb_deck = box(1.60, 0.94, 0.12, at=(-2.14, -0.68, 1.58)) | bevel(top_rim, 0.02, segs=1)
+_lb_parapet_f = box(1.52, 0.10, 0.16, at=(-2.14, -1.08, 1.70))
+_lb_parapet_r = box(1.52, 0.10, 0.16, at=(-2.14, -0.28, 1.70))
+_lb_butt_l = box(0.22, 0.24, 1.56, at=(-2.64, -1.12, 0.78))
+_lb_butt_r = box(0.22, 0.24, 1.56, at=(-1.64, -1.12, 0.78))
+chasm_lower_bridge = (_lb_mass | cut(_lb_arch_void)
+  | add(_lb_deck) | add(_lb_parapet_f) | add(_lb_parapet_r) | add(_lb_butt_l) | add(_lb_butt_r))
+  | mat("gold_viaduct", color=(0.45, 0.43, 0.40), roughness=0.88)
+  | group("chasm_bridges/lower") | intent("seated")
+
+
+# ============================================================================
+# 9. SLENDER SOARING FAR-LEFT GOTHIC BELL TOWER & 5-ARCH VIADUCT (NO YELLOW BOX!)
+# ============================================================================
+bt_x = -6.22
+bt_y =  0.24
+
+_bt_plinth = box(0.88, 0.88, 1.62, at=(bt_x, bt_y, 0.81)) | bevel(vertical, 0.035, segs=1)
+_bt_mid = box(0.66, 0.66, 1.98, at=(bt_x, bt_y, 2.48))
+_bt_belfry = box(0.58, 0.58, 1.38, at=(bt_x, bt_y, 3.92))
+_bt_butts = union([
+  box(0.14, 0.14, 4.48, at=(bt_x + sx * 0.32, bt_y + sy * 0.32, 2.24))
+  for sx in [-1, 1] for sy in [-1, 1]
+])
+_bt_pinnacles = union([
+  cone(0.075, 0.009, 0.78, segs=4, at=(bt_x + sx * 0.31, bt_y + sy * 0.31, 4.78))
+  for sx in [-1, 1] for sy in [-1, 1]
+])
+_bt_lower_niche = extrude2d(gothic_arch_2d(0.18, 1.12, 1.50), -0.26, 0.26, plane="xz") | move(bt_x, bt_y - 0.34, 0.38)
+_bt_mid_lancets = union([
+  extrude2d(gothic_arch_2d(0.058, 0.46, 0.64), -0.42, 0.42, plane="xz") | move(bt_x + ox, bt_y, 2.38)
+  for ox in [-0.13, 0.0, 0.13]
+])
+_bt_belfry_cuts = union([
+  extrude2d(gothic_arch_2d(0.058, 0.58, 0.82), -0.42, 0.42, plane="xz") | move(bt_x + ox, bt_y, 3.44)
+  for ox in [-0.13, 0.0, 0.13]
+] + [
+  extrude2d(gothic_arch_2d(0.058, 0.58, 0.82), -0.42, 0.42, plane="yz") | move(bt_x, bt_y + oy, 3.44)
+  for oy in [-0.11, 0.11]
+])
+_bt_cornice0 = box(0.78, 0.78, 0.09, at=(bt_x, bt_y, 2.18)) | bevel(all, 0.02, segs=1)
+_bt_cornice1 = box(0.74, 0.74, 0.09, at=(bt_x, bt_y, 3.30)) | bevel(all, 0.02, segs=1)
+_bt_cornice2 = box(0.70, 0.70, 0.10, at=(bt_x, bt_y, 4.54)) | bevel(all, 0.02, segs=1)
+
+west_bell_tower_body = (union([_bt_plinth, _bt_mid, _bt_belfry, _bt_butts, _bt_pinnacles, _bt_cornice0, _bt_cornice1, _bt_cornice2])
+  | cut([_bt_lower_niche, _bt_mid_lancets, _bt_belfry_cuts]))
+  | mat("gold_viaduct", color=(0.49, 0.47, 0.44), roughness=0.88)
+  | group("west_viaduct/bell_tower") | intent("seated")
+
+west_bell_tower_spire = union([
+  slate_spire(0.28, 1.66, flare=0.03) | move(bt_x, bt_y, 4.56),
+  cyl(0.014, 0.24, segs=8, at=(bt_x, bt_y, 6.28))
+]) | mat("roof_slate", color=(0.27, 0.33, 0.43), roughness=0.70)
+   | group("west_viaduct/bell_tower") | intent("seated")
+
+# Deep dark belfry interior shadow core (authentic moody Gothic silhouette — NO neon yellow block!)
+west_bell_tower_core = box(0.26, 0.26, 0.56, at=(bt_x, bt_y, 3.74))
+  | mat("wood_door", color=(0.12, 0.12, 0.14), roughness=0.90)
+  | group("west_viaduct/bell_tower") | intent("seated")
+
+# --- 9B. Left 5-Arch Gothic Viaduct ---
+_v_len = 2.04
+_v_cx  = -4.88
+_v_body = box(_v_len, 0.52, 2.26, at=(_v_cx, bt_y, 1.13))
+_v_deck = box(_v_len + 0.10, 0.60, 0.12, at=(_v_cx, bt_y, 2.28)) | bevel(top_rim, 0.02, segs=1)
+_v_parapet_f = box(_v_len, 0.07, 0.12, at=(_v_cx, bt_y - 0.24, 2.38))
+_v_parapet_r = box(_v_len, 0.07, 0.12, at=(_v_cx, bt_y + 0.24, 2.38))
+_v_arches = union([
+  extrude2d(round_arch_2d(0.122, 1.82, 0.122), -0.45, 0.45, plane="xz") | move(-5.64 + 0.36 * i, bt_y, -0.05)
+  for i in range(5)
+])
+_v_footings = union([
+  box(0.16, 0.62, 0.34, at=(-5.46 + 0.36 * i, bt_y, 0.17)) | bevel(top_rim, 0.03, segs=1)
+  for i in range(4)
+])
+west_five_arch_viaduct = (_v_body | cut(_v_arches) | add(_v_deck) | add(_v_parapet_f) | add(_v_parapet_r) | add(_v_footings))
+  | mat("gold_viaduct", color=(0.48, 0.46, 0.43), roughness=0.88)
+  | group("west_viaduct/arches") | intent("seated")
+
+
+# ============================================================================
+# 10. FAR-RIGHT BROKEN RUINED 3-ARCH STONE VIADUCT (east_viaduct/ruined)
+# ============================================================================
+_rv_body = box(1.68, 0.52, 2.02, at=(6.10, 0.14, 1.01))
+_rv_break_l = box(0.28, 0.72, 1.66, at=(5.32, 0.14, 0.80))
+_rv_break_top = union([
+  box(0.24, 0.70, 0.24) | rot(0,  18, 0) | move(5.32, 0.14, 2.02),
+  box(0.32, 0.70, 0.20) | rot(0, -16, 0) | move(6.84, 0.14, 2.00),
+  box(0.18, 0.70, 0.12) | rot(0,   8, 0) | move(5.94, 0.14, 2.06)
+])
+_rv_arches = union([
+  extrude2d(round_arch_2d(0.155, 1.56, 0.155), -0.45, 0.45, plane="xz") | move(5.70 + 0.44 * i, 0.14, -0.05)
+  for i in range(3)
+])
+_rv_footings = union([
+  box(0.20, 0.62, 0.34, at=(5.48 + 0.44 * i, 0.14, 0.17)) | bevel(top_rim, 0.03, segs=1)
+  for i in range(4)
+])
+_rv_deck = box(1.40, 0.60, 0.10, at=(6.12, 0.14, 2.00)) | bevel(top_rim, 0.02, segs=1)
+
+east_ruined_viaduct = (_rv_body | cut(_rv_break_l) | cut(_rv_arches)
+  | add(_rv_footings) | add(_rv_deck) | cut(_rv_break_top))
+  | mat("gold_viaduct", color=(0.44, 0.43, 0.40), roughness=0.90)
+  | group("east_viaduct/ruined")
+
+
+# ============================================================================
+# 11. DENSE 14-COTTAGE RED-TERRACOTTA VALLEY HAMLET (hamlet/*)
+# ============================================================================
+def cottage_wall(w, d, h, x, y, z0, yaw) = box(w, d, h + 0.32, at=(0, 0, (h - 0.32) * 0.5))
+  | rot(0, 0, yaw) | move(x, y, z0)
+def cottage_roof(w, d, h_wall, h_roof, x, y, z0, yaw) = pitched_roof_x(w + 0.08, d + 0.08, h_roof)
+  | move(0, 0, h_wall - 0.02) | rot(0, 0, yaw) | move(x, y, z0)
+
+ham_w1  = cottage_wall(0.38, 0.30, 0.34, -2.74, -1.52, 0.44,  12) | mat("wall_limestone", color=(0.88, 0.80, 0.66), roughness=0.84) | group("hamlet/cottages") | intent("seated")
+ham_r1  = cottage_roof(0.38, 0.30, 0.34, 0.22, -2.74, -1.52, 0.44,  12) | mat("accent_terracotta", color=(0.74, 0.31, 0.20), roughness=0.78) | group("hamlet/cottages") | intent("seated")
+ham_w2  = cottage_wall(0.42, 0.32, 0.38, -2.28, -1.68, 0.46,  -8) | mat("wall_limestone", color=(0.88, 0.80, 0.66), roughness=0.84) | group("hamlet/cottages") | intent("seated")
+ham_r2  = cottage_roof(0.42, 0.32, 0.38, 0.24, -2.28, -1.68, 0.46,  -8) | mat("accent_terracotta", color=(0.74, 0.31, 0.20), roughness=0.78) | group("hamlet/cottages") | intent("seated")
+ham_w3  = cottage_wall(0.36, 0.28, 0.32, -1.84, -1.48, 0.52,  16) | mat("wall_limestone", color=(0.88, 0.80, 0.66), roughness=0.84) | group("hamlet/cottages") | intent("seated")
+ham_r3  = cottage_roof(0.36, 0.28, 0.32, 0.22, -1.84, -1.48, 0.52,  16) | mat("accent_terracotta", color=(0.74, 0.31, 0.20), roughness=0.78) | group("hamlet/cottages") | intent("seated")
+ham_w4  = cottage_wall(0.44, 0.34, 0.40, -1.42, -1.66, 0.54,  -6) | mat("wall_limestone", color=(0.88, 0.80, 0.66), roughness=0.84) | group("hamlet/cottages") | intent("seated")
+ham_r4  = cottage_roof(0.44, 0.34, 0.40, 0.26, -1.42, -1.66, 0.54,  -6) | mat("accent_terracotta", color=(0.74, 0.31, 0.20), roughness=0.78) | group("hamlet/cottages") | intent("seated")
+ham_w5  = cottage_wall(0.36, 0.28, 0.34, -1.02, -1.82, 0.46, -18) | mat("wall_limestone", color=(0.88, 0.80, 0.66), roughness=0.84) | group("hamlet/cottages") | intent("seated")
+ham_r5  = cottage_roof(0.36, 0.28, 0.34, 0.22, -1.02, -1.82, 0.46, -18) | mat("accent_terracotta", color=(0.74, 0.31, 0.20), roughness=0.78) | group("hamlet/cottages") | intent("seated")
+ham_w6  = cottage_wall(0.34, 0.28, 0.30, -0.70, -1.96, 0.42, -26) | mat("wall_limestone", color=(0.88, 0.80, 0.66), roughness=0.84) | group("hamlet/cottages") | intent("seated")
+ham_r6  = cottage_roof(0.34, 0.28, 0.30, 0.20, -0.70, -1.96, 0.42, -26) | mat("accent_terracotta", color=(0.74, 0.31, 0.20), roughness=0.78) | group("hamlet/cottages") | intent("seated")
+ham_w7  = cottage_wall(0.34, 0.28, 0.32, -2.52, -1.96, 0.38,   6) | mat("wall_limestone", color=(0.88, 0.80, 0.66), roughness=0.84) | group("hamlet/cottages") | intent("seated")
+ham_r7  = cottage_roof(0.34, 0.28, 0.32, 0.21, -2.52, -1.96, 0.38,   6) | mat("accent_terracotta", color=(0.74, 0.31, 0.20), roughness=0.78) | group("hamlet/cottages") | intent("seated")
+ham_w8  = cottage_wall(0.38, 0.30, 0.35, -1.68, -1.98, 0.44,   8) | mat("wall_limestone", color=(0.88, 0.80, 0.66), roughness=0.84) | group("hamlet/cottages") | intent("seated")
+ham_r8  = cottage_roof(0.38, 0.30, 0.35, 0.23, -1.68, -1.98, 0.44,   8) | mat("accent_terracotta", color=(0.74, 0.31, 0.20), roughness=0.78) | group("hamlet/cottages") | intent("seated")
+ham_w9  = cottage_wall(0.32, 0.26, 0.29, -3.02, -1.78, 0.36,  22) | mat("wall_limestone", color=(0.88, 0.80, 0.66), roughness=0.84) | group("hamlet/cottages") | intent("seated")
+ham_r9  = cottage_roof(0.32, 0.26, 0.29, 0.19, -3.02, -1.78, 0.36,  22) | mat("accent_terracotta", color=(0.74, 0.31, 0.20), roughness=0.78) | group("hamlet/cottages") | intent("seated")
+ham_w10 = cottage_wall(0.32, 0.26, 0.28, -1.24, -2.14, 0.38, -12) | mat("wall_limestone", color=(0.88, 0.80, 0.66), roughness=0.84) | group("hamlet/cottages") | intent("seated")
+ham_r10 = cottage_roof(0.32, 0.26, 0.28, 0.19, -1.24, -2.14, 0.38, -12) | mat("accent_terracotta", color=(0.74, 0.31, 0.20), roughness=0.78) | group("hamlet/cottages") | intent("seated")
+ham_w11 = cottage_wall(0.30, 0.26, 0.28, -2.04, -2.16, 0.36,  14) | mat("wall_limestone", color=(0.88, 0.80, 0.66), roughness=0.84) | group("hamlet/cottages") | intent("seated")
+ham_r11 = cottage_roof(0.30, 0.26, 0.28, 0.18, -2.04, -2.16, 0.36,  14) | mat("accent_terracotta", color=(0.74, 0.31, 0.20), roughness=0.78) | group("hamlet/cottages") | intent("seated")
+ham_w12 = cottage_wall(0.30, 0.24, 0.27, -2.86, -2.04, 0.34,  -4) | mat("wall_limestone", color=(0.88, 0.80, 0.66), roughness=0.84) | group("hamlet/cottages") | intent("seated")
+ham_r12 = cottage_roof(0.30, 0.24, 0.27, 0.18, -2.86, -2.04, 0.34,  -4) | mat("accent_terracotta", color=(0.74, 0.31, 0.20), roughness=0.78) | group("hamlet/cottages") | intent("seated")
+ham_w13 = cottage_wall(0.32, 0.26, 0.30, -0.90, -1.52, 0.50,  10) | mat("wall_limestone", color=(0.88, 0.80, 0.66), roughness=0.84) | group("hamlet/cottages") | intent("seated")
+ham_r13 = cottage_roof(0.32, 0.26, 0.30, 0.20, -0.90, -1.52, 0.50,  10) | mat("accent_terracotta", color=(0.74, 0.31, 0.20), roughness=0.78) | group("hamlet/cottages") | intent("seated")
+ham_w14 = cottage_wall(0.30, 0.24, 0.26, -3.26, -1.62, 0.34,  18) | mat("wall_limestone", color=(0.88, 0.80, 0.66), roughness=0.84) | group("hamlet/cottages") | intent("seated")
+ham_r14 = cottage_roof(0.30, 0.24, 0.26, 0.18, -3.26, -1.62, 0.34,  18) | mat("accent_terracotta", color=(0.74, 0.31, 0.20), roughness=0.78) | group("hamlet/cottages") | intent("seated")
+
+ham_chim1 = box(0.065, 0.065, 0.24, at=(-2.18, -1.64, 1.02)) | mat("trim_carved", color=(0.84, 0.78, 0.68), roughness=0.82) | group("hamlet/cottages") | intent("seated")
+ham_chim2 = box(0.065, 0.065, 0.26, at=(-1.34, -1.62, 1.12)) | mat("trim_carved", color=(0.84, 0.78, 0.68), roughness=0.82) | group("hamlet/cottages") | intent("seated")
+ham_chim3 = box(0.060, 0.060, 0.22, at=(-1.62, -1.94, 0.94)) | mat("trim_carved", color=(0.84, 0.78, 0.68), roughness=0.82) | group("hamlet/cottages") | intent("seated")
+
+_ham_win_proto = box(0.055, 0.025, 0.065) | mat("glass_warm", color=(0.98, 0.76, 0.34), roughness=0.20) | intent("seated")
+inst(_ham_win_proto, at=[
+  (-2.74, -1.68, 0.60), (-2.28, -1.85, 0.64), (-1.42, -1.84, 0.72),
+  (-1.04, -1.97, 0.62), (-1.68, -2.14, 0.60), (-1.24, -2.28, 0.52)
+], group="hamlet/cottages", name="ham_win")

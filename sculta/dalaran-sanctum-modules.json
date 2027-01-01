@@ -1,0 +1,182 @@
+[
+  {
+    "id": "hall_structure",
+    "name": "Корпус главного зала",
+    "groupId": "main_hall",
+    "category": "structure",
+    "minDetail": 0,
+    "materialSlot": "wall",
+    "prefixes": ["hall/foundation", "hall/walls", "hall/trim", "hall/pilasters", "hall/windows", "hall/arches"]
+  },
+  {
+    "id": "hall_roof",
+    "name": "Фиолетовый купол и шпиль",
+    "groupId": "main_hall",
+    "category": "structure",
+    "minDetail": 0,
+    "materialSlot": "roof",
+    "prefixes": ["hall/roof", "hall/roof_gold"]
+  },
+  {
+    "id": "hall_eye_medallion",
+    "name": "Медальон Ока Даларана",
+    "groupId": "main_hall",
+    "category": "trim",
+    "minDetail": 10,
+    "materialSlot": "gold",
+    "prefixes": ["hall/eye_medallion"]
+  },
+  {
+    "id": "hall_dormers",
+    "name": "Слуховые окна на крыше",
+    "groupId": "main_hall",
+    "category": "opening",
+    "minDetail": 20,
+    "materialSlot": "gold",
+    "prefixes": ["hall/dormers"]
+  },
+  {
+    "id": "hall_balconies_front",
+    "name": "Балконы главного зала (передние)",
+    "groupId": "main_hall",
+    "category": "trim",
+    "minDetail": 15,
+    "materialSlot": "trim",
+    "prefixes": ["hall/balconies_f"]
+  },
+  {
+    "id": "hall_balconies_rear",
+    "name": "Балконы главного зала (задние)",
+    "groupId": "main_hall",
+    "category": "trim",
+    "minDetail": 15,
+    "materialSlot": "trim",
+    "prefixes": ["hall/balconies_r"]
+  },
+  {
+    "id": "hall_balconies_left",
+    "name": "Балконы главного зала (левые)",
+    "groupId": "main_hall",
+    "category": "trim",
+    "minDetail": 15,
+    "materialSlot": "trim",
+    "prefixes": ["hall/balconies_l"]
+  },
+  {
+    "id": "hall_balconies_right",
+    "name": "Балконы главного зала (правые)",
+    "groupId": "main_hall",
+    "category": "trim",
+    "minDetail": 15,
+    "materialSlot": "trim",
+    "prefixes": ["hall/balconies_rt"]
+  },
+  {
+    "id": "hall_crystals",
+    "name": "Арканные кристаллы главного зала",
+    "groupId": "main_hall",
+    "category": "trim",
+    "minDetail": 20,
+    "materialSlot": "crystal",
+    "prefixes": ["hall/crystals"]
+  },
+  {
+    "id": "wing_r_structure",
+    "name": "Корпус правого крыла",
+    "groupId": "right_wing",
+    "category": "structure",
+    "minDetail": 0,
+    "materialSlot": "wall",
+    "prefixes": ["wing_r/foundation", "wing_r/walls", "wing_r/trim", "wing_r/pilasters", "wing_r/entry", "wing_r/windows", "wing_r/arches"]
+  },
+  {
+    "id": "wing_r_roof",
+    "name": "Золото-фиолетовая крыша крыла",
+    "groupId": "right_wing",
+    "category": "structure",
+    "minDetail": 0,
+    "materialSlot": "gold",
+    "prefixes": ["wing_r/roof", "wing_r/roof_gold"]
+  },
+  {
+    "id": "wing_r_chimneys",
+    "name": "Купол и магические трубы",
+    "groupId": "right_wing",
+    "category": "trim",
+    "minDetail": 15,
+    "materialSlot": "gold",
+    "prefixes": ["wing_r/chimneys"]
+  },
+  {
+    "id": "wing_r_balconies",
+    "name": "Балконы правого крыла",
+    "groupId": "right_wing",
+    "category": "trim",
+    "minDetail": 15,
+    "materialSlot": "trim",
+    "prefixes": ["wing_r/balconies"]
+  },
+  {
+    "id": "wing_r_crystals",
+    "name": "Арканные кристаллы правого крыла",
+    "groupId": "right_wing",
+    "category": "trim",
+    "minDetail": 20,
+    "materialSlot": "crystal",
+    "prefixes": ["wing_r/crystals"]
+  },
+  {
+    "id": "tower_purple_tall",
+    "name": "Высокая фиолетовая башня",
+    "groupId": "towers",
+    "category": "structure",
+    "minDetail": 0,
+    "materialSlot": "roof",
+    "prefixes": ["towers/tall"]
+  },
+  {
+    "id": "tower_gold_onion",
+    "name": "Башенка с золотым куполом",
+    "groupId": "towers",
+    "category": "structure",
+    "minDetail": 0,
+    "materialSlot": "gold",
+    "prefixes": ["towers/gold"]
+  },
+  {
+    "id": "courtyard_walls",
+    "name": "Стены и балюстрады дворика",
+    "groupId": "courtyard",
+    "category": "structure",
+    "minDetail": 0,
+    "materialSlot": "wall",
+    "prefixes": ["courtyard/floor", "courtyard/walls", "courtyard/balustrade"]
+  },
+  {
+    "id": "courtyard_eye_gate",
+    "name": "Арка Ока Даларана",
+    "groupId": "courtyard",
+    "category": "opening",
+    "minDetail": 10,
+    "materialSlot": "crystal",
+    "prefixes": ["courtyard/eye_gate"]
+  },
+  {
+    "id": "left_annex",
+    "name": "Левая пристройка с крышей",
+    "groupId": "courtyard",
+    "category": "structure",
+    "minDetail": 0,
+    "materialSlot": "wall",
+    "prefixes": ["annex_l/walls", "annex_l/trim", "annex_l/windows", "annex_l/roof"]
+  },
+  {
+    "id": "merchant_cart",
+    "name": "Торговая повозка с тентом",
+    "groupId": "street_props",
+    "category": "prop",
+    "minDetail": 15,
+    "materialSlot": "accent",
+    "prefixes": ["props/cart"]
+  }
+]

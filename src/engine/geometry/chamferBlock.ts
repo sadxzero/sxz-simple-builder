@@ -12,6 +12,9 @@ import {
   type GeometryBuildContext,
 } from './types';
 
+const MAX_CHAMFER_TEMPLATE_CACHE = 256;
+const chamferTemplateCache = new Map<string, THREE.BufferGeometry>();
+
 function buildAxisKnots(
   halfSpan: number,
   bevel: number,
@@ -44,7 +47,7 @@ function buildAxisKnots(
 }
 
 /**
- * Generates a stylized Kernelbay-inspired chamfered/beveled architectural block (`chamfer_block`)
+ * Generates a stylized faceted/beveled architectural block (`chamfer_block`)
  * with top taper, X/Z top slopes (wedges, sills, ramps, buttress caps), crisp 45° chamfer vs smooth
  * rounded bevels, and smooth arc bending along X, Y, or Z — cleanly grounded at y = 0.
  */
@@ -78,6 +81,18 @@ export function buildChamferBlock(
     2,
     Math.min(16, Math.round((p.subdivisions ?? 6) * detailScale)),
   );
+
+  const cacheKey = `${w.toFixed(4)}|${h.toFixed(4)}|${d.toFixed(4)}|${taperTopX.toFixed(4)}|${taperTopZ.toFixed(4)}|${slopeTopX.toFixed(4)}|${slopeTopZ.toFixed(4)}|${bevelStyle}|${bevelSegs}|${bevel.toFixed(4)}|${bendAngle.toFixed(4)}|${bendAxis}|${subs}`;
+  const cachedTemplate = chamferTemplateCache.get(cacheKey);
+  if (cachedTemplate) {
+    chamferTemplateCache.delete(cacheKey);
+    chamferTemplateCache.set(cacheKey, cachedTemplate);
+    const mat = resolveElementMaterial(element, ctx, 'stone', {
+      isPrimary: true,
+    });
+    group.add(createStyledMesh(cachedTemplate.clone(), mat, 'chamfer_block_mesh'));
+    return group;
+  }
 
   const hx = w * 0.5;
   const hy = h * 0.5;
@@ -235,7 +250,7 @@ export function buildChamferBlock(
   rawGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   rawGeo.setIndex(indices);
 
-  // Crisp 35° crease angle for Kernelbay flat chamfer facets; smooth normals for rounded bevels
+  // Crisp 35° crease angle for faceted chamfer edges; smooth normals for rounded bevels
   const finalGeo =
     bevelStyle === 'chamfer'
       ? splitNormalsByCreaseAngle(rawGeo, 35)
@@ -245,9 +260,19 @@ export function buildChamferBlock(
   applyWorldBoxUVs(finalGeo, 1.0);
   sanitizeGeometry(finalGeo);
 
+  if (chamferTemplateCache.size >= MAX_CHAMFER_TEMPLATE_CACHE) {
+    const oldestKey = chamferTemplateCache.keys().next().value;
+    if (oldestKey !== undefined) {
+      const evicted = chamferTemplateCache.get(oldestKey);
+      chamferTemplateCache.delete(oldestKey);
+      evicted?.dispose();
+    }
+  }
+  chamferTemplateCache.set(cacheKey, finalGeo);
+
   const mat = resolveElementMaterial(element, ctx, 'stone', {
     isPrimary: true,
   });
-  group.add(createStyledMesh(finalGeo, mat, 'chamfer_block_mesh'));
+  group.add(createStyledMesh(finalGeo.clone(), mat, 'chamfer_block_mesh'));
   return group;
 }
