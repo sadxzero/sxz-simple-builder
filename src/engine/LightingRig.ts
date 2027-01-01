@@ -214,11 +214,10 @@ export class LightingRig {
     this.hemiLight.groundColor.set(config.hemiGroundColor);
     this.hemiLight.intensity = config.hemiIntensity;
 
-    // Update ground shadow catcher
+    // Update ground shadow catcher (color and opacity are uniforms; no needsUpdate needed)
     const catcherMat = this.shadowCatcher.material as THREE.ShadowMaterial;
     catcherMat.color.set(config.shadowTint);
     catcherMat.opacity = config.shadowOpacity;
-    catcherMat.needsUpdate = true;
 
     // Update studio environment intensity if present
     if ('environmentIntensity' in this.scene) {
@@ -276,12 +275,12 @@ export class LightingRig {
     pmrem.compileEquirectangularShader();
 
     const envScene = new THREE.Scene();
-    envScene.background = new THREE.Color('#8e9cc0');
+    envScene.background = new THREE.Color('#6474ab');
 
-    // Richer artistic studio dome (warm golden key softbox, deeper cool-violet/indigo shadow fill, less flat gray wash)
+    // Painterly two-temperature studio dome (warm golden key vs deep twilight-indigo shadow fill & ochre ground bounce)
     const domeGeo = new THREE.SphereGeometry(20, 24, 16);
     const domeMat = new THREE.MeshBasicMaterial({
-      color: '#96a5c8',
+      color: '#6b7db8',
       side: THREE.BackSide,
     });
     envScene.add(new THREE.Mesh(domeGeo, domeMat));
@@ -302,14 +301,14 @@ export class LightingRig {
       return mesh;
     };
 
-    // Warm golden key softbox (front-left-top)
-    const keyPanel = createPanel('#ffe0a8', [-9, 10, 8], [13, 11, 1]);
-    // Crisp clear skylight overhead
-    const topPanel = createPanel('#bcd4fa', [0, 14, 0], [14, 14, 1]);
-    // Deeper cool-violet/indigo shadow fill (right-back)
-    const rimPanel = createPanel('#655499', [11, 5, -9], [13, 9, 1]);
-    // Warm sunlit ochre ground bounce
-    const groundPanel = createPanel('#caa580', [0, -10, 0], [20, 20, 1]);
+    // Warm golden-amber sunlit key softbox (front-left-top)
+    const keyPanel = createPanel('#ffd58c', [-9, 10, 8], [14, 12, 1]);
+    // Crisp clear cerulean skylight overhead
+    const topPanel = createPanel('#9cc4fb', [0, 14, 0], [14, 14, 1]);
+    // Rich indigo-violet shadow fill (right-back)
+    const rimPanel = createPanel('#523f8a', [11, 5, -9], [14, 10, 1]);
+    // Warm sunlit terracotta-ochre ground bounce (under eaves & balconies)
+    const groundPanel = createPanel('#c69262', [0, -10, 0], [20, 20, 1]);
 
     this.pmremTarget = pmrem.fromScene(envScene, 0.04);
     scene.environment = this.pmremTarget.texture;

@@ -19,10 +19,12 @@ import {
   StylizedMaterialLibrary,
   type StylizedUniforms,
 } from '../src/engine/StylizedMaterials';
+import { deriveSiblingPBRUrls } from '../src/engine/TexturePBRGenerator';
 import {
   PainterlyPostPass,
   resolvePainterlyPassEnabled,
 } from '../src/engine/PainterlyPostPass';
+import { lightingConfigsEqual } from '../src/engine/SceneManager';
 
 describe('Painterly Gouache & Impasto Schema Defaults & Bake (Task 1)', () => {
   it('defaults all new lighting and material painterly fields to exact no-ops (Review Focus #1)', () => {
@@ -31,7 +33,8 @@ describe('Painterly Gouache & Impasto Schema Defaults & Bake (Task 1)', () => {
     expect(DEFAULT_LIGHTING.painterlyShadowColor).toBe('#3d6fa8');
     expect(DEFAULT_LIGHTING.kuwaharaStrength).toBe(0);
     expect(DEFAULT_LIGHTING.kuwaharaRadius).toBe(3);
-    expect(DEFAULT_LIGHTING.foliageTranslucency).toBe(0);
+    expect(DEFAULT_LIGHTING.foliageTranslucency).toBeUndefined();
+    expect(LightingConfigSchema.parse({ foliageTranslucency: 0.5 }).foliageTranslucency).toBe(0.5);
 
     const emptyMat = CustomMaterialOverrideSchema.parse({});
     expect(emptyMat.brushNormalStrength).toBeUndefined();
@@ -126,7 +129,7 @@ describe('3D Voronoi Painted Normals, Hue-Shifted Gouache Light Ramp & Backlit S
     expect(wu.uTranslucency.value).toBe(0);
     expect(wu.uGlobalPainterly.value).toBe(0);
     expect(wu.uGlobalPainterlyBands.value).toBe(0);
-    expect(wu.uGlobalFoliageSSS.value).toBe(0);
+    expect((wu as unknown as Record<string, unknown>).uGlobalFoliageSSS).toBeUndefined();
     expect(wu.uIsFoliageSlot.value).toBe(0);
     expect(fu.uIsFoliageSlot.value).toBe(1);
     expect(gu.uIsFoliageSlot.value).toBe(1);
@@ -177,7 +180,6 @@ describe('3D Voronoi Painted Normals, Hue-Shifted Gouache Light Ramp & Backlit S
     expect(su.uGlobalPainterly.value).toBeCloseTo(0.82, 4);
     expect(su.uGlobalPainterlyBands.value).toBeCloseTo(0.58, 4);
     expect(su.uGlobalPainterlyShadow.value.getHexString()).toBe('3d6fa8');
-    expect(su.uGlobalFoliageSSS.value).toBeCloseTo(0.72, 4);
     expect(su.uSunDirection.value.length()).toBeCloseTo(1.0, 4);
     expect(su.uSunDirection.value.y).toBeGreaterThan(0.5);
     lib.dispose();
@@ -312,6 +314,160 @@ describe('Edge-Preserving Anisotropic Kuwahara Post-Pass (Task 3)', () => {
     expect(frag).not.toContain('hpAutoBrushNormal');
     expect(frag).not.toContain('hpAutoBrushFacets');
 
+    // Solace / Arcane / Wicked brushstroke terminator perturbation, dark-rock luminance gate & dual-temp rim
+    expect(frag).toContain('brushTermPerturb');
+    expect(frag).toContain('lumGate');
+    expect(frag).toContain('coolRimCol');
+    expect(frag).toContain('warmRimCol');
+    expect(frag).toContain('strokeChroma');
+
+    // Shaders #1, #2, #5, #6 GLSL hooks (Arcane painted specular/splash, Solace halo, 5-stop oil ramp, Clay chisel/chips)
+    expect(frag).toContain('uPaintedSpecular');
+    expect(frag).toContain('uChromaticSplash');
+    expect(frag).toContain('uChiselSculpt');
+    expect(frag).toContain('uChippedPaint');
+    expect(frag).toContain('uChippedUndercoat');
+    expect(frag).toContain('uOilRampStrength');
+    expect(frag).toContain('uOilRampBounceColor');
+    expect(frag).toContain('uBacklightHalo');
+
     lib.dispose();
+  });
+
+  it('defaults Shaders #1, #2, #5, #6 to exact no-ops and syncs uniforms & Brush-Edge post-pass cleanly', () => {
+    expect(DEFAULT_LIGHTING.oilRampStrength).toBe(0);
+    expect(DEFAULT_LIGHTING.oilRampBounceColor).toBe('#5b4d96');
+    expect(DEFAULT_LIGHTING.backlightHalo).toBe(0);
+    expect(DEFAULT_LIGHTING.brushEdgeBreakup).toBe(0);
+
+    const lib = new StylizedMaterialLibrary(DEFAULT_PALETTE);
+    const mat = lib.getMaterial('wall');
+    const u = mat.userData.stylizedUniforms as StylizedUniforms;
+    expect(u.uPaintedSpecular.value).toBe(0);
+    expect(u.uChromaticSplash.value).toBe(0);
+    expect(u.uChiselSculpt.value).toBe(0);
+    expect(u.uChippedPaint.value).toBe(0);
+    expect(u.uOilRampStrength.value).toBe(0);
+    expect(u.uBacklightHalo.value).toBe(0);
+
+    lib.syncAllOverrides(
+      DEFAULT_PALETTE,
+      {
+        wall: {
+          stylizedLayer: {
+            enabled: true,
+            paintedSpecular: 0.65,
+            chromaticSplash: 0.42,
+            chiselSculpt: 0.55,
+            chippedPaint: 0.35,
+            chippedUndercoatColor: '#d4ab78',
+          },
+        },
+      },
+      {},
+    );
+    lib.setArtisticLightingConfig({
+      oilRampStrength: 0.58,
+      oilRampBounceColor: '#4c4696',
+      backlightHalo: 0.62,
+    });
+
+    expect(u.uPaintedSpecular.value).toBeCloseTo(0.65, 4);
+    expect(u.uChromaticSplash.value).toBeCloseTo(0.42, 4);
+    expect(u.uChiselSculpt.value).toBeCloseTo(0.55, 4);
+    expect(u.uChippedPaint.value).toBeCloseTo(0.35, 4);
+    expect(u.uChippedUndercoat.value.getHexString()).toBe('d4ab78');
+    expect(u.uOilRampStrength.value).toBeCloseTo(0.58, 4);
+    expect(u.uOilRampBounceColor.value.getHexString()).toBe('4c4696');
+    expect(u.uBacklightHalo.value).toBeCloseTo(0.62, 4);
+
+    // PainterlyPostPass enables cleanly when only brushEdgeBreakup > 0 (kuwaharaStrength === 0)
+    expect(resolvePainterlyPassEnabled(0, false, false, 0.35)).toBe(true);
+    expect(resolvePainterlyPassEnabled(0, true, false, 0.35)).toBe(false);
+    expect(resolvePainterlyPassEnabled(0, true, true, 0.35)).toBe(true);
+
+    const pass = new PainterlyPostPass(512, 512);
+    pass.setParams(0, 3, false, false, 0.4);
+    expect(pass.enabled).toBe(true);
+    expect(pass.uniforms.uBrushEdgeBreakup.value).toBeCloseTo(0.4, 4);
+    expect(pass.fragmentShader).toContain('uBrushEdgeBreakup');
+    pass.dispose();
+    lib.dispose();
+
+    // Regression guard: lightingConfigsEqual MUST detect changes on all new lighting sliders!
+    expect(lightingConfigsEqual(DEFAULT_LIGHTING, { ...DEFAULT_LIGHTING })).toBe(true);
+    expect(lightingConfigsEqual(DEFAULT_LIGHTING, { ...DEFAULT_LIGHTING, oilRampStrength: 0.5 })).toBe(false);
+    expect(lightingConfigsEqual(DEFAULT_LIGHTING, { ...DEFAULT_LIGHTING, oilRampBounceColor: '#3344aa' })).toBe(false);
+    expect(lightingConfigsEqual(DEFAULT_LIGHTING, { ...DEFAULT_LIGHTING, backlightHalo: 0.4 })).toBe(false);
+    expect(lightingConfigsEqual(DEFAULT_LIGHTING, { ...DEFAULT_LIGHTING, brushEdgeBreakup: 0.3 })).toBe(false);
+    expect(lightingConfigsEqual(DEFAULT_LIGHTING, { ...DEFAULT_LIGHTING, inkOutlineStrength: 0.5 })).toBe(false);
+    expect(lightingConfigsEqual(DEFAULT_LIGHTING, { ...DEFAULT_LIGHTING, inkOutlineColor: '#1a1026' })).toBe(false);
+    expect(lightingConfigsEqual(DEFAULT_LIGHTING, { ...DEFAULT_LIGHTING, localLightIntensity: 1.1 })).toBe(false);
+    expect(lightingConfigsEqual(DEFAULT_LIGHTING, { ...DEFAULT_LIGHTING, atmosphereStrength: 0.3 })).toBe(false);
+    expect(lightingConfigsEqual(DEFAULT_LIGHTING, { ...DEFAULT_LIGHTING, atmosphereColor: '#5577aa' })).toBe(false);
+    expect(lightingConfigsEqual(DEFAULT_LIGHTING, { ...DEFAULT_LIGHTING, ssgiBounceStrength: 0.6 })).toBe(false);
+  });
+
+  it('wires OKLab lighting, Multi-Bounce AO, Specular Occlusion, 3-tier anisotropic specular, Height-Lerp weathering & sibling PBR URLs', () => {
+    const lib = new StylizedMaterialLibrary(DEFAULT_PALETTE);
+    const mat = lib.getMaterial('stone');
+    const mockShader = {
+      uniforms: {} as Record<string, { value: unknown }>,
+      vertexShader: `#include <common>\n#include <beginnormal_vertex>\n#include <begin_vertex>`,
+      fragmentShader: `#include <common>\n#include <color_fragment>\n#include <roughnessmap_fragment>\n#include <normal_fragment_maps>\n#include <opaque_fragment>`,
+    };
+    mat.onBeforeCompile(
+      mockShader as unknown as THREE.WebGLProgramParametersWithUniforms,
+      {} as THREE.WebGLRenderer,
+    );
+    const frag = mockShader.fragmentShader;
+
+    expect(frag).toContain('hpLinearToOklab');
+    expect(frag).toContain('hpOklabToLinear');
+    expect(frag).toContain('hpMultiBounceAO');
+    expect(frag).toContain('hpSpecularOcclusion');
+    expect(frag).toContain('hpHeightLerpMask');
+    expect(frag).toContain('specTier');
+    expect(frag).toContain('anisoLobe');
+    expect(frag).toContain('tightFres');
+    expect(frag).toContain('uGroundDampness');
+    expect(frag).toContain('uGrimeDrips');
+    expect(frag).toContain('uMacroWash');
+
+    const u = mat.userData.stylizedUniforms as StylizedUniforms;
+    expect(u.uGroundDampness.value).toBe(0);
+    expect(u.uGrimeDrips.value).toBe(0);
+    expect(u.uMacroWash.value).toBe(0);
+
+    lib.syncAllOverrides(
+      DEFAULT_PALETTE,
+      {
+        stone: {
+          stylizedLayer: {
+            enabled: true,
+            groundDampness: 0.65,
+            grimeDrips: 0.4,
+            macroWash: 0.55,
+          },
+        },
+      },
+      {},
+    );
+    expect(u.uGroundDampness.value).toBeCloseTo(0.65, 4);
+    expect(u.uGrimeDrips.value).toBeCloseTo(0.4, 4);
+    expect(u.uMacroWash.value).toBeCloseTo(0.55, 4);
+    lib.dispose();
+
+    expect(deriveSiblingPBRUrls('/api/buildings/goldshire/textures/cobble_stone.png')).toEqual({
+      normalUrl: '/api/buildings/goldshire/textures/cobble_stone_normal.png',
+      ormUrl: '/api/buildings/goldshire/textures/cobble_stone_orm.png',
+    });
+    expect(deriveSiblingPBRUrls('/api/buildings/goldshire/textures/cobble_stone.png?v=2')).toEqual({
+      normalUrl: '/api/buildings/goldshire/textures/cobble_stone_normal.png?v=2',
+      ormUrl: '/api/buildings/goldshire/textures/cobble_stone_orm.png?v=2',
+    });
+    expect(deriveSiblingPBRUrls('data:image/png;base64,AAA')).toBeNull();
+    expect(deriveSiblingPBRUrls('/api/tex/foo_normal.png')).toBeNull();
+    expect(deriveSiblingPBRUrls('/api/tex/foo_orm.png')).toBeNull();
   });
 });

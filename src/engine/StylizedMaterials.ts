@@ -219,16 +219,17 @@ export function getSharedHandPaintAtlas(): THREE.DataTexture {
         const v = ly / halfW;
         if (Math.abs(u) > 1.0 || Math.abs(v) > 1.0) continue;
 
-        const r2 = u * u * u * u + v * v;
+        const r2 = Math.pow(Math.abs(u), 3.6) + Math.pow(Math.abs(v), 2.8);
         if (r2 > 1.0) continue;
 
         const tipFade = Math.max(0, 1.0 - r2);
-        const edgeRidge = 0.84 + 0.28 * Math.min(1, v * v * 1.4);
+        const edgeRidge = 0.80 + 0.36 * Math.min(1, v * v * 1.5);
         const bristle =
-          0.74 +
-          0.26 * Math.sin(v * bristleFreq + bristlePhase + u * 1.1) +
-          0.14 * Math.cos(v * bristleFreq * 2.1 - bristlePhase);
-        const w = Math.min(1, tipFade * 2.4) * alpha * Math.max(0.25, Math.min(1.2, bristle * edgeRidge));
+          0.66 +
+          0.32 * Math.sin(v * bristleFreq + bristlePhase + u * 1.1) +
+          0.16 * Math.cos(v * bristleFreq * 2.2 - bristlePhase);
+        const dryTail = u > 0.2 ? Math.max(0.18, 1.0 - (u - 0.2) * 0.72 * (0.5 + 0.5 * Math.sin(v * bristleFreq * 1.5))) : 1.0;
+        const w = Math.min(1, tipFade * 3.1) * alpha * Math.max(0.22, Math.min(1.25, bristle * edgeRidge * dryTail));
 
         const idx = wy * size + wx;
         buf[idx] = buf[idx] * (1 - w) + value * w;
@@ -236,26 +237,26 @@ export function getSharedHandPaintAtlas(): THREE.DataTexture {
     }
   };
 
-  // Channel R: Long directional flat-brush gouache strokes (~18 deg)
-  for (let i = 0; i < 165; i++) {
+  // Channel R: Crisp directional flat-brush gouache / palette-knife strokes (~18 deg)
+  for (let i = 0; i < 195; i++) {
     const cx = rand() * size;
     const cy = rand() * size;
-    const len = 29 + rand() * 49;
-    const wid = 6.5 + rand() * 9;
-    const ang = 0.32 + (rand() - 0.5) * 0.26;
-    const val = i % 2 === 0 ? 0.14 + rand() * 0.24 : 0.64 + rand() * 0.30;
-    stampStroke(rBuf, cx, cy, len, wid, ang, val, 0.58, 9.0 + rand() * 6.0);
+    const len = 30 + rand() * 52;
+    const wid = 7.0 + rand() * 10.5;
+    const ang = 0.32 + (rand() - 0.5) * 0.28;
+    const val = i % 2 === 0 ? 0.08 + rand() * 0.22 : 0.70 + rand() * 0.28;
+    stampStroke(rBuf, cx, cy, len, wid, ang, val, 0.72, 10.0 + rand() * 6.0);
   }
 
-  // Channel G: Short energetic counter-angled brush dabs (~-36 deg)
-  for (let i = 0; i < 310; i++) {
+  // Channel G: Energetic counter-angled flat-brush gouache dabs (~-36 deg)
+  for (let i = 0; i < 340; i++) {
     const cx = rand() * size;
     const cy = rand() * size;
-    const len = 10 + rand() * 17;
-    const wid = 4.5 + rand() * 7;
-    const ang = -0.64 + (rand() - 0.5) * 0.42;
-    const val = i % 2 === 0 ? 0.12 + rand() * 0.26 : 0.66 + rand() * 0.30;
-    stampStroke(gBuf, cx, cy, len, wid, ang, val, 0.62, 7.0 + rand() * 5.0);
+    const len = 11 + rand() * 19;
+    const wid = 5.0 + rand() * 8.0;
+    const ang = -0.64 + (rand() - 0.5) * 0.44;
+    const val = i % 2 === 0 ? 0.08 + rand() * 0.22 : 0.70 + rand() * 0.28;
+    stampStroke(gBuf, cx, cy, len, wid, ang, val, 0.74, 8.0 + rand() * 5.0);
   }
 
   // Channel B: Hand-drawn 2-tier cross-hatching
@@ -353,7 +354,9 @@ export function getSharedHandPaintAtlas(): THREE.DataTexture {
   return tex;
 }
 import {
+  buildPBRTexturesFromSiblingMaps,
   DEFAULT_PBR_MAX_RESOLUTION,
+  deriveSiblingPBRUrls,
   generatePBRTexturesFromImageAsync,
   type GeneratedPBRPreviewUrls,
   type GeneratedPBRTextures,
@@ -805,11 +808,18 @@ export interface StylizedUniforms {
   uBrushNormalStrength: { value: number };
   uBrushNormalScale: { value: number };
   uBrushFacets: { value: number };
+  uPaintedSpecular: { value: number };
+  uChromaticSplash: { value: number };
+  uChiselSculpt: { value: number };
+  uChippedPaint: { value: number };
+  uChippedUndercoat: { value: THREE.Color };
+  uGroundDampness: { value: number };
+  uGrimeDrips: { value: number };
+  uMacroWash: { value: number };
   uTranslucency: { value: number };
   uGlobalPainterly: { value: number };
   uGlobalPainterlyBands: { value: number };
   uGlobalPainterlyShadow: { value: THREE.Color };
-  uGlobalFoliageSSS: { value: number };
   uSunDirection: { value: THREE.Vector3 };
   uIsFoliageSlot: { value: number };
   uTerminatorSharpness: { value: number };
@@ -818,6 +828,9 @@ export interface StylizedUniforms {
   uTerminatorColor: { value: THREE.Color };
   uRimIntensity: { value: number };
   uShadowTintColor: { value: THREE.Color };
+  uOilRampStrength: { value: number };
+  uOilRampBounceColor: { value: THREE.Color };
+  uBacklightHalo: { value: number };
   uFoliageHueRange: { value: number };
   uFoliageSatRange: { value: number };
   uFoliageValRange: { value: number };
@@ -841,7 +854,6 @@ interface SharedPainterlyGlobals {
   painterly: { value: number };
   painterlyBands: { value: number };
   painterlyShadow: { value: THREE.Color };
-  foliageSSS: { value: number };
   sunDirection: { value: THREE.Vector3 };
   terminatorSharpness: { value: number };
   terminatorShift: { value: number };
@@ -849,6 +861,9 @@ interface SharedPainterlyGlobals {
   terminatorColor: { value: THREE.Color };
   rimIntensity: { value: number };
   shadowTintColor: { value: THREE.Color };
+  oilRampStrength: { value: number };
+  oilRampBounceColor: { value: THREE.Color };
+  backlightHalo: { value: number };
 }
 
 export interface SharedBuildingDeformGlobals {
@@ -904,11 +919,18 @@ function attachHandPaintShader(
     uBrushNormalStrength: { value: 0 },
     uBrushNormalScale: { value: 2.0 },
     uBrushFacets: { value: 0 },
+    uPaintedSpecular: { value: 0 },
+    uChromaticSplash: { value: 0 },
+    uChiselSculpt: { value: 0 },
+    uChippedPaint: { value: 0 },
+    uChippedUndercoat: { value: new THREE.Color('#c9a67c') },
+    uGroundDampness: { value: 0 },
+    uGrimeDrips: { value: 0 },
+    uMacroWash: { value: 0 },
     uTranslucency: { value: 0 },
     uGlobalPainterly: painterlyGlobals.painterly,
     uGlobalPainterlyBands: painterlyGlobals.painterlyBands,
     uGlobalPainterlyShadow: painterlyGlobals.painterlyShadow,
-    uGlobalFoliageSSS: painterlyGlobals.foliageSSS,
     uSunDirection: painterlyGlobals.sunDirection,
     uIsFoliageSlot: { value: isFoliageSlot ? 1.0 : 0.0 },
     uTerminatorSharpness: painterlyGlobals.terminatorSharpness,
@@ -917,6 +939,9 @@ function attachHandPaintShader(
     uTerminatorColor: painterlyGlobals.terminatorColor,
     uRimIntensity: painterlyGlobals.rimIntensity,
     uShadowTintColor: painterlyGlobals.shadowTintColor,
+    uOilRampStrength: painterlyGlobals.oilRampStrength,
+    uOilRampBounceColor: painterlyGlobals.oilRampBounceColor,
+    uBacklightHalo: painterlyGlobals.backlightHalo,
     uFoliageHueRange: { value: 0 },
     uFoliageSatRange: { value: 0 },
     uFoliageValRange: { value: 0 },
@@ -952,6 +977,14 @@ function attachHandPaintShader(
     shader.uniforms.uBrushNormalStrength = uniforms.uBrushNormalStrength;
     shader.uniforms.uBrushNormalScale = uniforms.uBrushNormalScale;
     shader.uniforms.uBrushFacets = uniforms.uBrushFacets;
+    shader.uniforms.uPaintedSpecular = uniforms.uPaintedSpecular;
+    shader.uniforms.uChromaticSplash = uniforms.uChromaticSplash;
+    shader.uniforms.uChiselSculpt = uniforms.uChiselSculpt;
+    shader.uniforms.uChippedPaint = uniforms.uChippedPaint;
+    shader.uniforms.uChippedUndercoat = uniforms.uChippedUndercoat;
+    shader.uniforms.uGroundDampness = uniforms.uGroundDampness;
+    shader.uniforms.uGrimeDrips = uniforms.uGrimeDrips;
+    shader.uniforms.uMacroWash = uniforms.uMacroWash;
     shader.uniforms.uTranslucency = uniforms.uTranslucency;
     shader.uniforms.uGlobalPainterly = uniforms.uGlobalPainterly;
     shader.uniforms.uGlobalPainterlyBands = uniforms.uGlobalPainterlyBands;
@@ -964,6 +997,9 @@ function attachHandPaintShader(
     shader.uniforms.uTerminatorColor = uniforms.uTerminatorColor;
     shader.uniforms.uRimIntensity = uniforms.uRimIntensity;
     shader.uniforms.uShadowTintColor = uniforms.uShadowTintColor;
+    shader.uniforms.uOilRampStrength = uniforms.uOilRampStrength;
+    shader.uniforms.uOilRampBounceColor = uniforms.uOilRampBounceColor;
+    shader.uniforms.uBacklightHalo = uniforms.uBacklightHalo;
     shader.uniforms.uFoliageHueRange = uniforms.uFoliageHueRange;
     shader.uniforms.uFoliageSatRange = uniforms.uFoliageSatRange;
     shader.uniforms.uFoliageValRange = uniforms.uFoliageValRange;
@@ -1097,6 +1133,14 @@ uniform float uBuildingHeight;
 uniform float uBrushNormalStrength;
 uniform float uBrushNormalScale;
 uniform float uBrushFacets;
+uniform float uPaintedSpecular;
+uniform float uChromaticSplash;
+uniform float uChiselSculpt;
+uniform float uChippedPaint;
+uniform vec3 uChippedUndercoat;
+uniform float uGroundDampness;
+uniform float uGrimeDrips;
+uniform float uMacroWash;
 uniform float uTranslucency;
 uniform float uGlobalPainterly;
 uniform float uGlobalPainterlyBands;
@@ -1109,6 +1153,9 @@ uniform float uTerminatorWarmth;
 uniform vec3 uTerminatorColor;
 uniform float uRimIntensity;
 uniform vec3 uShadowTintColor;
+uniform float uOilRampStrength;
+uniform vec3 uOilRampBounceColor;
+uniform float uBacklightHalo;
 uniform float uFoliageHueRange;
 uniform float uFoliageSatRange;
 uniform float uFoliageValRange;
@@ -1132,6 +1179,57 @@ vec3 hpRgbToHsv( vec3 c ) {
 vec3 hpHsvToRgb( vec3 c ) {
   vec3 p = abs( fract( c.xxx + vec3( 1.0, 2.0 / 3.0, 1.0 / 3.0 ) ) * 6.0 - 3.0 );
   return c.z * mix( vec3( 1.0 ), clamp( p - 1.0, 0.0, 1.0 ), clamp( c.y, 0.0, 1.0 ) );
+}
+
+// Perceptual OKLab (Bjorn Ottosson) for hue-true shadow/highlight shifts without muddy olive/gray midpoints
+vec3 hpLinearToOklab( vec3 c ) {
+  vec3 safeC = max( c, vec3( 0.0 ) );
+  float l = 0.4122214708 * safeC.r + 0.5363325363 * safeC.g + 0.0514459929 * safeC.b;
+  float m = 0.2119034982 * safeC.r + 0.6806995451 * safeC.g + 0.1073969566 * safeC.b;
+  float s = 0.0883024619 * safeC.r + 0.2817188376 * safeC.g + 0.6299787005 * safeC.b;
+  vec3 lms_ = exp2( log2( max( vec3( l, m, s ), vec3( 1e-6 ) ) ) * 0.33333334 );
+  return vec3(
+    0.2104542553 * lms_.x + 0.7936177850 * lms_.y - 0.0040720468 * lms_.z,
+    1.9779984951 * lms_.x - 2.4285922050 * lms_.y + 0.4505937099 * lms_.z,
+    0.0259040371 * lms_.x + 0.7827717662 * lms_.y - 0.8086757660 * lms_.z
+  );
+}
+
+vec3 hpOklabToLinear( vec3 lab ) {
+  float l_ = lab.x + 0.3963377774 * lab.y + 0.2158037573 * lab.z;
+  float m_ = lab.x - 0.1055613458 * lab.y - 0.0638541728 * lab.z;
+  float s_ = lab.x - 0.0894841775 * lab.y - 1.2914855480 * lab.z;
+  float l = l_ * l_ * l_;
+  float m = m_ * m_ * m_;
+  float s = s_ * s_ * s_;
+  return max( vec3(
+    +4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+    -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+    -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s
+  ), vec3( 0.0 ) );
+}
+
+// Jimenez (SIGGRAPH 2016) Multi-Bounce Colored AO: enriches shadowed crevices with saturated pigment bounce
+vec3 hpMultiBounceAO( float vis, vec3 albedo ) {
+  float v = clamp( vis, 0.0, 1.0 );
+  vec3 a = 2.0404 * albedo - 0.3324;
+  vec3 b = -4.7951 * albedo + 0.6417;
+  vec3 c = 2.7552 * albedo + 0.6903;
+  return max( vec3( v ), ( ( v * a + b ) * v + c ) * v );
+}
+
+// Lagarde / Frostbite (SIGGRAPH 2014) Specular Occlusion: kills plastic specular sheen inside occluded joints
+float hpSpecularOcclusion( float ndotv, float ao, float rough ) {
+  float base = max( ndotv + ao, 1e-4 );
+  float expTerm = exp2( -16.0 * rough - 1.0 );
+  return clamp( pow( base, expTerm ) - 1.0 + ao, 0.0, 1.0 );
+}
+
+// Height-Lerp architectural weathering mask: blends into recessed seams first (crevicesFirst=true) or peaks first
+float hpHeightLerpMask( float mask, float tileH, float contrast, bool crevicesFirst ) {
+  float h = crevicesFirst ? ( 1.0 - tileH ) : tileH;
+  float c = max( contrast, 0.05 );
+  return smoothstep( 0.5 - c * 0.5, 0.5 + c * 0.5, mask + ( h - 0.5 ) * 0.78 );
 }
 
 // Evaluates Layer 1 color fill gradient (0=solid, 1=vertical_gradient, 2=radial_gradient)
@@ -1177,18 +1275,20 @@ vec3 hpTriplanarWeights( vec3 nrm ) {
   return w / max( w.x + w.y + w.z, 1e-4 );
 }
 
-float hpTriplanarFbm( vec3 pos, vec3 nrm, float scale ) {
-  vec3 w = hpTriplanarWeights( nrm );
+float hpTriplanarFbmW( vec3 pos, vec3 w, float scale ) {
   float sx = hpFbm2( pos.zy * scale );
   float sy = hpFbm2( pos.xz * scale + vec2( 4.1, 7.3 ) );
   float sz = hpFbm2( pos.xy * scale + vec2( -3.7, 5.9 ) );
   return sx * w.x + sy * w.y + sz * w.z;
 }
 
+float hpTriplanarFbm( vec3 pos, vec3 nrm, float scale ) {
+  return hpTriplanarFbmW( pos, hpTriplanarWeights( nrm ), scale );
+}
+
 // Evaluates seamless 3D/triplanar stylized surface pattern in building-local space.
 // Returns vec3( albedoMultiplier, roughnessDelta, bumpHeight )
-vec3 hpEvalSurface( float kind, vec3 pos, vec3 nrm, float scale ) {
-  vec3 w = hpTriplanarWeights( nrm );
+vec3 hpEvalSurfaceW( float kind, vec3 pos, vec3 w, float scale ) {
   float sc = max( scale, 0.25 );
 
   if ( kind < 1.5 ) {
@@ -1206,7 +1306,7 @@ vec3 hpEvalSurface( float kind, vec3 pos, vec3 nrm, float scale ) {
     float fZ = 0.5 + 0.5 * sin( ( uvZ.y + wZ * 2.1 ) * 3.4 );
     float grain = fX * w.x + fY * w.y + fZ * w.z;
 
-    float fine = hpTriplanarFbm( pos * vec3( 0.85, 3.4, 0.85 ), nrm, sc * 2.2 ) * 0.5 + 0.5;
+    float fine = hpTriplanarFbmW( pos * vec3( 0.85, 3.4, 0.85 ), w, sc * 2.2 ) * 0.5 + 0.5;
     float sX = 1.0 - smoothstep( 0.0, 0.08, abs( fract( pos.y * sc * 1.15 ) - 0.5 ) );
     float sY = 1.0 - smoothstep( 0.0, 0.08, abs( fract( pos.z * sc * 1.15 ) - 0.5 ) );
     float sZ = 1.0 - smoothstep( 0.0, 0.08, abs( fract( pos.y * sc * 1.15 ) - 0.5 ) );
@@ -1218,10 +1318,10 @@ vec3 hpEvalSurface( float kind, vec3 pos, vec3 nrm, float scale ) {
     return vec3( albedo, roughD, height );
   } else if ( kind < 2.5 ) {
     // 2: stone_moss — stratified mineral grain, fractured rock veins & chiseled specks
-    float nLo = hpTriplanarFbm( pos, nrm, sc * 1.45 );
-    float nHi = hpTriplanarFbm( pos + vec3( 5.3, -2.7, 3.1 ), nrm, sc * 4.4 );
+    float nLo = hpTriplanarFbmW( pos, w, sc * 1.45 );
+    float nHi = hpTriplanarFbmW( pos + vec3( 5.3, -2.7, 3.1 ), w, sc * 4.4 );
     float strata = 0.5 + 0.5 * sin( pos.y * sc * 5.4 + nLo * 2.6 );
-    float ridge = abs( hpTriplanarFbm( pos + vec3( -1.9, 4.2, 2.7 ), nrm, sc * 2.15 ) );
+    float ridge = abs( hpTriplanarFbmW( pos + vec3( -1.9, 4.2, 2.7 ), w, sc * 2.15 ) );
     float cCrack = clamp( 1.0 - ridge * 2.35, 0.0, 1.0 );
     float crack = cCrack * cCrack * cCrack;
 
@@ -1231,10 +1331,10 @@ vec3 hpEvalSurface( float kind, vec3 pos, vec3 nrm, float scale ) {
     return vec3( albedo, roughD, height );
   } else if ( kind < 3.5 ) {
     // 3: plaster_stucco — warm hand-troweled lime blotches & delicate plaster micro-pitting
-    float blotch = hpTriplanarFbm( pos, nrm, sc * 1.15 );
+    float blotch = hpTriplanarFbmW( pos, w, sc * 1.15 );
     vec3 warpPos = pos + vec3( blotch * 0.22, -blotch * 0.18, blotch * 0.16 );
-    float trowel = hpTriplanarFbm( warpPos, nrm, sc * 2.65 );
-    float grit = hpTriplanarFbm( pos + vec3( 2.4, 8.1, -4.2 ), nrm, sc * 8.2 );
+    float trowel = hpTriplanarFbmW( warpPos, w, sc * 2.65 );
+    float grit = hpTriplanarFbmW( pos + vec3( 2.4, 8.1, -4.2 ), w, sc * 8.2 );
 
     float albedo = 0.98 + blotch * 0.12 + trowel * 0.08 + grit * 0.04;
     float roughD = grit * 0.11 - blotch * 0.05;
@@ -1261,8 +1361,8 @@ vec3 hpEvalSurface( float kind, vec3 pos, vec3 nrm, float scale ) {
     return vec3( albedo, roughD, height );
   } else {
     // 5: shingle_grain — weathered roof shingle streaks & subtle row-step tonal variation
-    float streak = hpTriplanarFbm( pos * vec3( 2.6, 0.65, 2.6 ), nrm, sc * 2.2 );
-    float rowNoise = hpTriplanarFbm( pos, nrm, sc * 0.95 ) * 0.18;
+    float streak = hpTriplanarFbmW( pos * vec3( 2.6, 0.65, 2.6 ), w, sc * 2.2 );
+    float rowNoise = hpTriplanarFbmW( pos, w, sc * 0.95 ) * 0.18;
     float rowFrac = fract( pos.y * sc * 2.5 + rowNoise );
     float courseLip = smoothstep( 0.0, 0.14, rowFrac );
     float courseTone = 0.90 + rowFrac * 0.16;
@@ -1272,6 +1372,10 @@ vec3 hpEvalSurface( float kind, vec3 pos, vec3 nrm, float scale ) {
     float height = rowFrac * 0.52 + streak * 0.22 - ( 1.0 - courseLip ) * 0.35;
     return vec3( albedo, roughD, height );
   }
+}
+
+vec3 hpEvalSurface( float kind, vec3 pos, vec3 nrm, float scale ) {
+  return hpEvalSurfaceW( kind, pos, hpTriplanarWeights( nrm ), scale );
 }
 
 // Self-contained pixel-size-independent screen-space bump mapping (no USE_BUMPMAP dependency)
@@ -1289,9 +1393,7 @@ vec3 hpPerturbNormal( vec3 surfPos, vec3 surfNorm, float dHdx, float dHdy, float
   return normalize( vN - strength * worldGrad );
 }
 
-vec4 hpTriplanarAtlas( vec3 pos, vec3 nrm, float scale ) {
-  vec3 w = hpTriplanarWeights( nrm );
-
+vec4 hpTriplanarAtlasW( vec3 pos, vec3 w, float scale ) {
   vec2 wX = vec2( hpSimplex( pos.zy * 1.4 ), hpSimplex( pos.zy * 1.4 + vec2( 5.2, 1.3 ) ) ) * 0.045;
   vec2 wY = vec2( hpSimplex( pos.xz * 1.4 ), hpSimplex( pos.xz * 1.4 + vec2( 3.7, 7.1 ) ) ) * 0.045;
   vec2 wZ = vec2( hpSimplex( pos.xy * 1.4 ), hpSimplex( pos.xy * 1.4 + vec2( 8.1, 2.9 ) ) ) * 0.045;
@@ -1302,9 +1404,13 @@ vec4 hpTriplanarAtlas( vec3 pos, vec3 nrm, float scale ) {
   return sx * w.x + sy * w.y + sz * w.z;
 }
 
-vec2 hpTriplanarBrush( vec3 pos, vec3 nrm ) {
-  vec4 aMain = hpTriplanarAtlas( pos, nrm, 0.52 );
-  vec4 aFine = hpTriplanarAtlas( pos + vec3( 1.37, -0.83, 2.11 ), nrm, 1.15 );
+vec4 hpTriplanarAtlas( vec3 pos, vec3 nrm, float scale ) {
+  return hpTriplanarAtlasW( pos, hpTriplanarWeights( nrm ), scale );
+}
+
+vec2 hpTriplanarBrushW( vec3 pos, vec3 w ) {
+  vec4 aMain = hpTriplanarAtlasW( pos, w, 0.52 );
+  vec4 aFine = hpTriplanarAtlasW( pos + vec3( 1.37, -0.83, 2.11 ), w, 1.15 );
   float longS = ( aMain.r - 0.5 ) * 2.0;
   float shortS = ( aFine.g - 0.5 ) * 2.0;
   float combined = clamp( longS * 0.62 + shortS * 0.52, -1.0, 1.0 );
@@ -1312,6 +1418,10 @@ vec2 hpTriplanarBrush( vec3 pos, vec3 nrm ) {
   float strokeVal = clamp( mix( combined, ( poster - 0.5 ) * 2.0, 0.42 ), -1.0, 1.0 );
   float roughMod = clamp( ( aFine.g - aMain.r ) * 1.6, -1.0, 1.0 );
   return vec2( strokeVal, roughMod );
+}
+
+vec2 hpTriplanarBrush( vec3 pos, vec3 nrm ) {
+  return hpTriplanarBrushW( pos, hpTriplanarWeights( nrm ) );
 }`,
       )
       .replace(
@@ -1330,6 +1440,7 @@ vec3 hpNrm = normalize( vec3(
   hpSafeWN.y,
   hpSafeWN.x * uBuildingRotCS.y + hpSafeWN.z * uBuildingRotCS.x
 ) );
+vec3 hpTriW = hpTriplanarWeights( hpNrm );
 
 // Layer 1: Independent vertical / radial color gradient (runs solo cleanly even when Layer 2/3 are off!)
 if ( uColorFillMode > 0.5 && uPbrTintStrength > 0.001 ) {
@@ -1347,101 +1458,217 @@ float hpSurfHeight = 0.0;
 float hpSurfRoughDelta = 0.0;
 float hpEdgeMask = 0.0;
 float hpTopMask = 0.0;
+float hpDampMask = 0.0;
+float hpTileH = 0.5;
+#ifdef USE_BUMPMAP
+  hpTileH = texture2D( bumpMap, vBumpMapUv ).x;
+#endif
 float hpBrushHeight = 0.0;
 float hpBrushDab = 0.5;
+float hpStrokeVal = 0.0;
+float hpVorCellZ = 0.5;
 vec3 hpBrushCellTilt = vec3( 0.0 );
+vec3 hpChiselCellTilt = vec3( 0.0 );
+float hpCurvGeo = clamp( length( fwidth( vWorldNormal ) ) / max( length( fwidth( vWorldPos ) ), 1e-4 ), 0.0, 6.0 );
+vec3 hpSunWPre = normalize( uSunDirection );
+float hpNdotlPre = dot( hpSafeWN, hpSunWPre );
+float hpTermD = ( hpNdotlPre - uTerminatorShift ) / 0.30;
+float hpTermBell = exp( -min( hpTermD * hpTermD, 16.0 ) );
+// 70/20/10 visual calm weight: quiet broad planes (70%), expressive detail concentrated on transitions/bevels/crevices (20%+10%)
+float hpRestZone = clamp( 0.16 + hpTermBell * 0.72 + smoothstep( 0.65, 2.4, hpCurvGeo ) * 0.65 + ( 1.0 - vHpAO.x ) * 0.58, 0.0, 1.0 );
 // Brush relief & facets are strictly driven by Layer 3 user sliders (no hidden global painterly auto-injection!)
 float hpEffBrushNormal = uStylizedEnabled * clamp( uBrushNormalStrength, 0.0, 1.0 );
 float hpEffBrushFacets = uStylizedEnabled * clamp( uBrushFacets, 0.0, 1.0 );
+float hpEffPaintedSpec = uStylizedEnabled * clamp( uPaintedSpecular, 0.0, 1.0 );
+float hpEffChromaSplash = uStylizedEnabled * clamp( uChromaticSplash, 0.0, 1.0 );
+float hpEffChiselSculpt = uStylizedEnabled * clamp( uChiselSculpt, 0.0, 1.0 );
+float hpEffChippedPaint = uStylizedEnabled * clamp( uChippedPaint, 0.0, 1.0 );
+float hpEffGroundDamp = uStylizedEnabled * clamp( uGroundDampness, 0.0, 1.0 );
+float hpEffGrimeDrips = uStylizedEnabled * clamp( uGrimeDrips, 0.0, 1.0 );
+float hpEffMacroWash = uStylizedEnabled * clamp( uMacroWash, 0.0, 1.0 );
 
-// A0. 3D Voronoi F1 + fBM Painted Normals & Flat-Brush Stroke Cells (impasto cone & painted-normal tower style)
-if ( uStylizedEnabled > 0.5 && ( hpEffBrushNormal > 0.001 || hpEffBrushFacets > 0.001 ) ) {
+// A0. 3D Voronoi F1 + fBM Painted Normals & Flat-Brush Stroke Cells (shared lookup)
+if (
+  ( uStylizedEnabled > 0.5 && ( hpEffBrushNormal > 0.001 || hpEffBrushFacets > 0.001 || hpEffPaintedSpec > 0.001 || hpEffChromaSplash > 0.001 || hpEffChiselSculpt > 0.001 || uGlobalPainterly > 0.001 ) ) ||
+  uOilRampStrength > 0.001 ||
+  uBacklightHalo > 0.001
+) {
   float bScale = max( uBrushNormalScale, 0.25 );
-  float fbmWarp = hpTriplanarFbm( hpPos, hpNrm, bScale * 0.42 );
+  float fbmWarp = hpTriplanarFbmW( hpPos, hpTriW, bScale * 0.42 );
   vec3 brushCoord = ( hpPos + vec3( fbmWarp * 0.22, -fbmWarp * 0.16, fbmWarp * 0.20 ) ) * vec3( 1.0, 1.38, 1.0 ) * ( bScale * 0.62 );
   vec4 vor = hpVoronoi3D( brushCoord );
-  float bristle = hpTriplanarFbm( hpPos * vec3( 1.0, 1.85, 1.0 ), hpNrm, bScale * 1.05 );
+  float bristle = hpTriplanarFbmW( hpPos * vec3( 1.0, 1.85, 1.0 ), hpTriW, bScale * 1.05 );
   float ridgeEdge = smoothstep( 0.0, 0.28, vor.x );
   hpBrushHeight = ( 1.0 - clamp( vor.x, 0.0, 1.2 ) ) * 0.58 + ridgeEdge * 0.24 + bristle * 0.18;
-  hpBrushDab = clamp( vor.y * 0.72 + ( bristle * 0.5 + 0.5 ) * 0.28, 0.0, 1.0 );
+  hpBrushDab = clamp( vor.y * 0.68 + ( bristle * 0.5 + 0.5 ) * 0.32, 0.0, 1.0 );
+  hpVorCellZ = vor.z;
   hpBrushCellTilt = ( vor.yzw - 0.5 ) * 2.0;
 
-  // Painterly warm/cool gouache pigment variation per broad brush dab
-  float pigAmp = max( hpEffBrushNormal, hpEffBrushFacets ) * 0.12;
-  vec3 dabWarmCool = mix( vec3( 0.94, 0.96, 1.06 ), vec3( 1.07, 1.03, 0.93 ), vor.z );
-  diffuseColor.rgb *= mix( vec3( 1.0 ), dabWarmCool * ( 0.93 + hpBrushDab * 0.15 ), min( 1.0, pigAmp * 4.2 ) );
+  // Painterly warm/cool gouache pigment variation per broad brush dab (70/20/10 restrained on calm planes!)
+  float pigAmp = max( hpEffBrushNormal, hpEffBrushFacets ) * 0.12 * ( 0.45 + 0.55 * hpRestZone );
+  if ( pigAmp > 0.0005 ) {
+    vec3 dabLab = hpLinearToOklab( diffuseColor.rgb );
+    float tempSign = ( vor.z - 0.5 ) * 2.0;
+    dabLab.x = clamp( dabLab.x * ( 1.0 + ( hpBrushDab - 0.5 ) * pigAmp * 0.72 ), 0.0, 1.0 );
+    dabLab.y += tempSign * pigAmp * 0.16;
+    dabLab.z += tempSign * pigAmp * 0.24;
+    diffuseColor.rgb = hpOklabToLinear( dabLab );
+  }
+
+  // Graphic Brush: OKLab perceptual warm/cool & violet-teal strokes focused on 20/10 transitions!
+  if ( hpEffChromaSplash > 0.001 ) {
+    vec3 spLab = hpLinearToOklab( diffuseColor.rgb );
+    float spW = hpEffChromaSplash * hpRestZone * smoothstep( 0.05, 0.22, spLab.x );
+    float warmCool = ( vor.y - 0.5 ) * 2.0;
+    float magAccent = smoothstep( 0.68, 0.90, vor.z );
+    float tealAccent = smoothstep( 0.32, 0.10, vor.z );
+    vec2 abDelta = vec2( warmCool * 0.022, warmCool * 0.036 )
+      + vec2( 0.038, -0.026 ) * magAccent
+      + vec2( -0.032, -0.014 ) * tealAccent;
+    spLab.yz += abDelta * spW;
+    spLab.x = clamp( spLab.x * ( 1.0 + ( hpBrushDab - 0.5 ) * 0.10 * spW ), 0.0, 1.0 );
+    diffuseColor.rgb = hpOklabToLinear( spLab );
+  }
+
+  // Sculpted Clay: Tactile macro hand-carved chisel facets with restrained contrast
+  if ( hpEffChiselSculpt > 0.001 ) {
+    vec4 chiselVor = hpVoronoi3D( hpPos * ( bScale * 1.95 ) + vec3( 2.3, -1.7, 3.1 ) );
+    hpChiselCellTilt = ( chiselVor.yzw - 0.5 ) * 2.0;
+    float gougeRidge = smoothstep( 0.10, 0.72, chiselVor.x );
+    float clayAmp = hpEffChiselSculpt * ( 0.42 + 0.58 * hpRestZone );
+    float gougeShade = 0.88 + gougeRidge * 0.20 + ( chiselVor.y - 0.5 ) * 0.10;
+    diffuseColor.rgb *= mix( 1.0, gougeShade, clayAmp );
+  }
 }
 
 // A. Seamless 3D Triplanar Procedural Surface Pattern (0=none, 1=wood, 2=stone, 3=plaster, 4=bark, 5=shingle)
 if ( uStylizedEnabled > 0.5 && uProcSurfaceKind > 0.5 && uProcSurfaceStrength > 0.001 ) {
-  vec3 hpSurf = hpEvalSurface( uProcSurfaceKind, hpPos, hpNrm, uProcSurfaceScale );
+  vec3 hpSurf = hpEvalSurfaceW( uProcSurfaceKind, hpPos, hpTriW, uProcSurfaceScale );
   diffuseColor.rgb *= mix( 1.0, hpSurf.x, uProcSurfaceStrength );
   hpSurfRoughDelta = hpSurf.y * uProcSurfaceStrength;
   hpSurfHeight = hpSurf.z;
 }
 
-// B. Hand-Paint Brush/Crevice/Ridge Stylization
+// B. Hand-Paint Brush/Crevice/Ridge Stylization (warm gouache highlights + cool crevice ink)
 if ( hpEff > 0.0005 ) {
-  vec2 hpBrush = hpTriplanarBrush( hpPos, hpNrm );
-  hpPatternSample = hpTriplanarAtlas( hpPos, hpNrm, 0.92 );
+  vec2 hpBrush = hpTriplanarBrushW( hpPos, hpTriW );
+  hpPatternSample = hpTriplanarAtlasW( hpPos, hpTriW, 0.92 );
   float strokeVal = hpBrush.x;
+  hpStrokeVal = strokeVal;
   hpBrushRoughDelta = hpBrush.y;
 
   // Mode masks: 0=combo, 1=brush, 2=hatch, 3=halftone
   float mCombo = 1.0 - step( 0.5, uHandPaintStyle );
   float mBrushOnly = step( 0.5, uHandPaintStyle ) * ( 1.0 - step( 1.5, uHandPaintStyle ) );
-  float brushWeight = clamp( mCombo * 0.92 + mBrushOnly * 1.15 + ( 1.0 - mCombo - mBrushOnly ) * 0.35, 0.0, 1.15 );
+  float brushWeight = clamp( mCombo * 0.95 + mBrushOnly * 1.18 + ( 1.0 - mCombo - mBrushOnly ) * 0.35, 0.0, 1.18 );
 
-  // 1. Textured crevice/joint brush darkening (bold dark strokes at object joints, clean mid-faces!)
+  // 1. Textured crevice/joint brush darkening with rich violet-indigo pigment shift (never muddy gray!)
   float rawCrevice = clamp( 1.0 - vHpAO.x, 0.0, 1.0 );
-  float strokeEdge = strokeVal * 0.24 * smoothstep( 0.03, 0.48, rawCrevice );
+  float strokeEdge = strokeVal * 0.26 * smoothstep( 0.03, 0.48, rawCrevice );
   hpPaintedCrevice = clamp( rawCrevice + strokeEdge, 0.0, 1.0 );
-  float creviceCurve = pow( max( hpPaintedCrevice, 1e-4 ), 0.85 );
-  float aoDarken = mix( 1.0, mix( 1.0, 0.44, creviceCurve ), hpEff * ( 0.72 + 0.28 * brushWeight ) );
-  vec3 crevicePigment = mix( vec3( 1.0 ), vec3( 0.86, 0.80, 0.96 ), hpPaintedCrevice * hpEff * 0.72 );
+  float creviceCurve = pow( max( hpPaintedCrevice, 1e-4 ), 0.82 );
+  float aoDarken = mix( 1.0, mix( 1.0, 0.40, creviceCurve ), hpEff * ( 0.72 + 0.28 * brushWeight ) );
+  vec3 crevicePigment = mix( vec3( 1.0 ), vec3( 0.80, 0.74, 0.98 ), hpPaintedCrevice * hpEff * 0.82 );
 
-  // 2. Expressive gouache long+short brush texture (centered at 1.0 so open middles keep their natural color!)
-  float dabAmp = 0.24 * hpEff * brushWeight * ( 1.0 - 0.15 * hpPaintedCrevice );
+  // 2. Expressive flat-head gouache brush strokes with warm/cool pigment shift
+  float dabAmp = 0.26 * hpEff * brushWeight * ( 1.0 - 0.14 * hpPaintedCrevice );
   float dabVal = 1.0 + strokeVal * dabAmp;
   vec3 dabTemp = mix(
-    vec3( 0.925, 0.955, 1.065 ),
-    vec3( 1.065, 1.022, 0.925 ),
+    vec3( 0.90, 0.935, 1.095 ),
+    vec3( 1.085, 1.028, 0.90 ),
     strokeVal * 0.5 + 0.5
   );
   vec3 dabTint = mix( vec3( 1.0 ), dabTemp, hpEff * min( 1.0, brushWeight ) ) * dabVal;
 
-  // 3. Exposed upper-edge / ridge dry-brush crisp highlight
-  float ridgeMask = clamp( vHpAO.y, 0.0, 1.0 ) * ( 0.65 + 0.35 * ( strokeVal * 0.5 + 0.5 ) );
-  vec3 ridgeLift = mix( vec3( 1.0 ), vec3( 1.18, 1.145, 1.06 ), ridgeMask * hpEff );
+  // 3. Exposed upper-edge / ridge dry-brush crisp warm highlight
+  float ridgeMask = clamp( vHpAO.y, 0.0, 1.0 ) * ( 0.58 + 0.48 * ( strokeVal * 0.5 + 0.5 ) );
+  vec3 ridgeLift = mix( vec3( 1.0 ), vec3( 1.24, 1.18, 1.05 ), ridgeMask * hpEff );
 
-  // 4. Subtle vertical warmth gradient
+  // 4. Vertical warm-crown / cool-base painterly value gradient
   float hNorm = clamp( hpPos.y / 6.0, 0.0, 1.0 );
   float upFace = smoothstep( -0.25, 0.85, hpNrm.y );
   float warmMask = clamp( hNorm * 0.55 + upFace * 0.45, 0.0, 1.0 );
-  vec3 warmTint = mix( vec3( 1.0 ), vec3( 1.05, 1.025, 0.96 ), warmMask * uGradientTop * hpEff * 1.4 );
-  vec3 coolTint = mix( vec3( 1.0 ), vec3( 0.93, 0.91, 0.98 ), ( 1.0 - warmMask ) * uGradientBottom * hpEff * 1.1 );
+  vec3 warmTint = mix( vec3( 1.0 ), vec3( 1.07, 1.03, 0.94 ), warmMask * uGradientTop * hpEff * 1.55 );
+  vec3 coolTint = mix( vec3( 1.0 ), vec3( 0.89, 0.88, 1.00 ), ( 1.0 - warmMask ) * uGradientBottom * hpEff * 1.25 );
 
   diffuseColor.rgb *= ( vec3( aoDarken ) * crevicePigment ) * dabTint * ridgeLift * warmTint * coolTint;
 }
 
-// C. Stylized Curvature Edge Wear / Rim Highlight (NaN-safe clamped fwidth denominator)
-if ( uStylizedEnabled > 0.5 && uEdgeWear > 0.001 ) {
+// C. Dry-Brush Broken Stylized Curvature Edge Wear / Rim Highlight & Shader #6 Chipped Paint
+if ( uStylizedEnabled > 0.5 && ( uEdgeWear > 0.001 || hpEffChippedPaint > 0.001 ) ) {
   float hpCurv = clamp( length( fwidth( vWorldNormal ) ) / max( length( fwidth( vWorldPos ) ), 1e-4 ), 0.0, 6.0 );
-  float hpGeoEdge = smoothstep( 1.15, 4.2, hpCurv );
+  float hpGeoEdge = smoothstep( 1.05, 3.8, hpCurv );
   float hpRidgeEdge = clamp( vHpAO.y, 0.0, 1.0 );
-  hpEdgeMask = clamp( max( hpGeoEdge * 0.78, hpRidgeEdge * 0.85 ), 0.0, 1.0 ) * uEdgeWear;
-  vec3 hpEdgeTint = mix( diffuseColor.rgb * 1.24 + vec3( 0.05, 0.045, 0.03 ), vec3( 1.0, 0.98, 0.92 ), 0.14 );
-  diffuseColor.rgb = mix( diffuseColor.rgb, hpEdgeTint, hpEdgeMask * 0.72 );
+
+  if ( uEdgeWear > 0.001 ) {
+    float hpDryBrush = clamp( 0.60 + 0.48 * ( hpStrokeVal * 0.5 + 0.5 ) + ( hpBrushDab - 0.5 ) * 0.36, 0.22, 1.25 );
+    hpEdgeMask = clamp( max( hpGeoEdge * 0.82, hpRidgeEdge * 0.88 ) * hpDryBrush, 0.0, 1.0 ) * uEdgeWear;
+    vec3 hpEdgeWarm = mix( diffuseColor.rgb * 1.32 + vec3( 0.06, 0.048, 0.022 ), vec3( 1.0, 0.96, 0.86 ), 0.22 );
+    vec3 hpEdgeCool = mix( diffuseColor.rgb * 1.18 + vec3( 0.02, 0.032, 0.06 ), vec3( 0.86, 0.92, 1.0 ), 0.16 );
+    vec3 hpEdgeTint = mix( hpEdgeCool, hpEdgeWarm, smoothstep( -0.35, 0.55, hpNrm.y ) );
+    diffuseColor.rgb = mix( diffuseColor.rgb, hpEdgeTint, hpEdgeMask * 0.78 );
+  }
+
+  // Chipped Paint: Edge-anchored peeled-paint islands exposing undercoat + crisp lip!
+  if ( hpEffChippedPaint > 0.001 ) {
+    float hpBroadEdge = smoothstep( 0.48, 2.2, hpCurv );
+    float chipMacro = hpTriplanarFbmW( hpPos, hpTriW, max( uBrushNormalScale, 0.5 ) * 1.15 ) * 0.5 + 0.5;
+    float chipFine = hpTriplanarFbmW( hpPos + vec3( 4.1, -2.3, 1.7 ), hpTriW, max( uBrushNormalScale, 0.5 ) * 3.1 ) * 0.5 + 0.5;
+    float edgeBias = max( hpBroadEdge * 0.85, hpRidgeEdge * 0.80 );
+    float peelField = chipMacro * 0.46 + chipFine * 0.18 + edgeBias * 0.58 + ( 1.0 - hpTileH ) * 0.14;
+    float peelThresh = mix( 1.06, 0.56, hpEffChippedPaint );
+    float chipMask = smoothstep( peelThresh - 0.035, peelThresh + 0.035, peelField );
+    float chipLip = smoothstep( peelThresh - 0.095, peelThresh - 0.025, peelField ) * ( 1.0 - chipMask );
+    float chipInnerSh = smoothstep( peelThresh + 0.01, peelThresh + 0.08, peelField ) * ( 1.0 - smoothstep( peelThresh + 0.08, peelThresh + 0.16, peelField ) );
+    vec3 underCol = uChippedUndercoat * ( 0.82 + chipFine * 0.30 ) * ( 1.0 - chipInnerSh * 0.28 );
+    diffuseColor.rgb = mix( diffuseColor.rgb, underCol, chipMask * 0.92 );
+    diffuseColor.rgb += vec3( 0.16, 0.14, 0.10 ) * chipLip * hpEffChippedPaint;
+  }
 }
 
-// D. Upward-Normal Top Cover (Organic Moss / Snow / Dust Accumulation)
+// D. Height-Lerp Upward-Normal Top Cover (Organic Moss / Snow / Dust filling mortar seams FIRST!)
 if ( uStylizedEnabled > 0.5 && uTopCover > 0.001 ) {
-  float hpCoverNoise = hpTriplanarFbm( hpPos, hpNrm, 1.85 ) * 0.5 + 0.5;
-  float hpUpScore = hpNrm.y + ( hpCoverNoise - 0.5 ) * 0.36 + ( 1.0 - vHpAO.x ) * 0.16;
-  float hpCovThresh = mix( 0.82, 0.24, uTopCover );
-  hpTopMask = smoothstep( hpCovThresh - 0.14, hpCovThresh + 0.18, hpUpScore ) * smoothstep( 0.0, 0.18, uTopCover );
-  vec3 hpCovVar = uTopCoverColor * ( 0.90 + hpCoverNoise * 0.22 );
+  float hpCoverNoise = hpTriplanarFbmW( hpPos, hpTriW, 1.85 ) * 0.5 + 0.5;
+  float hpUpRaw = smoothstep( mix( 0.84, 0.22, uTopCover ), mix( 0.96, 0.58, uTopCover ), hpNrm.y + ( hpCoverNoise - 0.5 ) * 0.30 + ( 1.0 - vHpAO.x ) * 0.18 );
+  float hpTileHeightEff = clamp( hpTileH + hpSurfHeight * 0.28, 0.0, 1.0 );
+  hpTopMask = hpHeightLerpMask( hpUpRaw, hpTileHeightEff, 0.34, true ) * smoothstep( 0.0, 0.18, uTopCover );
+  vec3 hpCovVar = uTopCoverColor * ( 0.88 + hpCoverNoise * 0.24 );
   diffuseColor.rgb = mix( diffuseColor.rgb, hpCovVar, clamp( hpTopMask * 0.92, 0.0, 0.94 ) );
+}
+
+// D2. Height-Lerp Architectural Ground Dampness (capillary moisture rising 0..1.45m up plinth mortar first!)
+if ( hpEffGroundDamp > 0.001 ) {
+  float dampNoise = hpTriplanarFbmW( hpPos, hpTriW, 1.1 ) * 0.5 + 0.5;
+  float heightSpan = mix( 0.55, 1.55, hpEffGroundDamp );
+  float rawRise = clamp( 1.0 - hpPos.y / max( heightSpan, 0.25 ) + ( dampNoise - 0.5 ) * 0.32 + ( 1.0 - vHpAO.x ) * 0.24, 0.0, 1.0 );
+  float tileHEff = clamp( hpTileH + hpSurfHeight * 0.25, 0.0, 1.0 );
+  hpDampMask = hpHeightLerpMask( rawRise * ( 0.45 + 0.55 * hpEffGroundDamp ), tileHEff, 0.36, true ) * hpEffGroundDamp;
+  vec3 dampLab = hpLinearToOklab( diffuseColor.rgb );
+  dampLab.x *= mix( 1.0, 0.62, hpDampMask );
+  dampLab.y = mix( dampLab.y, dampLab.y - 0.012, hpDampMask );
+  dampLab.z = mix( dampLab.z, dampLab.z - 0.008, hpDampMask );
+  diffuseColor.rgb = hpOklabToLinear( dampLab );
+}
+
+// D3. Architectural Vertical Grime / Rain Drips below eaves & ledges (world-space vertical streaks)
+if ( hpEffGrimeDrips > 0.001 ) {
+  float vertWall = 1.0 - smoothstep( 0.42, 0.78, abs( hpNrm.y ) );
+  float dripStreak = hpTriplanarFbmW( vec3( hpPos.x * 3.4, hpPos.y * 0.48, hpPos.z * 3.4 ), hpTriW, 1.0 ) * 0.5 + 0.5;
+  float dripAnchor = clamp( ( 1.0 - vHpAO.x ) * 1.15 + smoothstep( 0.35, 0.95, hpPos.y / max( uBuildingHeight, 1.0 ) ) * 0.45, 0.0, 1.0 );
+  float dripMask = smoothstep( 0.42, 0.82, dripStreak ) * dripAnchor * vertWall * hpEffGrimeDrips;
+  diffuseColor.rgb *= mix( vec3( 1.0 ), vec3( 0.64, 0.62, 0.66 ), dripMask * 0.72 );
+}
+
+// D4. World-Space Macro Painterly Wash (kills UV tiling across large roofs/walls via OKLab warm/cool wash!)
+if ( hpEffMacroWash > 0.001 ) {
+  float washLo = hpTriplanarFbmW( hpPos, hpTriW, 0.24 );
+  float washMid = hpTriplanarFbmW( hpPos + vec3( 7.1, -3.4, 5.2 ), hpTriW, 0.56 );
+  float wVal = washLo * 0.65 + washMid * 0.35;
+  vec3 washLab = hpLinearToOklab( diffuseColor.rgb );
+  washLab.x = clamp( washLab.x * ( 1.0 + wVal * 0.085 * hpEffMacroWash ), 0.0, 1.0 );
+  washLab.y += wVal * 0.016 * hpEffMacroWash;
+  washLab.z += ( washLo * 0.024 - washMid * 0.012 ) * hpEffMacroWash;
+  diffuseColor.rgb = hpOklabToLinear( washLab );
 }
 
 // E. Building-Scale Ground-to-Crown Height Gradient
@@ -1492,6 +1719,10 @@ if ( uStylizedEnabled > 0.5 && hpTopMask > 0.001 ) {
   float hpCovLum = dot( uTopCoverColor, vec3( 0.299, 0.587, 0.114 ) );
   float hpTargetCoverRough = mix( 0.90, 0.62, smoothstep( 0.45, 0.88, hpCovLum ) );
   roughnessFactor = mix( roughnessFactor, hpTargetCoverRough, hpTopMask * 0.78 );
+}
+if ( hpDampMask > 0.001 ) {
+  // Wet capillary stone/mortar turns glossy & catches crisp sky reflections!
+  roughnessFactor = mix( roughnessFactor, 0.24, clamp( hpDampMask * 0.72, 0.0, 0.82 ) );
 }`,
       )
       .replace(
@@ -1508,8 +1739,10 @@ if ( uStylizedEnabled > 0.5 && uProcSurfaceKind > 0.5 && uProcSurfaceStrength > 
   normal = hpPerturbNormal( -vViewPosition, normal, dFdx( hpSurfHeight ), dFdy( hpSurfHeight ), uProcSurfaceStrength * 0.14 );
 }
 float hpNormRoughGate = mix( 1.0, smoothstep( 0.20, 0.50, roughnessFactor ), step( max( uBrushNormalStrength, uBrushFacets ), 0.001 ) );
+// Dual-Normal Routing: peak brush relief along the terminator & bevel transitions, calm deep shadows ("lost edges")!
+float hpDualNormGate = mix( 1.0, clamp( 0.26 + hpTermBell * 0.74 + smoothstep( -0.05, 0.55, hpNdotlPre ) * 0.22, 0.18, 1.0 ), clamp( max( uTerminatorSharpness, uGlobalPainterly ), 0.0, 1.0 ) );
 if ( uStylizedEnabled > 0.5 && hpEffBrushNormal * hpNormRoughGate > 0.001 ) {
-  normal = hpPerturbNormal( -vViewPosition, normal, dFdx( hpBrushHeight ), dFdy( hpBrushHeight ), hpEffBrushNormal * hpNormRoughGate * 0.24 );
+  normal = hpPerturbNormal( -vViewPosition, normal, dFdx( hpBrushHeight ), dFdy( hpBrushHeight ), hpEffBrushNormal * hpNormRoughGate * hpDualNormGate * 0.24 );
 }
 if ( uStylizedEnabled > 0.5 && hpEffBrushFacets * hpNormRoughGate > 0.001 ) {
   vec3 worldTilt = vec3(
@@ -1518,101 +1751,247 @@ if ( uStylizedEnabled > 0.5 && hpEffBrushFacets * hpNormRoughGate > 0.001 ) {
     -hpBrushCellTilt.x * uBuildingRotCS.y + hpBrushCellTilt.z * uBuildingRotCS.x
   );
   vec3 viewTilt = normalize( mat3( viewMatrix ) * worldTilt + vec3( 0.0, 0.0, 1e-5 ) );
-  normal = normalize( normal + viewTilt * ( hpEffBrushFacets * hpNormRoughGate * 0.56 ) );
+  normal = normalize( normal + viewTilt * ( hpEffBrushFacets * hpNormRoughGate * hpDualNormGate * 0.52 ) );
+}
+if ( uStylizedEnabled > 0.5 && hpEffChiselSculpt > 0.001 ) {
+  vec3 cWorldTilt = vec3(
+    hpChiselCellTilt.x * uBuildingRotCS.x + hpChiselCellTilt.z * uBuildingRotCS.y,
+    hpChiselCellTilt.y,
+    -hpChiselCellTilt.x * uBuildingRotCS.y + hpChiselCellTilt.z * uBuildingRotCS.x
+  );
+  vec3 cViewTilt = normalize( mat3( viewMatrix ) * cWorldTilt + vec3( 0.0, 0.0, 1e-5 ) );
+  normal = normalize( normal + cViewTilt * ( hpEffChiselSculpt * ( 0.45 + 0.55 * hpDualNormGate ) * 0.68 ) );
 }`,
       )
       .replace(
         '#include <opaque_fragment>',
         `{
-  // Artistic Expressive Terminator Lighting (Tiny Glade / Dragon Spot+ crisp shadow/light separation + warm scatter band + rim)
-  {
-    vec3 hpSunW = normalize( uSunDirection );
-    float ndotl = dot( hpSafeWN, hpSunW );
-    float baseLumT = max( dot( diffuseColor.rgb, vec3( 0.299, 0.587, 0.114 ) ), 0.04 );
-    float nonMetalT = max( 1.0 - metalnessFactor, 0.12 );
-    float directLT = dot( reflectedLight.directDiffuse, vec3( 0.299, 0.587, 0.114 ) );
-    float directShadowFactor = clamp( directLT / max( baseLumT * nonMetalT * 0.42, 0.015 ), 0.0, 1.0 );
+  // AAA Stylized Lighting: OKLab Hue-Shifted Shadows, Jimenez Multi-Bounce Colored AO,
+  // Lagarde Specular Occlusion, Dual-Normal Opposite-Sun Warm Bounce & 3-Tier Anisotropic Specular
+  vec3 hpSunW = normalize( uSunDirection );
+  vec3 hpViewWAll = normalize( cameraPosition - vWorldPos );
+  float hpNdotVAll = clamp( abs( dot( hpSafeWN, hpViewWAll ) ), 0.0, 1.0 );
+  float ndotlRaw = dot( hpSafeWN, hpSunW );
+  float brushTermPerturb = uStylizedEnabled * (
+    ( hpBrushDab - 0.5 ) * 0.22 * max( uGlobalPainterly, hpEff * 0.55 ) +
+    hpStrokeVal * 0.14 * hpEff
+  );
+  float ndotl = ndotlRaw + brushTermPerturb;
+  float baseLumT = max( dot( diffuseColor.rgb, vec3( 0.299, 0.587, 0.114 ) ), 0.04 );
+  float nonMetalT = max( 1.0 - metalnessFactor, 0.12 );
+  float directLT = dot( reflectedLight.directDiffuse, vec3( 0.299, 0.587, 0.114 ) );
+  float directShadowFactor = clamp( directLT / max( baseLumT * nonMetalT * 0.42, 0.015 ), 0.0, 1.0 );
 
+  // Lagarde / Frostbite Specular Occlusion + Jimenez Multi-Bounce Colored AO
+  float hpSpecAO = hpSpecularOcclusion( hpNdotVAll, vHpAO.x, roughnessFactor );
+  vec3 hpBounceAO = hpMultiBounceAO( vHpAO.x, diffuseColor.rgb );
+  outgoingLight -= reflectedLight.indirectSpecular * ( 1.0 - hpSpecAO ) * ( 0.68 + 0.32 * uStylizedEnabled );
+
+  {
     float tSharp = clamp( uTerminatorSharpness, 0.0, 1.0 );
-    float tHalfW = mix( 0.48, 0.08, tSharp );
+    float tHalfW = mix( 0.46, 0.085, tSharp );
     float tLitGeom = smoothstep( uTerminatorShift - tHalfW, uTerminatorShift + tHalfW, ndotl );
-    float tLit = min( tLitGeom, mix( 1.0, directShadowFactor, 0.55 ) );
+    float tLit = min( tLitGeom, mix( 1.0, directShadowFactor, 0.58 ) );
     float tCoreShadow = 1.0 - tLit;
 
     if ( tSharp > 0.001 ) {
-      vec3 coolCoreTint = mix( vec3( 1.0 ), mix( vec3( 0.72, 0.75, 0.88 ), uShadowTintColor * 1.15, 0.65 ), tCoreShadow * tSharp * 0.52 );
-      vec3 skyBounceLift = uShadowTintColor * ( 0.025 + 0.035 * baseLumT ) * tCoreShadow * tSharp * ( 1.0 - metalnessFactor * 0.6 );
-      outgoingLight = outgoingLight * coolCoreTint + skyBounceLift;
+      // OKLab luminance-coupled cool hue-shifting in core shadows + 3-zone opposite-sun warm bounce!
+      vec3 shLab = hpLinearToOklab( outgoingLight );
+      vec3 tgtLab = hpLinearToOklab( max( uShadowTintColor, vec3( 0.04 ) ) );
+      float shW = tCoreShadow * tSharp * ( 1.0 - metalnessFactor * 0.55 );
+      shLab.yz = mix( shLab.yz, mix( shLab.yz, tgtLab.yz * 0.85, 0.52 ), shW );
+      outgoingLight = hpOklabToLinear( shLab );
+
+      // Opposite-sun warm ground radiosity bounce + cool zenith sky fill (using clean N_macro!)
+      vec3 hpBounceDir = normalize( vec3( -hpSunW.x, 0.35, -hpSunW.z ) );
+      float bounceAmt = max( dot( hpSafeWN, hpBounceDir ), 0.0 ) * ( 0.60 + 0.40 * ( 1.0 - abs( hpSafeWN.y ) ) );
+      float zenithSky = clamp( hpSafeWN.y * 0.5 + 0.5, 0.0, 1.0 );
+      vec3 warmGroundBounce = diffuseColor.rgb * mix( vec3( 1.0, 0.76, 0.48 ), uTerminatorColor * 1.15, 0.35 ) * ( bounceAmt * 0.14 * tCoreShadow * tSharp * nonMetalT );
+      vec3 skyBounceLift = uShadowTintColor * ( 0.016 + 0.024 * baseLumT ) * zenithSky * tCoreShadow * tSharp * ( 1.0 - metalnessFactor * 0.65 );
+      outgoingLight += ( warmGroundBounce + skyBounceLift ) * hpBounceAO;
     }
 
     if ( uTerminatorWarmth > 0.001 ) {
-      float bandWidth = mix( 2.8, 7.5, tSharp );
+      // Warm chromatic scatter right along the brush-broken light-shadow boundary!
+      float bandWidth = mix( 2.6, 6.8, tSharp );
       float tDelta = ( ndotl - uTerminatorShift ) * bandWidth;
       float tBand = exp( -min( tDelta * tDelta, 24.0 ) );
-      float bandVis = mix( 0.35, 1.0, smoothstep( 0.0, 0.45, directShadowFactor + 0.22 ) );
-      vec3 warmBand = uTerminatorColor * diffuseColor.rgb * ( uTerminatorWarmth * 0.55 * tBand * bandVis * nonMetalT );
+      float bandVis = mix( 0.38, 1.0, smoothstep( 0.0, 0.48, directShadowFactor + 0.22 ) );
+      float lumGate = smoothstep( 0.04, 0.24, baseLumT );
+      float brushBreak = 0.82 + 0.34 * hpBrushDab;
+      // Localized OKLab chroma pop (+14%) along terminator + warm scatter
+      vec3 termLab = hpLinearToOklab( outgoingLight );
+      termLab.yz *= ( 1.0 + 0.14 * tBand * uTerminatorWarmth * lumGate );
+      outgoingLight = hpOklabToLinear( termLab );
+      vec3 warmBand = uTerminatorColor * diffuseColor.rgb * ( uTerminatorWarmth * 0.62 * tBand * bandVis * lumGate * nonMetalT * brushBreak );
       outgoingLight += warmBand;
     }
 
     if ( uRimIntensity > 0.001 ) {
-      vec3 hpViewW = normalize( cameraPosition - vWorldPos );
-      float ndotv = clamp( abs( dot( hpSafeWN, hpViewW ) ), 0.0, 1.0 );
-      float fresRim = pow( max( 1.0 - ndotv, 1e-4 ), 3.0 );
-      float upSunWeight = clamp( hpSafeWN.y * 0.45 + 0.55, 0.15, 1.0 ) * smoothstep( -0.55, 0.65, ndotl + 0.25 );
-      vec3 rimCol = mix( vec3( 0.94, 0.96, 1.0 ), vec3( 1.0, 0.95, 0.86 ), clamp( ndotl * 0.5 + 0.5, 0.0, 1.0 ) );
-      outgoingLight += rimCol * fresRim * upSunWeight * uRimIntensity * 0.38;
+      // Dramatic dual-temperature silhouette rim halo (4-gate, zero flat-wall haze!)
+      // Direct multiplication replaces pow( max( 1.0 - ndotv, 1e-4 ), 3.0 ) for faster FXC compile
+      vec3 hpViewW = hpViewWAll;
+      float ndotv = hpNdotVAll;
+      float rimInv = max( 1.0 - ndotv, 1e-4 );
+      float rimInv3 = rimInv * rimInv * rimInv;
+      float fresRim = mix( rimInv3, pow( rimInv, 4.2 ), 0.48 );
+      float sunSide = clamp( ndotlRaw * 0.5 + 0.5, 0.0, 1.0 );
+      float backRim = smoothstep( -0.55, 0.55, ndotlRaw + 0.22 );
+      float upWeight = clamp( hpSafeWN.y * 0.40 + 0.60, 0.22, 1.0 );
+      float aoVisRim = smoothstep( 0.22, 0.82, vHpAO.x );
+      float rimBrush = 0.78 + 0.36 * hpBrushDab + hpStrokeVal * 0.12 * hpEff;
+      vec3 coolRimCol = mix( vec3( 0.66, 0.82, 1.0 ), uShadowTintColor * 1.55 + vec3( 0.18 ), 0.45 );
+      vec3 warmRimCol = mix( vec3( 1.0, 0.90, 0.68 ), uTerminatorColor * 1.25 + vec3( 0.25, 0.18, 0.05 ), 0.32 );
+      vec3 rimCol = mix( coolRimCol, warmRimCol, smoothstep( 0.28, 0.76, sunSide ) );
+      float rimMask = fresRim * upWeight * mix( 0.32, 1.0, backRim ) * aoVisRim * rimBrush;
+      outgoingLight += rimCol * rimMask * uRimIntensity * 0.54;
     }
   }
 
   if ( uStylizedEnabled > 0.5 && uGlobalPainterly > 0.001 ) {
-    // Account for Three.js Lambertian 1/PI * (1 - metalness) diffuse scaling so sunlit matte & metallic faces map cleanly!
+    // Perceptual OKLab hue-shifted gouache light ramp + Multi-Bounce Colored AO!
     float baseLum = max( dot( diffuseColor.rgb, vec3( 0.299, 0.587, 0.114 ) ), 0.04 );
     float nonMetal = max( 1.0 - metalnessFactor, 0.12 );
     float directL = dot( reflectedLight.directDiffuse, vec3( 0.299, 0.587, 0.114 ) );
     float litRaw = clamp( directL / max( baseLum * nonMetal * 0.46, 0.015 ), 0.0, 1.45 );
-    float litWarped = clamp( litRaw + ( hpBrushDab - 0.5 ) * 0.24 * ( 0.42 + 0.58 * uGlobalPainterlyBands ), 0.0, 1.35 );
+    float strokeWarp = ( hpBrushDab - 0.5 ) * 0.24 * ( 0.45 + 0.55 * uGlobalPainterlyBands ) + hpStrokeVal * 0.14 * hpEff;
+    float litWarped = clamp( litRaw + strokeWarp, 0.0, 1.38 );
 
-    // Softly stepped 3-band gouache light ramp (shadow -> midtone -> sunlit highlight)
+    // Softly stepped 3-band gouache light ramp (deep cool shadow -> rich midtone -> warm golden highlight)
     float bandScaled = clamp( litWarped, 0.0, 1.0 ) * 3.0;
     float bandStepped = ( floor( bandScaled ) + smoothstep( 0.22, 0.78, fract( bandScaled ) ) ) / 3.0;
-    float litFinal = mix( litWarped, bandStepped, uGlobalPainterlyBands * 0.86 );
+    float litFinal = mix( litWarped, bandStepped, uGlobalPainterlyBands * 0.84 );
 
-    float shadowMask = 1.0 - smoothstep( 0.04, 0.50, litFinal );
-    float hiMask = smoothstep( 0.46, 0.92, litFinal );
+    float shadowMask = 1.0 - smoothstep( 0.05, 0.52, litFinal );
+    float hiMask = smoothstep( 0.46, 0.90, litFinal );
 
-    // Vivid cool cerulean/indigo shadow hue shift (so white plaster casts crisp sky-blue shadows!)
-    vec3 shadowTinted = diffuseColor.rgb * mix( vec3( 0.44 ), uGlobalPainterlyShadow * 1.48, 0.82 );
-    vec3 shadowSkyBounce = uGlobalPainterlyShadow * ( 0.16 + 0.26 * baseLum );
-    vec3 shadowAlbedo = mix( shadowTinted, shadowTinted * 0.68 + shadowSkyBounce, 0.45 );
+    // Rich OKLab hue-shifted cool shadows + Jimenez Multi-Bounce Colored AO (NO chalky gray or flat wash!)
+    vec3 baseLab = hpLinearToOklab( diffuseColor.rgb );
+    vec3 shTargetLab = hpLinearToOklab( max( uGlobalPainterlyShadow, vec3( 0.05 ) ) );
+    vec3 shOutLab = vec3( baseLab.x * 0.56, mix( baseLab.y, shTargetLab.y * 0.95, 0.52 ), mix( baseLab.z, shTargetLab.z * 0.95, 0.52 ) );
+    vec3 shadowAlbedo = hpOklabToLinear( shOutLab ) * hpBounceAO + uGlobalPainterlyShadow * ( 0.045 + 0.075 * baseLum ) * hpBounceAO;
 
-    // Rich midtone & bright warm sunlit cream highlight
-    vec3 midAlbedo = diffuseColor.rgb * ( 0.94 + 0.14 * hpBrushDab );
-    vec3 litAlbedo = diffuseColor.rgb * vec3( 1.20, 1.13, 0.96 ) + vec3( 0.032, 0.022, 0.006 );
+    // Vivid midtone with subtle warm/cool brushstroke variation & localized terminator chroma pop
+    float midTermD = ( litFinal - 0.44 ) * 4.8;
+    float midTerm = exp( -( midTermD * midTermD ) ) * smoothstep( 0.04, 0.22, baseLum );
+    vec3 strokeChroma = mix( vec3( 0.95, 0.97, 1.05 ), vec3( 1.05, 1.02, 0.94 ), clamp( hpBrushDab * 0.65 + ( hpStrokeVal * 0.5 + 0.5 ) * 0.35, 0.0, 1.0 ) );
+    vec3 midAlbedo = diffuseColor.rgb * strokeChroma * ( 0.94 + 0.14 * hpBrushDab ) + uTerminatorColor * diffuseColor.rgb * ( midTerm * uTerminatorWarmth * 0.26 );
+
+    // Sunlit golden highlight with smooth chroma rolloff (avoids neon clipping!)
+    vec3 hiLab = vec3( min( baseLab.x * 1.18 + 0.04, 0.96 ), baseLab.y * 0.88 + 0.008, baseLab.z * 0.90 + 0.028 );
+    vec3 litAlbedo = hpOklabToLinear( hiLab );
 
     vec3 gouacheColor = mix( midAlbedo, shadowAlbedo, shadowMask );
     gouacheColor = mix( gouacheColor, litAlbedo, hiMask * 0.82 );
 
-    // Impasto brush-modulated warm specular highlight
+    // Roughness-gated graphic gouache specular patch (never blows out matte roofs!)
+    float gSpecGate = clamp( ( 1.0 - roughnessFactor ) * 1.35 - 0.22 + metalnessFactor * 0.70, 0.0, 1.0 );
     float specLum = dot( reflectedLight.directSpecular, vec3( 0.299, 0.587, 0.114 ) );
-    float impastoSpec = smoothstep( 0.05, 0.30, specLum ) * ( 0.62 + 0.38 * hpBrushDab );
-    gouacheColor += mix( vec3( 1.0, 0.96, 0.88 ), diffuseColor.rgb + vec3( 0.32 ), 0.30 ) * impastoSpec * 0.52;
+    float specBand = smoothstep( 0.045, 0.22, specLum + ( hpBrushDab - 0.5 ) * 0.05 );
+    float impastoSpec = specBand * ( 0.65 + 0.45 * hpBrushDab ) * gSpecGate;
+    vec3 specTint = mix( vec3( 1.0, 0.95, 0.82 ), diffuseColor.rgb * 1.25 + vec3( 0.22 ), 0.34 );
+    gouacheColor += specTint * impastoSpec * 0.52;
 
-    float aoKeep = mix( 0.72, 1.04, clamp( vHpAO.x, 0.0, 1.0 ) );
     vec3 painterlyOut =
-      gouacheColor * aoKeep +
-      reflectedLight.indirectDiffuse * 0.14 +
-      reflectedLight.indirectSpecular * ( 0.25 + 0.75 * metalnessFactor ) +
+      gouacheColor * mix( vec3( 1.0 ), hpBounceAO, 0.65 ) +
+      reflectedLight.indirectDiffuse * 0.12 +
+      reflectedLight.indirectSpecular * hpSpecAO * ( 0.28 + 0.72 * metalnessFactor ) +
       totalEmissiveRadiance;
-    float gouacheMix = uGlobalPainterly * 0.88 * ( 1.0 - metalnessFactor * 0.65 );
+    float gouacheMix = uGlobalPainterly * 0.84 * ( 1.0 - metalnessFactor * 0.62 );
     outgoingLight = mix( outgoingLight, painterlyOut, gouacheMix );
+  }
+
+  // 5-Stop Art-Directed Chromatic Oil Lighting Ramp (Multi-Bounce AO + Spec AO)
+  if ( uOilRampStrength > 0.001 ) {
+    float lumGate5 = smoothstep( 0.04, 0.22, baseLumT );
+    float rampRaw = clamp( ( ndotl * 0.5 + 0.5 ) * mix( 0.52, 1.0, directShadowFactor ), 0.0, 1.0 );
+    float rampT = smoothstep( 0.05, 0.94, rampRaw );
+    vec3 stop0 = mix( vec3( 0.16, 0.20, 0.38 ), uGlobalPainterlyShadow * 0.78, 0.65 );
+    vec3 stop1 = uOilRampBounceColor * 1.24;
+    vec3 stop2 = mix( vec3( 0.96, 0.90, 0.84 ), uTerminatorColor * 1.48, 0.58 * lumGate5 );
+    vec3 stop3 = vec3( 1.20, 1.08, 0.86 );
+    vec3 stop4 = vec3( 1.38, 1.28, 1.02 );
+    vec3 rampCol = rampT < 0.26 ? mix( stop0, stop1, rampT / 0.26 )
+                 : rampT < 0.48 ? mix( stop1, stop2, ( rampT - 0.26 ) / 0.22 )
+                 : rampT < 0.76 ? mix( stop2, stop3, ( rampT - 0.48 ) / 0.28 )
+                 : mix( stop3, stop4, ( rampT - 0.76 ) / 0.24 );
+    vec3 oilOut =
+      diffuseColor.rgb * rampCol * mix( vec3( 1.0 ), hpBounceAO, 0.75 ) +
+      reflectedLight.directSpecular * 0.82 +
+      reflectedLight.indirectSpecular * hpSpecAO * ( 0.28 + 0.72 * metalnessFactor ) +
+      totalEmissiveRadiance;
+    outgoingLight = mix( outgoingLight, oilOut, clamp( uOilRampStrength, 0.0, 1.0 ) * ( 1.0 - metalnessFactor * 0.52 ) );
+  }
+
+  // Soft subsurface clay wrap-lighting
+  if ( uStylizedEnabled > 0.5 && hpEffChiselSculpt > 0.001 ) {
+    float wrapClay = clamp( ( ndotlRaw + 0.42 ) / 1.42, 0.0, 1.0 );
+    float clayBand = smoothstep( 0.08, 0.56, wrapClay ) * ( 1.0 - smoothstep( 0.60, 0.94, wrapClay ) );
+    outgoingLight += diffuseColor.rgb * vec3( 1.12, 0.95, 0.74 ) * clayBand * hpEffChiselSculpt * 0.28 * nonMetalT * hpBounceAO;
+  }
+
+  // 3-Tier Roughness/Metalness-Gated Anisotropic Painted Specular!
+  // Matte roofs/plaster (roughness >= 0.78) NEVER turn white; satin wood/glaze & metallic brass catch crisp brush strokes!
+  if ( uStylizedEnabled > 0.5 && hpEffPaintedSpec > 0.001 ) {
+    float specTier = clamp( ( 1.0 - roughnessFactor ) * 1.48 - 0.32 + metalnessFactor * 0.78, 0.0, 1.0 );
+    specTier = max( specTier, hpEdgeMask * 0.24 * ( 1.0 - roughnessFactor * 0.45 ) );
+    if ( specTier > 0.005 ) {
+      vec3 hpViewS = hpViewWAll;
+      vec3 hpHalfS = normalize( hpSunW + hpViewS );
+      vec3 hpFacetN = normalize( hpSafeWN + hpBrushCellTilt * ( 0.16 + 0.12 * hpEffBrushFacets ) );
+      // Tangent-space frame aligned to brush stroke orientation for anisotropic GGX highlight!
+      vec3 upRef = abs( hpFacetN.y ) < 0.94 ? vec3( 0.0, 1.0, 0.0 ) : vec3( 1.0, 0.0, 0.0 );
+      vec3 tBase = normalize( cross( upRef, hpFacetN ) );
+      vec3 bBase = cross( hpFacetN, tBase );
+      float ang = ( hpVorCellZ - 0.5 ) * 1.25;
+      float csA = cos( ang );
+      float snA = sin( ang );
+      vec3 T = tBase * csA + bBase * snA;
+      vec3 B = -tBase * snA + bBase * csA;
+      float ndoth = max( dot( hpFacetN, hpHalfS ), 0.0 );
+      float tdoth = dot( T, hpHalfS );
+      float bdoth = dot( B, hpHalfS );
+      float ax = clamp( roughnessFactor * 0.38, 0.07, 0.42 );
+      float ay = clamp( roughnessFactor * 1.28, 0.24, 0.92 );
+      float denom = ( tdoth * tdoth ) / ( ax * ax ) + ( bdoth * bdoth ) / ( ay * ay ) + ndoth * ndoth;
+      float anisoLobe = ( ndoth > 0.0 ) ? clamp( 1.0 / max( denom * denom * 3.14159 * ax * ay * 0.65, 1e-4 ), 0.0, 4.0 ) : 0.0;
+      // Graphic brushstroke shaping + Schlick Fresnel gate
+      float vdoth = clamp( dot( hpViewS, hpHalfS ), 0.0, 1.0 );
+      float f0 = mix( 0.04, 0.82, metalnessFactor );
+      float vdothInv = max( 1.0 - vdoth, 1e-4 );
+      float vdothInv2 = vdothInv * vdothInv;
+      float schlickF = f0 + ( 1.0 - f0 ) * ( vdothInv2 * vdothInv2 * vdothInv );
+      float brushSlash = smoothstep( 0.46, 0.78, anisoLobe * 0.55 + ( hpBrushDab - 0.5 ) * 0.22 );
+      float litGateS = smoothstep( -0.08, 0.28, ndotlRaw ) * mix( 0.20, 1.0, directShadowFactor ) * hpSpecAO;
+      vec3 specPalette = mix(
+        vec3( 1.0, 0.95, 0.82 ),
+        mix( diffuseColor.rgb * 1.35 + vec3( 0.25 ), vec3( 0.78, 0.96, 1.0 ), step( 0.62, hpVorCellZ ) * 0.5 ),
+        metalnessFactor
+      );
+      float fresScale = mix( 0.48 + schlickF * 1.8, 1.15, metalnessFactor );
+      outgoingLight += specPalette * brushSlash * litGateS * specTier * hpEffPaintedSpec * fresScale * 0.72;
+    }
+  }
+
+  // 4-Gate Crisp Silhouette Rim (ZERO milky flat-wall washout!)
+  if ( uBacklightHalo > 0.001 ) {
+    vec3 hpViewB = hpViewWAll;
+    float ndotvB = hpNdotVAll;
+    float tightFres = pow( max( 1.0 - ndotvB, 1e-4 ), 3.6 );
+    float sunWrap = smoothstep( -0.35, 0.65, ndotlRaw + 0.18 );
+    float visGate = mix( 0.20, 1.0, directShadowFactor ) * smoothstep( 0.28, 0.84, vHpAO.x );
+    float upEdgeGate = clamp( hpSafeWN.y * 0.36 + 0.64, 0.22, 1.0 );
+    float brushHalo = 0.70 + 0.42 * hpBrushDab;
+    vec3 haloCol = mix( vec3( 0.56, 0.86, 1.0 ), vec3( 1.0, 0.84, 0.46 ), sunWrap );
+    outgoingLight += haloCol * tightFres * visGate * upEdgeGate * brushHalo * uBacklightHalo * 0.92;
   }
 
   // Apply backlit translucency (SSS) strictly from Layer 3 uTranslucency (no hidden global foliageTranslucency override!)
   float hpEffSSS = uStylizedEnabled * clamp( uTranslucency, 0.0, 1.0 );
   if ( hpEffSSS > 0.001 ) {
-    vec3 hpViewW = normalize( cameraPosition - vWorldPos );
-    vec3 hpSunW = normalize( uSunDirection );
-    float backScatter = pow( clamp( dot( hpViewW, -hpSunW ), 1e-4, 1.0 ), 2.0 );
+    vec3 hpViewW = hpViewWAll;
+    float bsDot = clamp( dot( hpViewW, -hpSunW ), 1e-4, 1.0 );
+    float backScatter = bsDot * bsDot;
     float wrapSun = smoothstep( -0.30, 0.72, dot( hpSafeWN, hpSunW ) );
     float crownThin = clamp( vHpAO.x * 0.72 + 0.28, 0.0, 1.0 );
     float sssMask = clamp( ( wrapSun * 0.72 + backScatter * 0.85 ) * crownThin, 0.0, 1.0 );
@@ -1716,11 +2095,18 @@ function attachCrystalShader(
     uBrushNormalStrength: { value: 0 },
     uBrushNormalScale: { value: 2.0 },
     uBrushFacets: { value: 0 },
+    uPaintedSpecular: { value: 0 },
+    uChromaticSplash: { value: 0 },
+    uChiselSculpt: { value: 0 },
+    uChippedPaint: { value: 0 },
+    uChippedUndercoat: { value: new THREE.Color('#c9a67c') },
+    uGroundDampness: { value: 0 },
+    uGrimeDrips: { value: 0 },
+    uMacroWash: { value: 0 },
     uTranslucency: { value: 0 },
     uGlobalPainterly: painterlyGlobals.painterly,
     uGlobalPainterlyBands: painterlyGlobals.painterlyBands,
     uGlobalPainterlyShadow: painterlyGlobals.painterlyShadow,
-    uGlobalFoliageSSS: painterlyGlobals.foliageSSS,
     uSunDirection: painterlyGlobals.sunDirection,
     uIsFoliageSlot: { value: 0 },
     uTerminatorSharpness: painterlyGlobals.terminatorSharpness,
@@ -1729,6 +2115,9 @@ function attachCrystalShader(
     uTerminatorColor: painterlyGlobals.terminatorColor,
     uRimIntensity: painterlyGlobals.rimIntensity,
     uShadowTintColor: painterlyGlobals.shadowTintColor,
+    uOilRampStrength: painterlyGlobals.oilRampStrength,
+    uOilRampBounceColor: painterlyGlobals.oilRampBounceColor,
+    uBacklightHalo: painterlyGlobals.backlightHalo,
     uFoliageHueRange: { value: 0 },
     uFoliageSatRange: { value: 0 },
     uFoliageValRange: { value: 0 },
@@ -2009,6 +2398,91 @@ function updateTextureTransformInPlace(
   }
 }
 
+export interface SharedTexturePool {
+  sharedPbrByUrl: Map<string, SharedPbrBundle>;
+  imagePromiseCache: Map<string, Promise<HTMLImageElement>>;
+  previewCache: Map<string, GeneratedPBRPreviewUrls>;
+  buildingRotCS: { value: THREE.Vector2 };
+  buildingDeformGlobals: SharedBuildingDeformGlobals;
+}
+
+export function createSharedTexturePool(): SharedTexturePool {
+  return {
+    sharedPbrByUrl: new Map(),
+    imagePromiseCache: new Map(),
+    previewCache: new Map(),
+    buildingRotCS: { value: new THREE.Vector2(1, 0) },
+    buildingDeformGlobals: {
+      enabled: { value: 0.0 },
+      boundsMin: { value: new THREE.Vector3(-2, 0, -2) },
+      boundsMax: { value: new THREE.Vector3(2, 4, 2) },
+      paramsA: { value: new THREE.Vector4(0, 0, 0, 0) },
+      paramsB: { value: new THREE.Vector4(0, 0, 0, 0) },
+      paramsC: { value: new THREE.Vector4(0, 0, 0, 1) },
+    },
+  };
+}
+
+export function disposeSharedTexturePool(pool: SharedTexturePool): void {
+  for (const shared of pool.sharedPbrByUrl.values()) {
+    shared.albedoTexture.dispose();
+    shared.pbr.dispose();
+  }
+  pool.sharedPbrByUrl.clear();
+  pool.imagePromiseCache.clear();
+  pool.previewCache.clear();
+}
+
+export interface PlaceholderPBRMaps {
+  albedo: THREE.DataTexture;
+  normal: THREE.DataTexture;
+  roughness: THREE.DataTexture;
+  ao: THREE.DataTexture;
+  bump: THREE.DataTexture;
+}
+
+let cachedPlaceholderPBRMaps: PlaceholderPBRMaps | null = null;
+
+function make1x1DataTex(
+  r: number,
+  g: number,
+  b: number,
+  a: number,
+  srgb: boolean,
+): THREE.DataTexture {
+  const tex = new THREE.DataTexture(
+    new Uint8Array([r, g, b, a]),
+    1,
+    1,
+    THREE.RGBAFormat,
+    THREE.UnsignedByteType,
+  );
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.minFilter = THREE.LinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.generateMipmaps = false;
+  tex.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+export function getPlaceholderPBRMaps(): PlaceholderPBRMaps {
+  if (cachedPlaceholderPBRMaps) return cachedPlaceholderPBRMaps;
+  cachedPlaceholderPBRMaps = {
+    albedo: make1x1DataTex(255, 255, 255, 255, true),
+    normal: make1x1DataTex(128, 128, 255, 255, false),
+    roughness: make1x1DataTex(255, 255, 255, 255, false),
+    ao: make1x1DataTex(255, 255, 255, 255, false),
+    bump: make1x1DataTex(128, 128, 128, 255, false),
+  };
+  return cachedPlaceholderPBRMaps;
+}
+
+function previewCacheKey(targetKey: string, textureUrl: string): string {
+  return `${targetKey}|${textureUrl}`;
+}
+
 export class StylizedMaterialLibrary {
   public onPreviewsReady?: (
     key: string,
@@ -2022,22 +2496,14 @@ export class StylizedMaterialLibrary {
   private readonly globalHandPaintStrength = { value: 0.65 };
   private globalHandPaintStyle: HandPaintStyle = 'combo';
   private readonly globalHandPaintStyleIndex = { value: 0 };
-  private readonly buildingRotCS = { value: new THREE.Vector2(1, 0) };
+  private readonly buildingRotCS: { value: THREE.Vector2 };
   private readonly buildingHeight = { value: 5.0 };
-  private readonly buildingDeformGlobals: SharedBuildingDeformGlobals = {
-    enabled: { value: 0.0 },
-    boundsMin: { value: new THREE.Vector3(-2, 0, -2) },
-    boundsMax: { value: new THREE.Vector3(2, 4, 2) },
-    paramsA: { value: new THREE.Vector4(0, 0, 0, 0) },
-    paramsB: { value: new THREE.Vector4(0, 0, 0, 0) },
-    paramsC: { value: new THREE.Vector4(0, 0, 0, 1) },
-  };
+  private readonly buildingDeformGlobals: SharedBuildingDeformGlobals;
   private readonly deformDepthMaterialCache = new Map<string, THREE.MeshDepthMaterial>();
   private readonly painterlyGlobals: SharedPainterlyGlobals = {
     painterly: { value: DEFAULT_LIGHTING.painterlyLighting },
     painterlyBands: { value: DEFAULT_LIGHTING.painterlyBands },
     painterlyShadow: { value: new THREE.Color(DEFAULT_LIGHTING.painterlyShadowColor) },
-    foliageSSS: { value: DEFAULT_LIGHTING.foliageTranslucency },
     sunDirection: {
       value: computeSunPosition(DEFAULT_LIGHTING.sunAzimuth, DEFAULT_LIGHTING.sunElevation, 1.0).normalize(),
     },
@@ -2047,6 +2513,9 @@ export class StylizedMaterialLibrary {
     terminatorColor: { value: new THREE.Color(DEFAULT_LIGHTING.terminatorColor) },
     rimIntensity: { value: DEFAULT_LIGHTING.rimIntensity },
     shadowTintColor: { value: new THREE.Color(DEFAULT_LIGHTING.shadowTint) },
+    oilRampStrength: { value: DEFAULT_LIGHTING.oilRampStrength },
+    oilRampBounceColor: { value: new THREE.Color(DEFAULT_LIGHTING.oilRampBounceColor) },
+    backlightHalo: { value: DEFAULT_LIGHTING.backlightHalo },
   };
 
   private readonly materialCache = new Map<string, CachedMaterialEntry>();
@@ -2054,15 +2523,120 @@ export class StylizedMaterialLibrary {
     THREE.MeshStandardMaterial,
     AttachedCustomResources
   >();
-  private readonly sharedPbrByUrl = new Map<string, SharedPbrBundle>();
-  private readonly imagePromiseCache = new Map<string, Promise<HTMLImageElement>>();
-  private readonly previewCache = new Map<string, GeneratedPBRPreviewUrls>();
+  private readonly sharedPbrByUrl: Map<string, SharedPbrBundle>;
+  private readonly MAX_SHARED_PBR_CACHE = 128;
+  private readonly imagePromiseCache: Map<string, Promise<HTMLImageElement>>;
+  private readonly previewCache: Map<string, GeneratedPBRPreviewUrls>;
+  private readonly ownsSharedPool: boolean;
+  private readonly requestedPreviewTargets = new Set<string>();
   private readonly pendingTextureLoads = new Set<Promise<void>>();
+  private availableTextures: { slug: string; files: Set<string> } | null = null;
   private hoveredMaterialSlot: MaterialSlotName | null = null;
   private disposed = false;
 
-  constructor(palette: Record<string, string>) {
+  public setAvailableTextures(slug: string | null, filenames: readonly string[]): void {
+    if (!slug) {
+      this.availableTextures = null;
+      return;
+    }
+    this.availableTextures = {
+      slug,
+      files: new Set(filenames),
+    };
+  }
+
+  private shouldProbeSiblingMaps(
+    albedoUrl: string,
+    normalUrl: string,
+    ormUrl: string,
+  ): boolean {
+    const manifest = this.availableTextures;
+    if (!manifest) return true;
+
+    const extractScopedFile = (rawUrl: string): { slug: string; file: string } | null => {
+      const qIdx = rawUrl.indexOf('?');
+      const pathOnly = qIdx >= 0 ? rawUrl.slice(0, qIdx) : rawUrl;
+      const m = /(?:^|\/)api\/buildings\/([^/]+)\/textures\/([^/]+)$/.exec(pathOnly);
+      if (!m) return null;
+      try {
+        return { slug: decodeURIComponent(m[1]), file: decodeURIComponent(m[2]) };
+      } catch {
+        return { slug: m[1], file: m[2] };
+      }
+    };
+
+    const albedoParsed = extractScopedFile(albedoUrl);
+    if (!albedoParsed || albedoParsed.slug !== manifest.slug) {
+      // Cross-building or non-API URL -> probe normally
+      return true;
+    }
+    // If the albedo file itself wasn't in the snapshot manifest (e.g. added on disk via Chokidar),
+    // allow probing sibling maps instead of trusting a stale manifest.
+    if (!manifest.files.has(albedoParsed.file)) {
+      return true;
+    }
+
+    const normalParsed = extractScopedFile(normalUrl);
+    const ormParsed = extractScopedFile(ormUrl);
+    if (!normalParsed || !ormParsed) return true;
+    return manifest.files.has(normalParsed.file) && manifest.files.has(ormParsed.file);
+  }
+
+  private getSharedPbr(url: string): SharedPbrBundle | undefined {
+    const hit = this.sharedPbrByUrl.get(url);
+    if (hit) {
+      this.sharedPbrByUrl.delete(url);
+      this.sharedPbrByUrl.set(url, hit);
+    }
+    return hit;
+  }
+
+  private setSharedPbr(url: string, bundle: SharedPbrBundle): void {
+    if (this.sharedPbrByUrl.has(url)) {
+      this.sharedPbrByUrl.delete(url);
+    } else if (this.sharedPbrByUrl.size >= this.MAX_SHARED_PBR_CACHE) {
+      // Evict oldest LRU bundle that is not currently bound to an active material
+      const activeUrls = new Set<string>();
+      for (const entry of this.materialCache.values()) {
+        const res = this.customResources.get(entry.material);
+        if (res) activeUrls.add(res.url);
+      }
+      for (const [candidateUrl, candidateBundle] of this.sharedPbrByUrl.entries()) {
+        if (!activeUrls.has(candidateUrl)) {
+          this.sharedPbrByUrl.delete(candidateUrl);
+          candidateBundle.albedoTexture.dispose();
+          candidateBundle.pbr.dispose();
+          break;
+        }
+      }
+    }
+    this.sharedPbrByUrl.set(url, bundle);
+  }
+
+  constructor(palette: Record<string, string>, sharedPool?: SharedTexturePool) {
     this.palette = { ...DEFAULT_PALETTE, ...palette };
+    if (sharedPool) {
+      this.sharedPbrByUrl = sharedPool.sharedPbrByUrl;
+      this.imagePromiseCache = sharedPool.imagePromiseCache;
+      this.previewCache = sharedPool.previewCache;
+      this.buildingRotCS = sharedPool.buildingRotCS;
+      this.buildingDeformGlobals = sharedPool.buildingDeformGlobals;
+      this.ownsSharedPool = false;
+    } else {
+      this.sharedPbrByUrl = new Map();
+      this.imagePromiseCache = new Map();
+      this.previewCache = new Map();
+      this.buildingRotCS = { value: new THREE.Vector2(1, 0) };
+      this.buildingDeformGlobals = {
+        enabled: { value: 0.0 },
+        boundsMin: { value: new THREE.Vector3(-2, 0, -2) },
+        boundsMax: { value: new THREE.Vector3(2, 4, 2) },
+        paramsA: { value: new THREE.Vector4(0, 0, 0, 0) },
+        paramsB: { value: new THREE.Vector4(0, 0, 0, 0) },
+        paramsC: { value: new THREE.Vector4(0, 0, 0, 1) },
+      };
+      this.ownsSharedPool = true;
+    }
   }
 
   public updatePalette(palette: Record<string, string>): void {
@@ -2283,20 +2857,17 @@ gl_Position = projectionMatrix * mvPosition;`,
         | 'painterlyLighting'
         | 'painterlyBands'
         | 'painterlyShadowColor'
-        | 'foliageTranslucency'
         | 'sunAzimuth'
         | 'sunElevation'
       >,
   ): void {
     const p = Number.isFinite(config.painterlyLighting) ? config.painterlyLighting : 0;
     const b = Number.isFinite(config.painterlyBands) ? config.painterlyBands : 0;
-    const sss = Number.isFinite(config.foliageTranslucency) ? config.foliageTranslucency : 0;
     this.painterlyGlobals.painterly.value = Math.max(0, Math.min(1, p));
     this.painterlyGlobals.painterlyBands.value = Math.max(0, Math.min(1, b));
     this.painterlyGlobals.painterlyShadow.value.set(
       config.painterlyShadowColor || DEFAULT_LIGHTING.painterlyShadowColor,
     );
-    this.painterlyGlobals.foliageSSS.value = Math.max(0, Math.min(1, sss));
     const sunVec = computeSunPosition(
       Number.isFinite(config.sunAzimuth) ? config.sunAzimuth : DEFAULT_LIGHTING.sunAzimuth,
       Number.isFinite(config.sunElevation) ? config.sunElevation : DEFAULT_LIGHTING.sunElevation,
@@ -2318,6 +2889,9 @@ gl_Position = projectionMatrix * mvPosition;`,
         | 'terminatorColor'
         | 'rimIntensity'
         | 'shadowTint'
+        | 'oilRampStrength'
+        | 'oilRampBounceColor'
+        | 'backlightHalo'
         | 'sunAzimuth'
         | 'sunElevation'
       >
@@ -2352,6 +2926,15 @@ gl_Position = projectionMatrix * mvPosition;`,
     }
     if (config.shadowTint) {
       this.painterlyGlobals.shadowTintColor.value.set(config.shadowTint);
+    }
+    if (config.oilRampStrength !== undefined && Number.isFinite(config.oilRampStrength)) {
+      this.painterlyGlobals.oilRampStrength.value = Math.max(0, Math.min(1, config.oilRampStrength));
+    }
+    if (config.oilRampBounceColor) {
+      this.painterlyGlobals.oilRampBounceColor.value.set(config.oilRampBounceColor);
+    }
+    if (config.backlightHalo !== undefined && Number.isFinite(config.backlightHalo)) {
+      this.painterlyGlobals.backlightHalo.value = Math.max(0, Math.min(1, config.backlightHalo));
     }
     if (
       config.sunAzimuth !== undefined &&
@@ -2448,18 +3031,24 @@ gl_Position = projectionMatrix * mvPosition;`,
       attached.pbr.updateRoughness(pending.level, pending.contrast);
       this.onMaterialDirty?.();
 
-      // Throttle roughness thumbnail regeneration so drag never triggers 60fps PNG encodes
-      if (attached.previewTimerId !== null) {
-        clearTimeout(attached.previewTimerId);
+      // Throttle roughness thumbnail regeneration (only when previews were requested for this target+url)
+      const pk = previewCacheKey(attached.previewTargetKey, attached.url);
+      const wantsPreview =
+        this.requestedPreviewTargets.has(pk) ||
+        Boolean(attached.pbr.previewDataUrls.roughness);
+      if (wantsPreview) {
+        if (attached.previewTimerId !== null) {
+          clearTimeout(attached.previewTimerId);
+        }
+        attached.previewTimerId = setTimeout(() => {
+          attached.previewTimerId = null;
+          if (this.disposed || this.customResources.get(mat) !== attached) return;
+          attached.pbr.refreshRoughnessPreview();
+          const nextPreviews = { ...attached.pbr.previewDataUrls };
+          this.previewCache.set(pk, nextPreviews);
+          this.onPreviewsReady?.(attached.previewTargetKey, nextPreviews);
+        }, 180);
       }
-      attached.previewTimerId = setTimeout(() => {
-        attached.previewTimerId = null;
-        if (this.disposed || this.customResources.get(mat) !== attached) return;
-        attached.pbr.refreshRoughnessPreview();
-        const nextPreviews = { ...attached.pbr.previewDataUrls };
-        this.previewCache.set(attached.previewTargetKey, nextPreviews);
-        this.onPreviewsReady?.(attached.previewTargetKey, nextPreviews);
-      }, 180);
     };
 
     if (typeof requestAnimationFrame === 'function') {
@@ -2502,7 +3091,9 @@ gl_Position = projectionMatrix * mvPosition;`,
     );
     mat.bumpScale = Math.max(
       0,
-      Number.isFinite(config.bumpScale) ? config.bumpScale : 0.025,
+      typeof config.bumpScale === 'number' && Number.isFinite(config.bumpScale)
+        ? config.bumpScale
+        : 0.025,
     );
     // Layer 2 roughness comes strictly from Auto-PBR map (no effectiveRoughness/mapMean division!)
     mat.roughness = hasAttachedMaps
@@ -2610,6 +3201,28 @@ gl_Position = projectionMatrix * mvPosition;`,
         uniforms.uBrushFacets.value = Number.isFinite(stylizedLayer.brushFacets)
           ? Math.max(0, Math.min(1, stylizedLayer.brushFacets))
           : 0;
+        uniforms.uPaintedSpecular.value = Number.isFinite(stylizedLayer.paintedSpecular)
+          ? Math.max(0, Math.min(1, stylizedLayer.paintedSpecular))
+          : 0;
+        uniforms.uChromaticSplash.value = Number.isFinite(stylizedLayer.chromaticSplash)
+          ? Math.max(0, Math.min(1, stylizedLayer.chromaticSplash))
+          : 0;
+        uniforms.uChiselSculpt.value = Number.isFinite(stylizedLayer.chiselSculpt)
+          ? Math.max(0, Math.min(1, stylizedLayer.chiselSculpt))
+          : 0;
+        uniforms.uChippedPaint.value = Number.isFinite(stylizedLayer.chippedPaint)
+          ? Math.max(0, Math.min(1, stylizedLayer.chippedPaint))
+          : 0;
+        uniforms.uChippedUndercoat.value.set(stylizedLayer.chippedUndercoatColor || '#c9a67c');
+        uniforms.uGroundDampness.value = Number.isFinite(stylizedLayer.groundDampness)
+          ? Math.max(0, Math.min(1, stylizedLayer.groundDampness))
+          : 0;
+        uniforms.uGrimeDrips.value = Number.isFinite(stylizedLayer.grimeDrips)
+          ? Math.max(0, Math.min(1, stylizedLayer.grimeDrips))
+          : 0;
+        uniforms.uMacroWash.value = Number.isFinite(stylizedLayer.macroWash)
+          ? Math.max(0, Math.min(1, stylizedLayer.macroWash))
+          : 0;
         uniforms.uTranslucency.value = Number.isFinite(stylizedLayer.translucency)
           ? Math.max(0, Math.min(1, stylizedLayer.translucency))
           : 0;
@@ -2634,6 +3247,13 @@ gl_Position = projectionMatrix * mvPosition;`,
         uniforms.uHeightGradStrength.value = 0;
         uniforms.uBrushNormalStrength.value = 0;
         uniforms.uBrushFacets.value = 0;
+        uniforms.uPaintedSpecular.value = 0;
+        uniforms.uChromaticSplash.value = 0;
+        uniforms.uChiselSculpt.value = 0;
+        uniforms.uChippedPaint.value = 0;
+        uniforms.uGroundDampness.value = 0;
+        uniforms.uGrimeDrips.value = 0;
+        uniforms.uMacroWash.value = 0;
         uniforms.uTranslucency.value = 0;
         uniforms.uFoliageHueRange.value = 0;
         uniforms.uFoliageSatRange.value = 0;
@@ -2693,7 +3313,7 @@ gl_Position = projectionMatrix * mvPosition;`,
     if (activePbrTex) {
       // Fast synchronous reuse of already-generated PBR bundle for the same URL (0ms per-element clone!)
       if (!attached) {
-        const shared = this.sharedPbrByUrl.get(activePbrTex.url);
+        const shared = this.getSharedPbr(activePbrTex.url);
         if (
           shared &&
           Math.abs(shared.roughnessLevel - activePbrTex.roughnessLevel) < 1e-4 &&
@@ -2704,9 +3324,10 @@ gl_Position = projectionMatrix * mvPosition;`,
           Math.abs(shared.offsetY - activePbrTex.offset[1]) < 1e-4 &&
           Math.abs(shared.rotation - activePbrTex.rotation) < 1e-4
         ) {
+          const previewTargetKey = entry.elementKey ? entry.elementKey : `slot:${entry.slot}`;
           attached = {
             url: shared.url,
-            previewTargetKey: entry.elementKey ? entry.elementKey : `slot:${entry.slot}`,
+            previewTargetKey,
             albedoTexture: shared.albedoTexture,
             pbr: shared.pbr,
             ownsPbr: false,
@@ -2717,13 +3338,23 @@ gl_Position = projectionMatrix * mvPosition;`,
             previewTimerId: null,
           };
           this.customResources.set(mat, attached);
+          const hasAllFiveMaps = Boolean(
+            mat.map && mat.normalMap && mat.roughnessMap && mat.aoMap && mat.bumpMap,
+          );
           mat.map = shared.albedoTexture;
           mat.normalMap = shared.pbr.normalMap;
           mat.roughnessMap = shared.pbr.roughnessMap;
           mat.aoMap = shared.pbr.aoMap;
           mat.bumpMap = shared.pbr.bumpMap;
-          mat.needsUpdate = true;
-          this.previewCache.set(attached.previewTargetKey, { ...shared.pbr.previewDataUrls });
+          if (!hasAllFiveMaps) {
+            mat.needsUpdate = true;
+          }
+          const pk = previewCacheKey(previewTargetKey, activePbrTex.url);
+          if (this.requestedPreviewTargets.has(pk)) {
+            const previews = shared.pbr.ensurePreviewDataUrls();
+            this.previewCache.set(pk, previews);
+            this.onPreviewsReady?.(previewTargetKey, previews);
+          }
         }
       }
 
@@ -2774,30 +3405,55 @@ gl_Position = projectionMatrix * mvPosition;`,
         }
       }
 
-      // New texture URL -> load asynchronously once in browser
+      // New texture URL -> attach 1x1 neutral placeholders immediately so Three.js compiles
+      // the textured shader program ONCE, then load & swap real textures with 0 recompile!
       if (
         typeof Image !== 'undefined' &&
         typeof document !== 'undefined' &&
         entry.loadingUrl !== activePbrTex.url
       ) {
+        const hasAllFiveMaps = Boolean(
+          mat.map && mat.normalMap && mat.roughnessMap && mat.aoMap && mat.bumpMap,
+        );
+        if (!hasAllFiveMaps) {
+          const ph = getPlaceholderPBRMaps();
+          mat.map = ph.albedo;
+          mat.normalMap = ph.normal;
+          mat.roughnessMap = ph.roughness;
+          mat.aoMap = ph.ao;
+          mat.bumpMap = ph.bump;
+          mat.normalScale.set(0, 0);
+          mat.aoMapIntensity = 0;
+          mat.bumpScale = 0;
+          mat.needsUpdate = true;
+        }
+
         const previewTargetKey = entry.elementKey
           ? entry.elementKey
           : `slot:${entry.slot}`;
-        entry.loadingUrl = activePbrTex.url;
+        const loadingTargetUrl = activePbrTex.url;
+        entry.loadingUrl = loadingTargetUrl;
         const loadTask = this.applyCustomTextureToMaterial(mat, activePbrTex, previewTargetKey)
           .then(({ previewDataUrls }) => {
             if (this.disposed) return;
-            if (entry.loadingUrl === activePbrTex.url) {
+            if (entry.loadingUrl === loadingTargetUrl) {
               entry.loadingUrl = undefined;
             }
             // Re-sync latest slider values that may have moved while image was loading
             this.syncEntryInPlace(entry);
-            this.previewCache.set(previewTargetKey, previewDataUrls);
-            this.onPreviewsReady?.(previewTargetKey, previewDataUrls);
+            const pk = previewCacheKey(previewTargetKey, loadingTargetUrl);
+            if (previewDataUrls.normal || this.requestedPreviewTargets.has(pk)) {
+              const attachedNow = this.customResources.get(mat);
+              const resolvedPreviews = attachedNow
+                ? attachedNow.pbr.ensurePreviewDataUrls()
+                : previewDataUrls;
+              this.previewCache.set(pk, resolvedPreviews);
+              this.onPreviewsReady?.(previewTargetKey, resolvedPreviews);
+            }
             this.onMaterialDirty?.();
           })
           .catch((err) => {
-            if (entry.loadingUrl === activePbrTex.url) {
+            if (entry.loadingUrl === loadingTargetUrl) {
               entry.loadingUrl = undefined;
             }
             console.warn('Custom texture PBR generation failed:', err);
@@ -2953,8 +3609,82 @@ gl_Position = projectionMatrix * mvPosition;`,
     return mat;
   }
 
-  public getCachedPreviews(key: string): GeneratedPBRPreviewUrls | undefined {
+  public getCachedPreviews(key: string, textureUrl?: string): GeneratedPBRPreviewUrls | undefined {
+    if (textureUrl) {
+      return this.previewCache.get(previewCacheKey(key, textureUrl));
+    }
     return this.previewCache.get(key);
+  }
+
+  /**
+   * Lazily generates 128x128 thumbnail data URLs for the requested (targetKey, textureUrl) ONLY when
+   * TexturePBRPanel mounts or requests previews (avoids synchronous PNG encodes during model load).
+   */
+  public async requestPreviews(
+    targetKey: string,
+    textureUrl: string,
+  ): Promise<GeneratedPBRPreviewUrls | null> {
+    if (this.disposed || !targetKey || !textureUrl) return null;
+    const pk = previewCacheKey(targetKey, textureUrl);
+    this.requestedPreviewTargets.add(pk);
+
+    const cached = this.previewCache.get(pk);
+    if (cached && cached.normal) {
+      this.onPreviewsReady?.(targetKey, cached);
+      return { ...cached };
+    }
+
+    const findLoadedPbr = (): GeneratedPBRTextures | null => {
+      const shared = this.getSharedPbr(textureUrl);
+      if (shared) return shared.pbr;
+      for (const entry of this.materialCache.values()) {
+        const res = this.customResources.get(entry.material);
+        if (res && res.url === textureUrl) return res.pbr;
+      }
+      return null;
+    };
+
+    let pbr = findLoadedPbr();
+    if (!pbr && this.pendingTextureLoads.size > 0) {
+      await this.waitForPendingTextures(5_000);
+      if (this.disposed) return null;
+      pbr = findLoadedPbr();
+    }
+
+    if (pbr) {
+      const previews = pbr.ensurePreviewDataUrls();
+      this.previewCache.set(pk, previews);
+      this.onPreviewsReady?.(targetKey, previews);
+      return previews;
+    }
+
+    if (typeof Image === 'undefined' || typeof document === 'undefined') {
+      return null;
+    }
+
+    try {
+      const img = await this.getOrLoadImage(textureUrl);
+      if (this.disposed) return null;
+      const tmpPbr = await generatePBRTexturesFromImageAsync(img, {
+        normalStrength: 1.0,
+        normalInvertY: false,
+        roughnessLevel: 0.84,
+        roughnessContrast: 1.0,
+        aoStrength: 1.0,
+        maxResolution: DEFAULT_PBR_MAX_RESOLUTION,
+        cacheKey: textureUrl,
+        canonicalForGPU: true,
+        generatePreviews: true,
+      });
+      const previews = tmpPbr.ensurePreviewDataUrls();
+      tmpPbr.dispose();
+      if (this.disposed) return null;
+      this.previewCache.set(pk, previews);
+      this.onPreviewsReady?.(targetKey, previews);
+      return previews;
+    } catch {
+      return null;
+    }
   }
 
   /**
@@ -3003,7 +3733,7 @@ gl_Position = projectionMatrix * mvPosition;`,
       return { previewDataUrls: { ...existing.pbr.previewDataUrls } };
     }
 
-    const cachedBundle = this.sharedPbrByUrl.get(config.url);
+    const cachedBundle = this.getSharedPbr(config.url);
     let albedoCanvas: HTMLCanvasElement;
     if (cachedBundle) {
       albedoCanvas = cachedBundle.albedoCanvas;
@@ -3039,20 +3769,58 @@ gl_Position = projectionMatrix * mvPosition;`,
     albedoTexture.colorSpace = THREE.SRGBColorSpace;
     updateTextureTransformInPlace(albedoTexture, config, true);
 
-    const pbr = await generatePBRTexturesFromImageAsync(albedoCanvas, {
-      normalStrength: 1.0,
-      normalInvertY: false,
-      roughnessLevel: config.roughnessLevel,
-      roughnessContrast: config.roughnessContrast,
-      aoStrength: 1.0,
-      maxResolution: DEFAULT_PBR_MAX_RESOLUTION,
-      cacheKey: config.url,
-      canonicalForGPU: true,
-    });
+    const wantPreviews = this.requestedPreviewTargets.has(
+      previewCacheKey(previewTargetKey, config.url),
+    );
 
-    if (this.disposed) {
+    // Prefer coherent pre-baked Height-First sibling maps (<stem>_normal.png + <stem>_orm.png)
+    // when available, skipping guaranteed 404 probes when scoped building manifest lacks them!
+    let pbr: GeneratedPBRTextures | null = null;
+    const siblingUrls = deriveSiblingPBRUrls(config.url);
+    if (
+      siblingUrls &&
+      this.shouldProbeSiblingMaps(config.url, siblingUrls.normalUrl, siblingUrls.ormUrl)
+    ) {
+      try {
+        const [normalImg, ormImg] = await Promise.all([
+          this.getOrLoadImage(siblingUrls.normalUrl),
+          this.getOrLoadImage(siblingUrls.ormUrl),
+        ]);
+        if (!this.disposed) {
+          pbr = buildPBRTexturesFromSiblingMaps(normalImg, ormImg, {
+            normalStrength: 1.0,
+            normalInvertY: false,
+            roughnessLevel: config.roughnessLevel,
+            roughnessContrast: config.roughnessContrast,
+            aoStrength: 1.0,
+            maxResolution: DEFAULT_PBR_MAX_RESOLUTION,
+            cacheKey: config.url,
+            canonicalForGPU: true,
+            generatePreviews: wantPreviews,
+          });
+        }
+      } catch {
+        // Sibling maps optional — fall back to Auto-PBR from albedo seamlessly
+      }
+    }
+
+    if (!pbr && !this.disposed) {
+      pbr = await generatePBRTexturesFromImageAsync(albedoCanvas, {
+        normalStrength: 1.0,
+        normalInvertY: false,
+        roughnessLevel: config.roughnessLevel,
+        roughnessContrast: config.roughnessContrast,
+        aoStrength: 1.0,
+        maxResolution: DEFAULT_PBR_MAX_RESOLUTION,
+        cacheKey: config.url,
+        canonicalForGPU: true,
+        generatePreviews: wantPreviews,
+      });
+    }
+
+    if (this.disposed || !pbr) {
       albedoTexture.dispose();
-      pbr.dispose();
+      pbr?.dispose();
       return {
         previewDataUrls: { normal: '', roughness: '', ao: '', height: '' },
       };
@@ -3063,12 +3831,14 @@ gl_Position = projectionMatrix * mvPosition;`,
     updateTextureTransformInPlace(pbr.aoMap, config, true);
     updateTextureTransformInPlace(pbr.bumpMap, config, true);
 
-    const hadCustomMaps = Boolean(this.customResources.get(mat));
+    const hasAllFiveMaps = Boolean(
+      mat.map && mat.normalMap && mat.roughnessMap && mat.aoMap && mat.bumpMap,
+    );
     this.disposeAttachedCustom(mat);
 
     const ownsPbr = !this.sharedPbrByUrl.has(config.url);
     if (ownsPbr) {
-      this.sharedPbrByUrl.set(config.url, {
+      this.setSharedPbr(config.url, {
         url: config.url,
         albedoCanvas,
         albedoTexture,
@@ -3103,8 +3873,8 @@ gl_Position = projectionMatrix * mvPosition;`,
     mat.bumpMap = pbr.bumpMap;
     this.applyGpuCustomTextureUniforms(mat, config, true, 'replace', 0, false, 'solid', '#ffffff');
 
-    // Recompile shader ONLY on transition into textured state (or first attachment)
-    if (!hadCustomMaps) {
+    // Recompile shader ONLY if all 5 map slots were not already populated
+    if (!hasAllFiveMaps) {
       mat.needsUpdate = true;
     }
 
@@ -3119,18 +3889,22 @@ gl_Position = projectionMatrix * mvPosition;`,
     }
     this.materialCache.clear();
 
-    for (const shared of this.sharedPbrByUrl.values()) {
-      shared.albedoTexture.dispose();
-      shared.pbr.dispose();
+    if (this.ownsSharedPool) {
+      for (const shared of this.sharedPbrByUrl.values()) {
+        shared.albedoTexture.dispose();
+        shared.pbr.dispose();
+      }
+      this.sharedPbrByUrl.clear();
+      this.imagePromiseCache.clear();
+      this.previewCache.clear();
     }
-    this.sharedPbrByUrl.clear();
 
     for (const dm of this.deformDepthMaterialCache.values()) {
       dm.dispose();
     }
     this.deformDepthMaterialCache.clear();
 
-    this.imagePromiseCache.clear();
-    this.previewCache.clear();
+    this.requestedPreviewTargets.clear();
+    this.availableTextures = null;
   }
 }

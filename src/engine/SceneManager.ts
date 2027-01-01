@@ -33,10 +33,19 @@ import {
   getElementDetailBucket,
   isElementVisibleAtDetail,
 } from './DetailResolver';
-import { LightingRig, vectorToSunAngles } from './LightingRig';
+import { LightingRig, computeSunPosition, vectorToSunAngles } from './LightingRig';
+import { LocalLightsRig } from './LocalLightsRig';
 import { PainterlyPostPass } from './PainterlyPostPass';
 import { SelectiveBloomPass } from './SelectiveBloomPass';
-import { StylizedMaterialLibrary } from './StylizedMaterials';
+import { StylizedIllustrationPass } from './StylizedIllustrationPass';
+import {
+  StylizedMaterialLibrary,
+  createSharedTexturePool,
+  disposeSharedTexturePool,
+  getPlaceholderPBRMaps,
+  type SharedTexturePool,
+} from './StylizedMaterials';
+import type { GeneratedPBRPreviewUrls } from './TexturePBRGenerator';
 import {
   mergeBlueprintWithStudioState,
   resolveMergedMaterialOverrides,
@@ -64,6 +73,7 @@ import {
   disposeObject3D,
   ensureBuildingDeformSubdivision,
   expandBoxWithBuildingDeform,
+  extractIvySurfaceSoup,
   hasMaterialColorOverrideOrDisabled,
   invertDeformPoint,
   isDeformActive,
@@ -73,8 +83,45 @@ import {
   transformExclusionBoxesToLocalSpace,
   type DeformBounds,
   type ExclusionBox2D,
+  type IvySurfaceTriangleSoup,
   type PrimaryMaterialBinding,
 } from './geometry';
+import { getSharedLeafDabAlphaMap } from './geometry/foliage';
+
+export const MAX_VFX_POINT_LIGHTS = 5;
+
+export function countVisibleVfxPointLights(
+  buildingRoot: THREE.Object3D,
+  localLightsGroup: THREE.Object3D,
+): number {
+  let vfxCount = 0;
+  const walk = (node: THREE.Object3D): void => {
+    if (!node.visible || node === localLightsGroup || node.userData?.isLocalLights) {
+      return;
+    }
+    if (node instanceof THREE.PointLight) {
+      vfxCount++;
+    }
+    for (let i = 0; i < node.children.length; i++) {
+      walk(node.children[i]);
+    }
+  };
+  walk(buildingRoot);
+  return vfxCount;
+}
+
+export function syncVfxPointLightPaddingPool(
+  buildingRoot: THREE.Object3D,
+  localLightsGroup: THREE.Object3D,
+  vfxPaddingLights: readonly THREE.PointLight[],
+): number {
+  const vfxCount = countVisibleVfxPointLights(buildingRoot, localLightsGroup);
+  const needed = Math.max(0, vfxPaddingLights.length - vfxCount);
+  for (let i = 0; i < vfxPaddingLights.length; i++) {
+    vfxPaddingLights[i].visible = i < needed;
+  }
+  return vfxCount;
+}
 
 export type { ViewfinderFrameRect };
 
@@ -92,9 +139,10 @@ export function computeBakedVertexColorOverrideSig(
     el.type === 'organic_timber' ||
     el.type === 'layered_rock' ||
     el.type === 'arch_detail' ||
-    el.type === 'foliage_scatter';
+    el.type === 'foliage_scatter' ||
+    el.type === 'ivy_scatter';
   if (!isBakedVertexColorType) return '';
-  if (el.type === 'foliage_scatter') {
+  if (el.type === 'foliage_scatter' || el.type === 'ivy_scatter') {
     const grassOvr =
       hasMaterialColorOverrideOrDisabled(el.customMaterial) ||
       hasMaterialColorOverrideOrDisabled(slotOverrides.grass)
@@ -180,6 +228,42 @@ interface PrewarmTask {
   paramsSig: string;
   cacheKey: string;
   buildDetail: number;
+}
+
+const MAX_CACHED_BUILDINGS = 12;
+
+interface CachedBuildingEntry {
+  slug: string;
+  buildingRoot: THREE.Group;
+  materialLibrary: StylizedMaterialLibrary;
+  activeElementGroups: Map<string, { cacheKey: string; group: THREE.Group }>;
+  elementGroupCache: Map<string, THREE.Group>;
+  elementCacheMeta: Map<string, CacheMeta>;
+  groupContainers: Map<string, { root: THREE.Group; offset: THREE.Group; pivot: Vec3 }>;
+  baseElementsById: Map<string, BlueprintElement>;
+  lastBlueprintRef: BuildingBlueprint | null;
+  lastElementOverridesRef: StudioState['elementOverrides'] | null;
+  lastGroupsRef: StudioState['groups'] | null;
+  lastUserAddedRef: StudioState['userAddedElements'] | null;
+  lastMaterialOverridesRef: StudioState['materialOverrides'] | null;
+  lastPaletteRef: Record<string, string> | null;
+  lastDetailLevel: number;
+  lastSlotColorMask: string;
+  lastMergedElements: EffectiveElement[];
+  lastEffectiveGroups: Record<string, ElementGroup>;
+  lastElementMatOverrides: Record<string, CustomMaterialOverride | undefined>;
+  lastMergedSlotOverrides: Record<string, CustomMaterialOverride>;
+  lastMergedPalette: Record<string, string>;
+  lastAppliedBuildingDeform: DeformConfig | null;
+  lastBuildingDeformBounds: DeformBounds | null;
+  lastBuildingDeformActive: boolean;
+  cachedBuildingBounds: THREE.Box3 | null;
+  cachedRotationInvariantBounds: THREE.Box3 | null;
+  lastGroundExclusionBoxes: ExclusionBox2D[];
+  lastGroundExclusionSig: string;
+  cachedIvySurfaceSoup: IvySurfaceTriangleSoup | null;
+  ivySurfaceVersion: number;
+  buildingRotationYDeg: number;
 }
 
 interface SubDetailNode {
@@ -447,7 +531,7 @@ export function didElementStructureChange(
   return false;
 }
 
-function lightingConfigsEqual(a: LightingConfig | null, b: LightingConfig): boolean {
+export function lightingConfigsEqual(a: LightingConfig | null, b: LightingConfig): boolean {
   if (!a) return false;
   return (
     a.sunColor === b.sunColor &&
@@ -476,7 +560,16 @@ function lightingConfigsEqual(a: LightingConfig | null, b: LightingConfig): bool
     a.painterlyShadowColor === b.painterlyShadowColor &&
     a.kuwaharaStrength === b.kuwaharaStrength &&
     a.kuwaharaRadius === b.kuwaharaRadius &&
-    a.foliageTranslucency === b.foliageTranslucency &&
+    a.brushEdgeBreakup === b.brushEdgeBreakup &&
+    a.backlightHalo === b.backlightHalo &&
+    a.oilRampStrength === b.oilRampStrength &&
+    a.oilRampBounceColor === b.oilRampBounceColor &&
+    a.inkOutlineStrength === b.inkOutlineStrength &&
+    a.inkOutlineColor === b.inkOutlineColor &&
+    a.localLightIntensity === b.localLightIntensity &&
+    a.atmosphereStrength === b.atmosphereStrength &&
+    a.atmosphereColor === b.atmosphereColor &&
+    a.ssgiBounceStrength === b.ssgiBounceStrength &&
     a.terminatorSharpness === b.terminatorSharpness &&
     a.terminatorShift === b.terminatorShift &&
     a.terminatorWarmth === b.terminatorWarmth &&
@@ -638,11 +731,16 @@ export class SceneManager {
   private readonly scene: THREE.Scene;
   private readonly cameraRig: CameraRig;
   private readonly lightingRig: LightingRig;
-  private readonly materialLibrary: StylizedMaterialLibrary;
+  private readonly sharedTexturePool: SharedTexturePool = createSharedTexturePool();
+  private materialLibrary: StylizedMaterialLibrary;
+  private readonly availableTexturesBySlug = new Map<string, string[]>();
   private readonly composer: EffectComposer;
   private readonly n8aoPass: N8AOPass;
   private readonly painterlyPass: PainterlyPostPass;
+  private readonly illustrationPass: StylizedIllustrationPass;
   private readonly bloomPass: SelectiveBloomPass;
+  private readonly localLightsRig: LocalLightsRig;
+  private readonly vfxPaddingLights: THREE.PointLight[] = [];
   private readonly outputPass: OutputPass;
   private readonly transformControls: TransformControls;
   private readonly transformHelper: THREE.Object3D;
@@ -660,6 +758,7 @@ export class SceneManager {
   private currentStudioState: StudioState | null = null;
   private currentSlug: string | null = null;
   private lastFootprintKey: string = '';
+  private lastUnlockedCameraSig: string = '';
   private lastAppliedLighting: LightingConfig | null = null;
   private lastAoDisplayMode: AoDisplayMode | null = null;
   private aoDebugMode: boolean = false;
@@ -688,6 +787,8 @@ export class SceneManager {
   private hoverBoxesDirty = true;
   private lastGroundExclusionBoxes: ExclusionBox2D[] = [];
   private lastGroundExclusionSig: string = '';
+  private cachedIvySurfaceSoup: IvySurfaceTriangleSoup | null = null;
+  private ivySurfaceVersion = 0;
 
   // Adaptive N8AO half-res timer & hover RAF coalescing
   private aoIdleTimerId: ReturnType<typeof setTimeout> | null = null;
@@ -697,18 +798,19 @@ export class SceneManager {
   private isOrbiting = false;
 
   // Incremental reconciler & per-element geometry cache (`elId|paramsSig|detailBucket` -> Group)
-  private readonly elementGroupCache = new Map<string, THREE.Group>();
-  private readonly elementCacheMeta = new Map<string, CacheMeta>();
-  private readonly activeElementGroups = new Map<
+  private elementGroupCache = new Map<string, THREE.Group>();
+  private elementCacheMeta = new Map<string, CacheMeta>();
+  private activeElementGroups = new Map<
     string,
     { cacheKey: string; group: THREE.Group }
   >();
-  private readonly groupContainers = new Map<
+  private groupContainers = new Map<
     string,
     { root: THREE.Group; offset: THREE.Group; pivot: Vec3 }
   >();
   private readonly paramsJsonCache = new WeakMap<object, string>();
-  private readonly baseElementsById = new Map<string, BlueprintElement>();
+  private baseElementsById = new Map<string, BlueprintElement>();
+  private readonly buildingSceneCache = new Map<string, CachedBuildingEntry>();
   private vfxUpdaters: Array<(timeSec: number) => void> = [];
   private readonly vfxStartMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
   private vfxPaused = false;
@@ -724,6 +826,12 @@ export class SceneManager {
   private prewarmTimerId: ReturnType<typeof setTimeout> | null = null;
   private prewarmIdleId: number | null = null;
   private prewarmGeneration: number = 0;
+
+  // Deterministic async GLB/asset readiness tracking + coalesced batch finalization
+  private buildingLoadGeneration = 0;
+  private pendingAsyncAssets = 0;
+  private pendingAsyncLoadedElementIds = new Set<string>();
+  private asyncAssetWaiters: Array<() => void> = [];
 
   private selectedElementId: string | null = null;
   private selectedElementIds: string[] = [];
@@ -751,6 +859,11 @@ export class SceneManager {
   private needsRender = true;
   private viewportFrameDirty = true;
   private dampingFramesRemaining = 0;
+  private shaderPrewarmStarted = false;
+  private shaderPrewarmTimerId: ReturnType<typeof setTimeout> | null = null;
+  private shaderPrewarmIndex = 0;
+  private shaderPrewarmGen = 0;
+  private prewarmMaterialLibrary: StylizedMaterialLibrary | null = null;
   private disposed = false;
 
   constructor(container: HTMLElement, callbacks: SceneManagerCallbacks = {}) {
@@ -769,6 +882,12 @@ export class SceneManager {
       preserveDrawingBuffer: false,
       powerPreference: 'high-performance',
     });
+    this.renderer.debug.checkShaderErrors =
+      typeof window !== 'undefined' &&
+      Boolean(
+        (window as unknown as { __SXZ_CHECK_SHADERS__?: boolean })
+          .__SXZ_CHECK_SHADERS__,
+      );
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.setSize(width, height, false);
     this.renderer.domElement.style.width = '100%';
@@ -796,18 +915,27 @@ export class SceneManager {
     this.lightingRig = new LightingRig(this.scene);
     this.lightingRig.initStudioEnvironment(this.renderer, this.scene);
 
-    this.materialLibrary = new StylizedMaterialLibrary(DEFAULT_PALETTE);
-    this.materialLibrary.onPreviewsReady = (targetKey, previews) => {
-      this.callbacks.onPBRPreviewsGenerated?.(targetKey, previews);
-    };
-    this.materialLibrary.onMaterialDirty = () => {
-      this.requestRender(1);
-    };
+    this.materialLibrary = this.createBuildingMaterialLibrary(null);
 
     // 3. Building root & default 6x4 reference grid
     this.buildingRoot = new THREE.Group();
     this.buildingRoot.name = 'building_root';
     this.scene.add(this.buildingRoot);
+
+    this.localLightsRig = new LocalLightsRig();
+    this.buildingRoot.add(this.localLightsRig.group);
+
+    for (let i = 0; i < MAX_VFX_POINT_LIGHTS; i++) {
+      const pad = new THREE.PointLight(0x000000, 0, 0.001, 2);
+      pad.name = `vfx_padding_light_${i}`;
+      pad.position.set(0, -10000, 0);
+      pad.castShadow = false;
+      pad.visible = true;
+      pad.userData.isPaddingLight = true;
+      this.vfxPaddingLights.push(pad);
+      this.scene.add(pad);
+    }
+    this.syncVfxPointLightPadding();
 
     this.referenceGrid = createReferenceGrid(6, 4);
     this.lastFootprintKey = '6x4';
@@ -844,13 +972,6 @@ export class SceneManager {
       ).beautyRenderTarget?.depthTexture ?? null;
 
     const pr = Math.min(window.devicePixelRatio || 1, 2);
-    this.painterlyPass = new PainterlyPostPass(
-      Math.max(1, Math.round(width * pr)),
-      Math.max(1, Math.round(height * pr)),
-      getBeautyDepth,
-    );
-    this.composer.addPass(this.painterlyPass);
-
     this.bloomPass = new SelectiveBloomPass(
       Math.max(1, Math.round(width * pr)),
       Math.max(1, Math.round(height * pr)),
@@ -867,6 +988,28 @@ export class SceneManager {
 
     this.outputPass = new OutputPass();
     this.composer.addPass(this.outputPass);
+
+    // Post-AgX perceptual LDR space: Anisotropic 8-sector Kuwahara runs AFTER AgX tone mapping
+    // so sector variance stays bounded in [0, 1] without HDR highlight explosions!
+    this.painterlyPass = new PainterlyPostPass(
+      Math.max(1, Math.round(width * pr)),
+      Math.max(1, Math.round(height * pr)),
+      getBeautyDepth,
+    );
+    this.composer.addPass(this.painterlyPass);
+
+    // Post-Kuwahara G-Buffer Illustration Pass: Broken Dry-Brush Ink Outlines, Sunlit Gouache
+    // Ridge Catch, Screen-Space Contact Shadows, Colored SSGI Bounce, Depth Mist & Paper Tooth.
+    this.illustrationPass = new StylizedIllustrationPass(
+      Math.max(1, Math.round(width * pr)),
+      Math.max(1, Math.round(height * pr)),
+      this.scene,
+      this.cameraRig.camera,
+      getBeautyDepth,
+      this.materialLibrary.getBuildingRotCSUniform(),
+      this.materialLibrary.getBuildingDeformGlobals(),
+    );
+    this.composer.addPass(this.illustrationPass);
 
     // 5. TransformControls (Three r187 extends Controls; add getHelper() to scene)
     this.transformControls = new TransformControls(
@@ -1042,6 +1185,11 @@ export class SceneManager {
         this.syncHoverOverlayMatrices();
         this.composer.render();
 
+        if (!this.shaderPrewarmStarted && !this.disposed) {
+          this.shaderPrewarmStarted = true;
+          this.schedulePrewarmCommonShaders(1200);
+        }
+
         if (this.viewportFrameDirty) {
           this.viewportFrameDirty = false;
           this.callbacks.onViewportFrameChange?.();
@@ -1111,7 +1259,11 @@ export class SceneManager {
       if (!active) continue;
       const group = active.group;
       if (!group.visible) continue;
-      if (group.userData?.elementType === 'foliage_scatter' || group.userData?.isVfx) continue;
+      if (
+        group.userData?.elementType === 'foliage_scatter' ||
+        group.userData?.elementType === 'ivy_scatter' ||
+        group.userData?.isVfx
+      ) continue;
 
       const elBox = new THREE.Box3();
       group.traverseVisible((obj) => {
@@ -1148,7 +1300,11 @@ export class SceneManager {
 
   private syncGpuDeformMeshHooks(active: boolean): void {
     this.buildingRoot.traverseVisible((obj) => {
-      if (obj.userData?.isVfx || obj.userData?.elementType === 'foliage_scatter') return;
+      if (
+        obj.userData?.isVfx ||
+        obj.userData?.elementType === 'foliage_scatter' ||
+        obj.userData?.elementType === 'ivy_scatter'
+      ) return;
       if (obj instanceof THREE.Mesh && !(obj instanceof THREE.InstancedMesh)) {
         if (!isMeshGpuBuildingDeformed(obj)) return;
         if (active) {
@@ -1213,7 +1369,9 @@ export class SceneManager {
       const cand = candidates[i];
       if (cand.distSq > bestDist * bestDist) break;
 
-      const isScatter = cand.entry.object.userData?.elementType === 'foliage_scatter';
+      const isScatter =
+        cand.entry.object.userData?.elementType === 'foliage_scatter' ||
+        cand.entry.object.userData?.elementType === 'ivy_scatter';
       let hits: THREE.Intersection[];
       if (isScatter) {
         hits = this.raycaster.intersectObject(cand.entry.object, true);
@@ -1273,7 +1431,9 @@ export class SceneManager {
         const group = active.group;
         if (!group.visible) continue;
         const box = new THREE.Box3();
-        const isScatter = group.userData?.elementType === 'foliage_scatter';
+        const isScatter =
+          group.userData?.elementType === 'foliage_scatter' ||
+          group.userData?.elementType === 'ivy_scatter';
         group.traverseVisible((obj) => {
           if (!(obj instanceof THREE.Mesh) || !obj.geometry) return;
           const localBb = this.getMeshLocalBoundingBox(obj);
@@ -1452,6 +1612,11 @@ export class SceneManager {
       const me = elMat.elements;
       const matSig = `${Math.round(me[0] * 1000)},${Math.round(me[2] * 1000)},${Math.round(me[5] * 1000)},${Math.round(me[8] * 1000)},${Math.round(me[10] * 1000)},${Math.round(me[12] * 1000)},${Math.round(me[13] * 1000)},${Math.round(me[14] * 1000)}`;
       scatterSuffix = `|fp:${this.currentBlueprint?.footprint.width ?? 4}x${this.currentBlueprint?.footprint.depth ?? 4}|ex:${this.lastGroundExclusionSig}|xf:${matSig}`;
+    } else if (el.type === 'ivy_scatter') {
+      const elMat = composeElementBuildingMatrix(el, this.lastEffectiveGroups);
+      const me = elMat.elements;
+      const matSig = `${Math.round(me[0] * 1000)},${Math.round(me[5] * 1000)},${Math.round(me[10] * 1000)},${Math.round(me[12] * 1000)},${Math.round(me[13] * 1000)},${Math.round(me[14] * 1000)}`;
+      scatterSuffix = `|ivySurf:${this.ivySurfaceVersion}|xf:${matSig}`;
     }
     return `${el.type}|${el.materialSlot ?? ''}|${el.colorOverride ?? ''}|${bakedColorOvr}|${deformSig}|${paramsJson}${scatterSuffix}`;
   }
@@ -1476,9 +1641,8 @@ export class SceneManager {
   }
 
   /**
-   * Pre-warms all remaining discrete detail buckets (and any currently hidden static elements)
-   * in tiny non-blocking idle slices right after initial building load so even the VERY FIRST
-   * cold 100 -> 0 -> 100 Detail Level drag runs at < 0.2ms/tick with zero spikes!
+   * Pre-warms remaining discrete detail buckets in tiny 5ms idle slices AFTER initial render
+   * settles (1200ms delay), cancelled immediately on building switch.
    */
   private enqueueDetailBucketPrewarm(elements: EffectiveElement[]): void {
     this.cancelPrewarm();
@@ -1488,6 +1652,8 @@ export class SceneManager {
 
     for (const el of elements) {
       if (el.isDeleted) continue;
+      // Avoid speculative background HTTP fetches for unrequested glb_mesh LOD tiers on cold load
+      if (el.type === 'glb_mesh' && el.params.lods && el.params.lods.length > 0) continue;
       const paramsSig = this.computeElementParamsSig(el);
       const samples = getDistinctDetailBucketSamples(el);
 
@@ -1511,7 +1677,10 @@ export class SceneManager {
 
     if (tasks.length === 0) return;
     this.prewarmQueue = tasks;
-    this.scheduleNextPrewarmSlice(gen);
+    this.prewarmTimerId = setTimeout(() => {
+      this.prewarmTimerId = null;
+      this.scheduleNextPrewarmSlice(gen);
+    }, 1200);
   }
 
   private scheduleNextPrewarmSlice(gen: number): void {
@@ -1519,12 +1688,19 @@ export class SceneManager {
       return;
     }
 
+    const loadGen = this.buildingLoadGeneration;
     const runSlice = () => {
       this.prewarmTimerId = null;
       this.prewarmIdleId = null;
-      if (this.disposed || gen !== this.prewarmGeneration) return;
+      if (
+        this.disposed ||
+        gen !== this.prewarmGeneration ||
+        loadGen !== this.buildingLoadGeneration
+      ) {
+        return;
+      }
 
-      const sliceBudgetMs = 12;
+      const sliceBudgetMs = 5;
       const start = performance.now();
       const palette = this.lastMergedPalette;
       const materialOverrides = this.lastMergedSlotOverrides;
@@ -1543,22 +1719,18 @@ export class SceneManager {
                 ? this.getScatterLocalExclusionBoxes(task.element)
                 : undefined,
             includeSubDetailNodes: true,
+            onAsyncAssetStart: () => {
+              if (this.disposed || loadGen !== this.buildingLoadGeneration) return;
+              this.markAsyncAssetStart();
+            },
             onAsyncAssetLoaded: () => {
-              if (this.disposed) return;
-              this.cachedBuildingBounds = null;
-              this.cachedRotationInvariantBounds = null;
-              applyBuildingHandPaintAO(this.buildingRoot, false, new Set([task.element.id]));
-              this.hoverBoxesDirty = true;
-              this.markShadowMapDirty();
-              if (this.currentStudioState) {
-                this.lightingRig.applyConfig(
-                  this.currentStudioState.lighting,
-                  this.getShadowBounds(),
-                );
-              }
-              this.refreshSelectionVisuals();
-              this.markViewportFrameDirty();
-              this.requestRender(1);
+              if (this.disposed || loadGen !== this.buildingLoadGeneration) return;
+              this.pendingAsyncLoadedElementIds.add(task.element.id);
+              this.finishAsyncAssetItem(loadGen);
+            },
+            onAsyncAssetFailed: () => {
+              if (this.disposed || loadGen !== this.buildingLoadGeneration) return;
+              this.finishAsyncAssetItem(loadGen);
             },
           });
           group.userData.subDetailNodes = collectSubDetailNodes(group);
@@ -1590,6 +1762,40 @@ export class SceneManager {
     }
   }
 
+  private createBuildingMaterialLibrary(slug: string | null): StylizedMaterialLibrary {
+    const lib = new StylizedMaterialLibrary(DEFAULT_PALETTE, this.sharedTexturePool);
+    lib.onPreviewsReady = (targetKey, previews) => {
+      this.callbacks.onPBRPreviewsGenerated?.(targetKey, previews);
+    };
+    lib.onMaterialDirty = () => {
+      this.requestRender(1);
+    };
+    if (slug && this.availableTexturesBySlug.has(slug)) {
+      lib.setAvailableTextures(slug, this.availableTexturesBySlug.get(slug)!);
+    }
+    return lib;
+  }
+
+  private disposeCachedBuildingEntry(entry: CachedBuildingEntry): void {
+    for (const active of entry.activeElementGroups.values()) {
+      active.group.parent?.remove(active.group);
+    }
+    entry.activeElementGroups.clear();
+    for (const container of entry.groupContainers.values()) {
+      entry.buildingRoot.remove(container.root);
+    }
+    entry.groupContainers.clear();
+    for (const group of entry.elementGroupCache.values()) {
+      group.userData.aborted = true;
+      disposeObject3D(group);
+    }
+    entry.elementGroupCache.clear();
+    entry.elementCacheMeta.clear();
+    entry.baseElementsById.clear();
+    entry.buildingRoot.clear();
+    entry.materialLibrary.dispose();
+  }
+
   private clearElementCache(): void {
     this.cancelPrewarm();
     this.transformControls.detach();
@@ -1610,6 +1816,7 @@ export class SceneManager {
     this.groupContainers.clear();
 
     for (const group of this.elementGroupCache.values()) {
+      group.userData.aborted = true;
       disposeObject3D(group);
     }
     this.elementGroupCache.clear();
@@ -1620,36 +1827,304 @@ export class SceneManager {
     this.cachedRotationInvariantBounds = null;
     this.lastGroundExclusionBoxes = [];
     this.lastGroundExclusionSig = '';
+    this.cachedIvySurfaceSoup = null;
+    this.ivySurfaceVersion++;
+  }
+
+  public setAvailableTextures(slug: string | null, filenames: readonly string[]): void {
+    if (slug) {
+      this.availableTexturesBySlug.set(slug, [...filenames]);
+    }
+    this.materialLibrary.setAvailableTextures(slug, filenames);
+  }
+
+  public requestPBRPreviews(
+    targetKey: string,
+    textureUrl: string,
+  ): Promise<GeneratedPBRPreviewUrls | null> {
+    return this.materialLibrary.requestPreviews(targetKey, textureUrl);
+  }
+
+  private ensureIvySurfaceSoup(forceRebuild: boolean): IvySurfaceTriangleSoup {
+    if (forceRebuild || !this.cachedIvySurfaceSoup) {
+      this.cachedIvySurfaceSoup = extractIvySurfaceSoup(this.buildingRoot);
+      this.ivySurfaceVersion++;
+    }
+    return this.cachedIvySurfaceSoup;
+  }
+
+  private getIvyTargetToLocalMatrix(el: EffectiveElement): THREE.Matrix4 {
+    return composeElementBuildingMatrix(el, this.lastEffectiveGroups).invert();
+  }
+
+  private rebuildActiveIvyElements(): void {
+    const ivyEls = this.lastMergedElements.filter(
+      (e) =>
+        e.type === 'ivy_scatter' &&
+        !e.isDeleted &&
+        !e.isHidden &&
+        isElementVisibleAtDetail(e, this.lastDetailLevel),
+    );
+    if (ivyEls.length === 0) return;
+
+    const soup = this.ensureIvySurfaceSoup(true);
+    const blueprint = this.currentBlueprint;
+    if (!blueprint) return;
+
+    for (let i = 0; i < ivyEls.length; i++) {
+      const el = ivyEls[i];
+      const detailBucket = getElementDetailBucket(el, this.lastDetailLevel);
+      const paramsSig = this.computeElementParamsSig(el);
+      const cacheKey = `${el.id}|${paramsSig}|${detailBucket}`;
+      const targetGroup = buildElementObject(el, {
+        detailLevel: detailBucket === 'static' ? 100 : this.lastDetailLevel,
+        palette: this.lastMergedPalette,
+        materials: this.materialLibrary,
+        materialOverrides: this.lastMergedSlotOverrides,
+        footprint: blueprint.footprint,
+        ivySurfaceSoup: soup,
+        ivyTargetToLocal: this.getIvyTargetToLocalMatrix(el),
+        includeSubDetailNodes: true,
+      });
+      targetGroup.userData.subDetailNodes = collectSubDetailNodes(targetGroup);
+
+      const prev = this.activeElementGroups.get(el.id);
+      const desiredParent =
+        el.userGroupId && this.groupContainers.has(el.userGroupId)
+          ? this.groupContainers.get(el.userGroupId)!.offset
+          : this.buildingRoot;
+
+      if (prev) {
+        prev.group.parent?.remove(prev.group);
+        disposeObject3D(prev.group);
+        this.elementGroupCache.delete(prev.cacheKey);
+        this.elementCacheMeta.delete(prev.cacheKey);
+      }
+      desiredParent.add(targetGroup);
+      this.elementGroupCache.set(cacheKey, targetGroup);
+      this.elementCacheMeta.set(cacheKey, { elementId: el.id, paramsSig });
+      this.activeElementGroups.set(el.id, { cacheKey, group: targetGroup });
+    }
+    this.cachedBuildingBounds = null;
+    this.hoverBoxesDirty = true;
+    this.markShadowMapDirty();
   }
 
   public setSceneData(
     blueprint: BuildingBlueprint,
     studioState: StudioState,
   ): void {
-    const isNewBuilding = this.currentSlug !== blueprint.slug;
+    const prevSlug = this.currentSlug;
+    const isNewBuilding = prevSlug !== blueprint.slug;
     this.currentBlueprint = blueprint;
     this.currentStudioState = studioState;
     this.currentSlug = blueprint.slug;
 
+    let switchedFromCache = false;
     if (isNewBuilding) {
-      this.clearElementCache();
-      this.lastEmittedUsedSlotsSig = '';
-      this.lastBlueprintRef = null;
-      this.lastElementOverridesRef = null;
-      this.lastGroupsRef = null;
-      this.lastUserAddedRef = null;
-      this.lastMaterialOverridesRef = null;
-      this.lastPaletteRef = null;
-      this.lastDetailLevel = NaN;
-      this.lastSlotColorMask = '';
-      this.lastMergedElements = [];
-      this.lastEffectiveGroups = {};
-      this.lastElementMatOverrides = {};
-      this.lastAppliedBuildingDeform = null;
-      this.lastBuildingDeformBounds = null;
-      this.lastBuildingDeformActive = false;
-      this.materialLibrary.setBuildingDeform(null, null);
-      this.buildingRoot.userData.gpuBuildingDeform = null;
+      this.cancelPrewarm();
+      this.cancelShaderPrewarm();
+      if (this.deformAoTimerId !== null) {
+        clearTimeout(this.deformAoTimerId);
+        this.deformAoTimerId = null;
+      }
+      this.transformControls.detach();
+      this.transformHelper.visible = false;
+      this.hoveredElementId = null;
+      this.renderer.domElement.style.cursor = 'default';
+      this.clearBoxHelper('selection');
+      this.clearBoxHelper('hover');
+      this.elementWorldBoxes.clear();
+      this.hoverBoxesDirty = true;
+
+      this.buildingLoadGeneration++;
+      const hadPendingAsync = this.pendingAsyncAssets > 0;
+      this.pendingAsyncAssets = 0;
+      this.pendingAsyncLoadedElementIds.clear();
+      if (this.asyncAssetWaiters.length > 0) {
+        const waiters = this.asyncAssetWaiters.splice(0, this.asyncAssetWaiters.length);
+        for (let i = 0; i < waiters.length; i++) waiters[i]();
+      }
+
+      if (prevSlug) {
+        if (hadPendingAsync) {
+          // Do not cache an incomplete building whose GLBs are still loading
+          this.clearElementCache();
+          this.scene.remove(this.buildingRoot);
+          this.materialLibrary.dispose();
+        } else {
+          if (this.localLightsRig.group.parent === this.buildingRoot) {
+            this.buildingRoot.remove(this.localLightsRig.group);
+          }
+          this.scene.remove(this.buildingRoot);
+
+          if (this.buildingSceneCache.has(prevSlug)) {
+            this.buildingSceneCache.delete(prevSlug);
+          }
+          this.buildingSceneCache.set(prevSlug, {
+            slug: prevSlug,
+            buildingRoot: this.buildingRoot,
+            materialLibrary: this.materialLibrary,
+            activeElementGroups: this.activeElementGroups,
+            elementGroupCache: this.elementGroupCache,
+            elementCacheMeta: this.elementCacheMeta,
+            groupContainers: this.groupContainers,
+            baseElementsById: this.baseElementsById,
+            lastBlueprintRef: this.lastBlueprintRef,
+            lastElementOverridesRef: this.lastElementOverridesRef,
+            lastGroupsRef: this.lastGroupsRef,
+            lastUserAddedRef: this.lastUserAddedRef,
+            lastMaterialOverridesRef: this.lastMaterialOverridesRef,
+            lastPaletteRef: this.lastPaletteRef,
+            lastDetailLevel: this.lastDetailLevel,
+            lastSlotColorMask: this.lastSlotColorMask,
+            lastMergedElements: this.lastMergedElements,
+            lastEffectiveGroups: this.lastEffectiveGroups,
+            lastElementMatOverrides: this.lastElementMatOverrides,
+            lastMergedSlotOverrides: this.lastMergedSlotOverrides,
+            lastMergedPalette: this.lastMergedPalette,
+            lastAppliedBuildingDeform: this.lastAppliedBuildingDeform,
+            lastBuildingDeformBounds: this.lastBuildingDeformBounds,
+            lastBuildingDeformActive: this.lastBuildingDeformActive,
+            cachedBuildingBounds: this.cachedBuildingBounds,
+            cachedRotationInvariantBounds: this.cachedRotationInvariantBounds,
+            lastGroundExclusionBoxes: this.lastGroundExclusionBoxes,
+            lastGroundExclusionSig: this.lastGroundExclusionSig,
+            cachedIvySurfaceSoup: this.cachedIvySurfaceSoup,
+            ivySurfaceVersion: this.ivySurfaceVersion,
+            buildingRotationYDeg: this.buildingRotationYDeg,
+          });
+
+          while (this.buildingSceneCache.size > MAX_CACHED_BUILDINGS) {
+            const oldestKey = this.buildingSceneCache.keys().next().value;
+            if (oldestKey === undefined) break;
+            const evicted = this.buildingSceneCache.get(oldestKey);
+            this.buildingSceneCache.delete(oldestKey);
+            if (evicted) {
+              this.disposeCachedBuildingEntry(evicted);
+            }
+          }
+        }
+      } else {
+        this.clearElementCache();
+        this.scene.remove(this.buildingRoot);
+      }
+
+      const cachedTarget = this.buildingSceneCache.get(blueprint.slug);
+      if (cachedTarget) {
+        this.buildingSceneCache.delete(blueprint.slug);
+        switchedFromCache = true;
+
+        this.buildingRoot = cachedTarget.buildingRoot;
+        this.materialLibrary = cachedTarget.materialLibrary;
+        if (this.availableTexturesBySlug.has(blueprint.slug)) {
+          this.materialLibrary.setAvailableTextures(
+            blueprint.slug,
+            this.availableTexturesBySlug.get(blueprint.slug)!,
+          );
+        }
+        this.scene.add(this.buildingRoot);
+        this.buildingRoot.add(this.localLightsRig.group);
+
+        this.activeElementGroups = cachedTarget.activeElementGroups;
+        this.elementGroupCache = cachedTarget.elementGroupCache;
+        this.elementCacheMeta = cachedTarget.elementCacheMeta;
+        this.groupContainers = cachedTarget.groupContainers;
+        this.baseElementsById = cachedTarget.baseElementsById;
+
+        this.lastBlueprintRef = cachedTarget.lastBlueprintRef;
+        this.lastElementOverridesRef = cachedTarget.lastElementOverridesRef;
+        this.lastGroupsRef = cachedTarget.lastGroupsRef;
+        this.lastUserAddedRef = cachedTarget.lastUserAddedRef;
+        this.lastMaterialOverridesRef = cachedTarget.lastMaterialOverridesRef;
+        this.lastPaletteRef = cachedTarget.lastPaletteRef;
+        this.lastDetailLevel = cachedTarget.lastDetailLevel;
+        this.lastSlotColorMask = cachedTarget.lastSlotColorMask;
+        this.lastMergedElements = cachedTarget.lastMergedElements;
+        this.lastEffectiveGroups = cachedTarget.lastEffectiveGroups;
+        this.lastElementMatOverrides = cachedTarget.lastElementMatOverrides;
+        this.lastMergedSlotOverrides = cachedTarget.lastMergedSlotOverrides;
+        this.lastMergedPalette = cachedTarget.lastMergedPalette;
+        this.lastAppliedBuildingDeform = cachedTarget.lastBuildingDeformActive
+          ? null
+          : cachedTarget.lastAppliedBuildingDeform;
+        this.lastBuildingDeformBounds = cachedTarget.lastBuildingDeformBounds;
+        this.lastBuildingDeformActive = cachedTarget.lastBuildingDeformActive;
+        if (!cachedTarget.lastBuildingDeformActive) {
+          this.materialLibrary.setBuildingDeform(null, null);
+        }
+        this.cachedBuildingBounds = cachedTarget.cachedBuildingBounds;
+        this.cachedRotationInvariantBounds = cachedTarget.cachedRotationInvariantBounds;
+        this.lastGroundExclusionBoxes = cachedTarget.lastGroundExclusionBoxes;
+        this.lastGroundExclusionSig = cachedTarget.lastGroundExclusionSig;
+        this.cachedIvySurfaceSoup = cachedTarget.cachedIvySurfaceSoup;
+        this.ivySurfaceVersion = cachedTarget.ivySurfaceVersion;
+        this.buildingRotationYDeg = cachedTarget.buildingRotationYDeg;
+
+        // Re-collect VFX updaters & rebuild local lights for the restored building
+        this.vfxUpdaters = [];
+        for (const entry of this.activeElementGroups.values()) {
+          if (typeof entry.group.userData?.vfxUpdate === 'function' && entry.group.visible) {
+            this.vfxUpdaters.push(entry.group.userData.vfxUpdate as (timeSec: number) => void);
+          }
+        }
+        this.lastRenderedVfxFrame = -1;
+        this.rebuildLocalLights();
+        this.syncVfxPointLightPadding();
+        this.lastAppliedLighting = null;
+        this.lastEmittedUsedSlotsSig = '';
+        this.hoverBoxesDirty = true;
+        this.markShadowMapDirty();
+      } else {
+        if (prevSlug !== null) {
+          this.materialLibrary = this.createBuildingMaterialLibrary(blueprint.slug);
+        } else if (this.availableTexturesBySlug.has(blueprint.slug)) {
+          this.materialLibrary.setAvailableTextures(
+            blueprint.slug,
+            this.availableTexturesBySlug.get(blueprint.slug)!,
+          );
+        }
+        this.buildingRoot = new THREE.Group();
+        this.buildingRoot.name = 'building_root';
+        this.scene.add(this.buildingRoot);
+        this.buildingRoot.add(this.localLightsRig.group);
+
+        this.activeElementGroups = new Map();
+        this.elementGroupCache = new Map();
+        this.elementCacheMeta = new Map();
+        this.groupContainers = new Map();
+        this.baseElementsById = new Map();
+
+        this.lastEmittedUsedSlotsSig = '';
+        this.lastBlueprintRef = null;
+        this.lastElementOverridesRef = null;
+        this.lastGroupsRef = null;
+        this.lastUserAddedRef = null;
+        this.lastMaterialOverridesRef = null;
+        this.lastPaletteRef = null;
+        this.lastDetailLevel = NaN;
+        this.lastSlotColorMask = '';
+        this.lastMergedElements = [];
+        this.lastEffectiveGroups = {};
+        this.lastElementMatOverrides = {};
+        this.lastMergedSlotOverrides = {};
+        this.lastMergedPalette = { ...DEFAULT_PALETTE };
+        this.lastAppliedBuildingDeform = null;
+        this.lastBuildingDeformBounds = null;
+        this.lastBuildingDeformActive = false;
+        this.cachedBuildingBounds = null;
+        this.cachedRotationInvariantBounds = null;
+        this.lastGroundExclusionBoxes = [];
+        this.lastGroundExclusionSig = '';
+        this.cachedIvySurfaceSoup = null;
+        this.ivySurfaceVersion = 0;
+        this.vfxUpdaters = [];
+        this.lastRenderedVfxFrame = -1;
+        this.lastAppliedLighting = null;
+        this.buildingRotationYDeg = 0;
+        this.materialLibrary.setBuildingDeform(null, null);
+        this.buildingRoot.userData.gpuBuildingDeform = null;
+      }
     }
 
     const clampedDetail = Math.max(0, Math.min(100, studioState.detailLevel));
@@ -1657,9 +2132,10 @@ export class SceneManager {
       studioState.elementOverrides !== this.lastElementOverridesRef ||
       studioState.groups !== this.lastGroupsRef;
     let elementsStructureChanged =
-      isNewBuilding ||
-      blueprint !== this.lastBlueprintRef ||
-      studioState.userAddedElements !== this.lastUserAddedRef;
+      !switchedFromCache && isNewBuilding
+        ? true
+        : blueprint !== this.lastBlueprintRef ||
+          studioState.userAddedElements !== this.lastUserAddedRef;
     let materialOverridesOnlyChanged = false;
     if (!elementsStructureChanged && overridesOrGroupsRefChanged) {
       if (
@@ -1677,7 +2153,7 @@ export class SceneManager {
     }
     const detailChanged = clampedDetail !== this.lastDetailLevel;
     const materialsChanged =
-      isNewBuilding ||
+      (!switchedFromCache && isNewBuilding) ||
       elementsStructureChanged ||
       materialOverridesOnlyChanged ||
       blueprint.palette !== this.lastPaletteRef ||
@@ -1886,6 +2362,18 @@ export class SceneManager {
       this.cameraRig.setLocked(studioState.camera.locked);
       frameRectDirty = true;
     }
+    const unlockedCamSig =
+      studioState.camera.locked === false && studioState.camera.position
+        ? `${studioState.camera.position.join(',')}|${(studioState.camera.target ?? []).join(',')}|${studioState.camera.zoom ?? 1}`
+        : '';
+    if (unlockedCamSig && (unlockedCamSig !== this.lastUnlockedCameraSig || isNewBuilding)) {
+      this.cameraRig.setFrustumHeight(10);
+      this.cameraRig.applyState(studioState.camera);
+      this.lastUnlockedCameraSig = unlockedCamSig;
+      frameRectDirty = true;
+    } else if (!unlockedCamSig) {
+      this.lastUnlockedCameraSig = '';
+    }
 
     // Update footprint grid only if footprint dimensions changed
     const footprintKey = `${blueprint.footprint.width}x${blueprint.footprint.depth}`;
@@ -1907,15 +2395,18 @@ export class SceneManager {
       this.lastFootprintKey = footprintKey;
     }
 
-    // 5. Incremental Element Reconciler (SKIPPED COMPLETELY on material/lighting/rotation-only ticks!)
-    let geometryBoundsChanged = isNewBuilding;
-    let nonScatterGeometryChanged = isNewBuilding;
-    let handPaintAoDirty = isNewBuilding;
+    // 5. Incremental Element Reconciler (SKIPPED COMPLETELY on material/lighting/rotation-only ticks & warm cache hits!)
+    let geometryBoundsChanged = isNewBuilding && !switchedFromCache;
+    let nonScatterGeometryChanged = isNewBuilding && !switchedFromCache;
+    let handPaintAoDirty = isNewBuilding && !switchedFromCache;
     let selectedGroupSwapped = false;
     const dirtyAoElementIds = new Set<string>();
-    let fullAoRecompute = isNewBuilding;
+    let fullAoRecompute = isNewBuilding && !switchedFromCache;
 
     if (elementsStructureChanged || detailChanged || slotColorPresenceChanged) {
+      const loadGen = this.buildingLoadGeneration;
+      this.markAsyncAssetStart();
+      try {
       const elements = this.lastMergedElements;
       const liveIds = elementsStructureChanged ? new Set<string>() : null;
       const liveParamsSigById = elementsStructureChanged
@@ -2040,12 +2531,15 @@ export class SceneManager {
         }
       }
 
-      // Reconcile non-scatter elements first, then compute ground exclusion boxes, then foliage_scatter elements
+      // Reconcile solid building elements first, then foliage_scatter, then geometry-clinging ivy_scatter
       const nonScatterIndices: number[] = [];
       const scatterIndices: number[] = [];
+      const ivyIndices: number[] = [];
       for (let i = 0; i < elements.length; i++) {
         if (elements[i].type === 'foliage_scatter') {
           scatterIndices.push(i);
+        } else if (elements[i].type === 'ivy_scatter') {
+          ivyIndices.push(i);
         } else {
           nonScatterIndices.push(i);
         }
@@ -2053,7 +2547,7 @@ export class SceneManager {
 
       const reconcileElementAt = (idx: number) => {
         const el = elements[idx];
-        const isScatterEl = el.type === 'foliage_scatter';
+        const isScatterEl = el.type === 'foliage_scatter' || el.type === 'ivy_scatter';
         if (liveIds) liveIds.add(el.id);
 
         const visible =
@@ -2124,23 +2618,27 @@ export class SceneManager {
               el.type === 'foliage_scatter'
                 ? this.getScatterLocalExclusionBoxes(el)
                 : undefined,
+            ivySurfaceSoup:
+              el.type === 'ivy_scatter'
+                ? this.ensureIvySurfaceSoup(false)
+                : undefined,
+            ivyTargetToLocal:
+              el.type === 'ivy_scatter'
+                ? this.getIvyTargetToLocalMatrix(el)
+                : undefined,
             includeSubDetailNodes: true,
+            onAsyncAssetStart: () => {
+              if (this.disposed || loadGen !== this.buildingLoadGeneration) return;
+              this.markAsyncAssetStart();
+            },
             onAsyncAssetLoaded: () => {
-              if (this.disposed) return;
-              this.cachedBuildingBounds = null;
-              this.cachedRotationInvariantBounds = null;
-              applyBuildingHandPaintAO(this.buildingRoot, false, new Set([el.id]));
-              this.hoverBoxesDirty = true;
-              this.markShadowMapDirty();
-              if (this.currentStudioState) {
-                this.lightingRig.applyConfig(
-                  this.currentStudioState.lighting,
-                  this.getShadowBounds(),
-                );
-              }
-              this.refreshSelectionVisuals();
-              this.markViewportFrameDirty();
-              this.requestRender(1);
+              if (this.disposed || loadGen !== this.buildingLoadGeneration) return;
+              this.pendingAsyncLoadedElementIds.add(el.id);
+              this.finishAsyncAssetItem(loadGen);
+            },
+            onAsyncAssetFailed: () => {
+              if (this.disposed || loadGen !== this.buildingLoadGeneration) return;
+              this.finishAsyncAssetItem(loadGen);
             },
           });
           targetGroup.userData.subDetailNodes = collectSubDetailNodes(targetGroup);
@@ -2264,11 +2762,20 @@ export class SceneManager {
         }
       }
 
+      if (ivyIndices.length > 0) {
+        this.ensureIvySurfaceSoup(nonScatterGeometryChanged || isNewBuilding);
+        for (let i = 0; i < ivyIndices.length; i++) {
+          reconcileElementAt(ivyIndices[i]);
+        }
+      }
+
       if (elementsStructureChanged && liveIds && liveParamsSigById) {
         // Unmount removed elements
         for (const [elId, active] of this.activeElementGroups.entries()) {
           if (!liveIds.has(elId)) {
-            const wasScatter = active.group.userData?.elementType === 'foliage_scatter';
+            const wasScatter =
+              active.group.userData?.elementType === 'foliage_scatter' ||
+              active.group.userData?.elementType === 'ivy_scatter';
             active.group.parent?.remove(active.group);
             this.activeElementGroups.delete(elId);
             this.cachedBuildingBounds = null;
@@ -2310,6 +2817,9 @@ export class SceneManager {
       this.lastGroupsRef = studioState.groups;
       this.lastUserAddedRef = studioState.userAddedElements;
       this.lastDetailLevel = clampedDetail;
+      } finally {
+        this.finishAsyncAssetItem(loadGen);
+      }
     }
 
     if (this.forceTransformReconcile) {
@@ -2396,6 +2906,7 @@ export class SceneManager {
         false,
         !fullAoRecompute && dirtyAoElementIds.size > 0 ? dirtyAoElementIds : undefined,
       );
+      this.rebuildLocalLights();
       this.vfxUpdaters = [];
       for (const entry of this.activeElementGroups.values()) {
         if (typeof entry.group.userData?.vfxUpdate === 'function' && entry.group.visible) {
@@ -2442,7 +2953,7 @@ export class SceneManager {
       this.refreshHoverVisuals();
     }
 
-    if (geometryBoundsChanged) {
+    if (geometryBoundsChanged || switchedFromCache) {
       this.cachedRotationInvariantBounds = null;
       const b = this.getShadowBounds();
       this.materialLibrary.setBuildingHeight(Math.max(1.0, b.max.y - b.min.y));
@@ -2459,8 +2970,8 @@ export class SceneManager {
       }
     }
 
-    // Auto-fit locked camera cleanly when switching to a new building
-    if (isNewBuilding) {
+    // Auto-fit locked camera cleanly when switching to a new building (preserve explicit unlocked pose)
+    if (isNewBuilding && !(studioState.camera.locked === false && studioState.camera.position)) {
       this.cameraRig.resetToLocked(this.computeBuildingBounds(), 0.12);
       frameRectDirty = true;
     }
@@ -2473,7 +2984,147 @@ export class SceneManager {
       this.emitUsedMaterials();
     }
 
+    this.syncVfxPointLightPadding();
+
+    if (
+      isNewBuilding &&
+      this.shaderPrewarmStarted &&
+      this.shaderPrewarmIndex < 6
+    ) {
+      this.schedulePrewarmCommonShaders(1200);
+    }
+
     this.requestRender(1);
+  }
+
+  private syncVfxPointLightPadding(): void {
+    syncVfxPointLightPaddingPool(
+      this.buildingRoot,
+      this.localLightsRig.group,
+      this.vfxPaddingLights,
+    );
+  }
+
+  private cancelShaderPrewarm(): void {
+    this.shaderPrewarmGen++;
+    if (this.shaderPrewarmTimerId !== null) {
+      clearTimeout(this.shaderPrewarmTimerId);
+      this.shaderPrewarmTimerId = null;
+    }
+  }
+
+  private schedulePrewarmCommonShaders(delayMs: number): void {
+    if (this.disposed || this.shaderPrewarmIndex >= 6) return;
+    if (this.shaderPrewarmTimerId !== null) {
+      clearTimeout(this.shaderPrewarmTimerId);
+      this.shaderPrewarmTimerId = null;
+    }
+    const gen = this.shaderPrewarmGen;
+    this.shaderPrewarmTimerId = setTimeout(() => {
+      this.shaderPrewarmTimerId = null;
+      void this.prewarmCommonShaders(gen);
+    }, delayMs);
+  }
+
+  private async prewarmCommonShaders(gen: number): Promise<void> {
+    if (this.disposed || gen !== this.shaderPrewarmGen || this.shaderPrewarmIndex >= 6) {
+      return;
+    }
+    const rendererAny = this.renderer as unknown as {
+      compileAsync?: (
+        object: THREE.Object3D,
+        camera: THREE.Camera,
+        targetScene?: THREE.Scene,
+      ) => Promise<THREE.Object3D>;
+    };
+    if (typeof rendererAny.compileAsync !== 'function') return;
+
+    if (!this.prewarmMaterialLibrary) {
+      this.prewarmMaterialLibrary = new StylizedMaterialLibrary(
+        DEFAULT_PALETTE,
+        this.sharedTexturePool,
+      );
+    }
+    const prewarmLib = this.prewarmMaterialLibrary;
+    const stepIndex = this.shaderPrewarmIndex++;
+
+    const stepGroup = new THREE.Group();
+    stepGroup.name = `__shader_prewarm_${stepIndex}__`;
+    const boxGeo = new THREE.BoxGeometry(1, 1, 1);
+    const vcBoxGeo = new THREE.BoxGeometry(1, 1, 1);
+    const vcCount = vcBoxGeo.getAttribute('position').count;
+    vcBoxGeo.setAttribute(
+      'color',
+      new THREE.BufferAttribute(new Float32Array(vcCount * 3).fill(1), 3),
+    );
+
+    const ph = getPlaceholderPBRMaps();
+    const attachPlaceholderPbr = (mat: THREE.MeshStandardMaterial) => {
+      mat.map = ph.albedo;
+      mat.normalMap = ph.normal;
+      mat.roughnessMap = ph.roughness;
+      mat.aoMap = ph.ao;
+      mat.bumpMap = ph.bump;
+      mat.needsUpdate = true;
+    };
+
+    try {
+      let obj: THREE.Mesh | null = null;
+      if (stepIndex === 0) {
+        const mat = prewarmLib.getMaterial('wall');
+        attachPlaceholderPbr(mat);
+        obj = new THREE.Mesh(boxGeo, mat);
+      } else if (stepIndex === 1) {
+        const mat = prewarmLib.getMaterial('foliage', { doubleSided: true });
+        attachPlaceholderPbr(mat);
+        obj = new THREE.Mesh(boxGeo, mat);
+      } else if (stepIndex === 2) {
+        const mat = prewarmLib.getMaterial('stone', { vertexColors: true });
+        attachPlaceholderPbr(mat);
+        obj = new THREE.Mesh(vcBoxGeo, mat);
+      } else if (stepIndex === 3) {
+        const mat = prewarmLib.getMaterial('foliage', {
+          vertexColors: true,
+          alphaMap: getSharedLeafDabAlphaMap(),
+          alphaTest: 0.42,
+          doubleSided: true,
+        });
+        const inst = new THREE.InstancedMesh(vcBoxGeo, mat, 1);
+        inst.setMatrixAt(0, new THREE.Matrix4());
+        inst.instanceMatrix.needsUpdate = true;
+        obj = inst;
+      } else if (stepIndex === 4) {
+        const mat = prewarmLib.getMaterial('glass', {
+          transparent: true,
+          opacity: 0.75,
+        });
+        obj = new THREE.Mesh(boxGeo, mat);
+      } else if (stepIndex === 5) {
+        const mat = prewarmLib.getMaterial('crystal');
+        obj = new THREE.Mesh(boxGeo, mat);
+      }
+
+      if (obj) {
+        obj.receiveShadow = true;
+        obj.castShadow = true;
+        stepGroup.add(obj);
+        await rendererAny.compileAsync(
+          stepGroup,
+          this.cameraRig.camera,
+          this.scene,
+        );
+      }
+    } catch {
+      // Safe fallback for partial/mock WebGL contexts
+    } finally {
+      boxGeo.dispose();
+      vcBoxGeo.dispose();
+      stepGroup.clear();
+    }
+
+    if (!this.disposed && gen === this.shaderPrewarmGen && this.shaderPrewarmIndex < 6) {
+      this.schedulePrewarmCommonShaders(32);
+    }
   }
 
   public emitUsedMaterials(): void {
@@ -2520,6 +3171,76 @@ export class SceneManager {
     this.requestRender(1);
   }
 
+  private rebuildLocalLights(): void {
+    if (this.localLightsRig.group.parent !== this.buildingRoot) {
+      this.buildingRoot.add(this.localLightsRig.group);
+    }
+    this.localLightsRig.rebuildFromBuilding(this.buildingRoot);
+    const activeLighting =
+      this.lastAppliedLighting ?? this.currentStudioState?.lighting ?? DEFAULT_LIGHTING;
+    this.localLightsRig.setIntensityScale(activeLighting.localLightIntensity ?? 0);
+  }
+
+  private computeBuildingCameraDepthRange(): { depthNear: number; depthFar: number } {
+    const bounds = this.computeBuildingBounds();
+    if (bounds.isEmpty()) {
+      return { depthNear: 0.32, depthFar: 0.68 };
+    }
+    const cam = this.cameraRig.camera;
+    cam.updateMatrixWorld();
+    const corner = new THREE.Vector3();
+    let minZ = Infinity;
+    let maxZ = -Infinity;
+    for (let ix = 0; ix < 2; ix++) {
+      for (let iy = 0; iy < 2; iy++) {
+        for (let iz = 0; iz < 2; iz++) {
+          corner.set(
+            ix === 0 ? bounds.min.x : bounds.max.x,
+            iy === 0 ? bounds.min.y : bounds.max.y,
+            iz === 0 ? bounds.min.z : bounds.max.z,
+          );
+          corner.project(cam);
+          const d = corner.z * 0.5 + 0.5;
+          if (Number.isFinite(d)) {
+            if (d < minZ) minZ = d;
+            if (d > maxZ) maxZ = d;
+          }
+        }
+      }
+    }
+    if (!Number.isFinite(minZ) || !Number.isFinite(maxZ) || maxZ - minZ < 1e-4) {
+      return { depthNear: 0.32, depthFar: 0.68 };
+    }
+    return {
+      depthNear: Math.max(0.01, Math.min(0.95, minZ)),
+      depthFar: Math.max(minZ + 0.01, Math.min(0.99, maxZ)),
+    };
+  }
+
+  private syncIllustrationPass(
+    lighting: Partial<LightingConfig> | undefined,
+    isExport: boolean,
+  ): void {
+    const sunDir = computeSunPosition(
+      lighting?.sunAzimuth ?? DEFAULT_LIGHTING.sunAzimuth,
+      lighting?.sunElevation ?? DEFAULT_LIGHTING.sunElevation,
+      1.0,
+    ).normalize();
+    const { depthNear, depthFar } = this.computeBuildingCameraDepthRange();
+    this.illustrationPass.setParams({
+      inkOutlineStrength: lighting?.inkOutlineStrength ?? 0,
+      inkOutlineColor: lighting?.inkOutlineColor ?? DEFAULT_LIGHTING.inkOutlineColor,
+      ssgiBounceStrength: lighting?.ssgiBounceStrength ?? 0,
+      atmosphereStrength: lighting?.atmosphereStrength ?? 0,
+      atmosphereColor: lighting?.atmosphereColor ?? DEFAULT_LIGHTING.atmosphereColor,
+      sunDirectionWorld: sunDir,
+      depthNear,
+      depthFar,
+      aoDebugMode: this.aoDebugMode,
+      isExport,
+    });
+  }
+
   private applyLightingAndAO(lighting: LightingConfig, bounds: THREE.Box3): void {
     this.renderer.toneMappingExposure = lighting.exposure;
     this.n8aoPass.configuration.aoRadius = lighting.aoRadius;
@@ -2539,7 +3260,11 @@ export class SceneManager {
       lighting.kuwaharaStrength ?? 0,
       lighting.kuwaharaRadius ?? 3,
       this.aoDebugMode,
+      false,
+      lighting.brushEdgeBreakup ?? 0,
     );
+    this.syncIllustrationPass(lighting, false);
+    this.localLightsRig.setIntensityScale(lighting.localLightIntensity ?? 0);
     this.bloomPass.setParams(
       lighting.bloomEnabled ?? true,
       lighting.bloomStrength ?? DEFAULT_LIGHTING.bloomStrength,
@@ -2578,7 +3303,10 @@ export class SceneManager {
       activeLighting?.kuwaharaStrength ?? 0,
       activeLighting?.kuwaharaRadius ?? 3,
       this.aoDebugMode,
+      false,
+      activeLighting?.brushEdgeBreakup ?? 0,
     );
+    this.syncIllustrationPass(activeLighting, false);
     this.bloomPass.setParams(
       activeLighting?.bloomEnabled ?? DEFAULT_LIGHTING.bloomEnabled,
       activeLighting?.bloomStrength ?? DEFAULT_LIGHTING.bloomStrength,
@@ -3196,7 +3924,9 @@ export class SceneManager {
       activeLighting.kuwaharaRadius ?? 3,
       this.aoDebugMode,
       true,
+      activeLighting.brushEdgeBreakup ?? 0,
     );
+    this.syncIllustrationPass(activeLighting, true);
     this.bloomPass.setParams(
       activeLighting.bloomEnabled ?? DEFAULT_LIGHTING.bloomEnabled,
       activeLighting.bloomStrength ?? DEFAULT_LIGHTING.bloomStrength,
@@ -3238,7 +3968,9 @@ export class SceneManager {
         activeLighting.kuwaharaRadius ?? 3,
         this.aoDebugMode,
         false,
+        activeLighting.brushEdgeBreakup ?? 0,
       );
+      this.syncIllustrationPass(activeLighting, false);
       this.bloomPass.setParams(
         activeLighting.bloomEnabled ?? DEFAULT_LIGHTING.bloomEnabled,
         activeLighting.bloomStrength ?? DEFAULT_LIGHTING.bloomStrength,
@@ -3588,8 +4320,92 @@ export class SceneManager {
     }
   };
 
+  private markAsyncAssetStart(): void {
+    this.pendingAsyncAssets++;
+  }
+
+  private finishAsyncAssetItem(loadGen: number): void {
+    if (this.disposed || loadGen !== this.buildingLoadGeneration) return;
+    if (this.pendingAsyncAssets > 1) {
+      this.pendingAsyncAssets--;
+      return;
+    }
+    // Keep pendingAsyncAssets > 0 while running the single coalesced finalization pass
+    // so waitUntilReady() never resolves before AO, ivy, local lights, and shadows settle.
+    try {
+      if (this.pendingAsyncLoadedElementIds.size > 0) {
+        const dirtyIds = new Set(this.pendingAsyncLoadedElementIds);
+        this.pendingAsyncLoadedElementIds.clear();
+        this.cachedBuildingBounds = null;
+        this.cachedRotationInvariantBounds = null;
+        this.cachedIvySurfaceSoup = null;
+        applyBuildingHandPaintAO(this.buildingRoot, false, dirtyIds);
+        this.rebuildActiveIvyElements();
+        this.rebuildLocalLights();
+        this.vfxUpdaters = [];
+        for (const entry of this.activeElementGroups.values()) {
+          if (typeof entry.group.userData?.vfxUpdate === 'function' && entry.group.visible) {
+            this.vfxUpdaters.push(entry.group.userData.vfxUpdate as (timeSec: number) => void);
+          }
+        }
+        this.hoverBoxesDirty = true;
+        this.markShadowMapDirty();
+        const shadowBounds = this.getShadowBounds();
+        this.materialLibrary.setBuildingHeight(
+          Math.max(1.0, shadowBounds.max.y - shadowBounds.min.y),
+        );
+        if (this.currentBlueprint && this.currentStudioState) {
+          const mergedLighting = resolveMergedLighting(
+            this.currentBlueprint,
+            this.currentStudioState.lighting,
+          );
+          this.lightingRig.applyConfig(mergedLighting, shadowBounds);
+        }
+        this.emitUsedMaterials();
+        this.syncVfxPointLightPadding();
+        this.refreshSelectionVisuals();
+        this.markViewportFrameDirty();
+        this.requestRender(1);
+      }
+    } finally {
+      this.markAsyncAssetDone();
+    }
+  }
+
+  private markAsyncAssetDone(): void {
+    this.pendingAsyncAssets = Math.max(0, this.pendingAsyncAssets - 1);
+    if (this.pendingAsyncAssets === 0 && this.asyncAssetWaiters.length > 0) {
+      const waiters = this.asyncAssetWaiters.splice(0, this.asyncAssetWaiters.length);
+      for (let i = 0; i < waiters.length; i++) {
+        waiters[i]();
+      }
+    }
+  }
+
+  private waitForPendingAsyncAssets(timeoutMs: number = 10_000): Promise<void> {
+    if (this.pendingAsyncAssets === 0 || this.disposed) {
+      return Promise.resolve();
+    }
+    return new Promise<void>((resolve) => {
+      let settled = false;
+      const done = () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve();
+      };
+      const timer = setTimeout(done, Math.max(50, timeoutMs));
+      this.asyncAssetWaiters.push(done);
+    });
+  }
+
   public async waitUntilReady(timeoutMs: number = 10_000): Promise<void> {
     if (this.disposed) return;
+    await Promise.all([
+      this.materialLibrary.waitForPendingTextures(timeoutMs),
+      this.waitForPendingAsyncAssets(timeoutMs),
+    ]);
+    // Flush any textures triggered after an async GLB finished mapping onto material slots
     await this.materialLibrary.waitForPendingTextures(timeoutMs);
     if (this.deformAoTimerId !== null) {
       clearTimeout(this.deformAoTimerId);
@@ -3608,8 +4424,18 @@ export class SceneManager {
   public dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.pendingAsyncAssets = 0;
+    if (this.asyncAssetWaiters.length > 0) {
+      const waiters = this.asyncAssetWaiters.splice(0, this.asyncAssetWaiters.length);
+      for (let i = 0; i < waiters.length; i++) waiters[i]();
+    }
 
     this.cancelPrewarm();
+    this.cancelShaderPrewarm();
+    if (this.prewarmMaterialLibrary) {
+      this.prewarmMaterialLibrary.dispose();
+      this.prewarmMaterialLibrary = null;
+    }
     if (this.deformAoTimerId !== null) {
       clearTimeout(this.deformAoTimerId);
       this.deformAoTimerId = null;
@@ -3654,6 +4480,10 @@ export class SceneManager {
     this.scene.remove(this.transformHelper);
 
     this.clearElementCache();
+    for (const cached of this.buildingSceneCache.values()) {
+      this.disposeCachedBuildingEntry(cached);
+    }
+    this.buildingSceneCache.clear();
     this.hoverOverlayMaterial.dispose();
     this.scene.remove(this.buildingRoot);
 
@@ -3666,10 +4496,22 @@ export class SceneManager {
     }
 
     this.lightingRig.dispose();
+    this.localLightsRig.dispose();
+    for (let i = 0; i < this.vfxPaddingLights.length; i++) {
+      const pad = this.vfxPaddingLights[i];
+      pad.visible = false;
+      this.scene.remove(pad);
+      if (typeof pad.dispose === 'function') {
+        pad.dispose();
+      }
+    }
+    this.vfxPaddingLights.length = 0;
     this.materialLibrary.dispose();
+    disposeSharedTexturePool(this.sharedTexturePool);
     this.cameraRig.dispose();
     this.n8aoPass.dispose();
     this.painterlyPass.dispose();
+    this.illustrationPass.dispose();
     this.bloomPass.dispose();
     this.outputPass.dispose();
     this.composer.dispose();

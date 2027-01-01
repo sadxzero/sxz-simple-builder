@@ -1,3 +1,4 @@
+import fsSync from 'node:fs';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -5,9 +6,13 @@ import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import {
   BuildingBlueprintSchema,
+  CustomTextureConfigSchema,
+  DEFAULT_LIGHTING,
   DEFAULT_PALETTE,
   StudioStateSchema,
 } from '../src/types/blueprint';
+import { LocalLightsRig, MAX_LOCAL_LIGHTS } from '../src/engine/LocalLightsRig';
+import { LightingRig } from '../src/engine/LightingRig';
 import { mergeGeometriesSafe } from '../src/engine/geometry/bevelUtils';
 import { mergeBlueprintWithStudioState } from '../src/engine/stateMerge';
 import { buildElementObject, disposeObject3D } from '../src/engine/geometry';
@@ -17,15 +22,21 @@ import {
   getSharedNoiseLUT,
 } from '../src/engine/StylizedMaterials';
 import {
+  MAX_VFX_POINT_LIGHTS,
   didElementStructureChange,
   pickHoveredElementTwoPhase,
+  syncVfxPointLightPaddingPool,
 } from '../src/engine/SceneManager';
 import { PainterlyPostPass } from '../src/engine/PainterlyPostPass';
 import {
   applyBuildingHandPaintAO,
   HAND_PAINT_AO_ATTRIBUTE,
 } from '../src/engine/HandPaintAO';
-import { computeBasePBRAsync } from '../src/engine/TexturePBRGenerator';
+import {
+  buildPBRTexturesFromSiblingMaps,
+  computeBasePBRAsync,
+} from '../src/engine/TexturePBRGenerator';
+import { createStudioStore } from '../src/store/studioStore';
 import { BuildingStorage } from '../server/storage';
 import { createBridgeServer } from '../server/index';
 
@@ -268,7 +279,7 @@ describe('Phase 1 Performance Architecture', () => {
 
     const pass = new PainterlyPostPass(640, 480);
     expect(pass.fragmentShader).toContain('tapScale');
-    expect(pass.fragmentShader).toContain('for ( int iy = -3; iy <= 3; iy++ )');
+    expect(pass.fragmentShader).toContain('for ( int iy = 0; iy <= 5; iy++ )');
     pass.dispose();
   });
 
@@ -429,3 +440,625 @@ describe('Phase 1 Performance Architecture', () => {
     }
   });
 });
+
+describe('R4 — Model-Loading & Switching Optimization', () => {
+  it('caches BuildingStorage.getBuilding blueprint/state by mtime, returns fresh textures/assets/referenceUrl, and invalidates on write', async () => {
+    const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'bldg-r4-storage-'));
+    try {
+      const storage = new BuildingStorage(tmpDir);
+      await storage.saveBlueprint({
+        slug: 'keep-alpha',
+        name: 'Keep Alpha',
+        footprint: { width: 4, depth: 4 },
+        elements: [
+          { id: 'e1', name: 'Base', type: 'masonry_base', category: 'structure', position: [0, 0, 0] },
+        ],
+      });
+
+      const first = await storage.getBuilding('keep-alpha');
+      expect(first.blueprint.name).toBe('Keep Alpha');
+      expect(first.textures).toEqual([]);
+
+      const readSpy = vi.spyOn(fs, 'readFile');
+      const second = await storage.getBuilding('keep-alpha');
+      expect(second.blueprint.name).toBe('Keep Alpha');
+      // Cache hit avoids re-reading blueprint.json / studio-state.json
+      expect(readSpy.mock.calls.length).toBe(0);
+
+      // Write a new texture file directly to disk -> getBuilding must report fresh textures while keeping blueprint cached
+      const texDir = storage.getTexturesDir('keep-alpha');
+      await fs.mkdir(texDir, { recursive: true });
+      await fs.writeFile(path.join(texDir, 'brick_wall.png'), Buffer.from([137, 80, 78, 71]));
+      const third = await storage.getBuilding('keep-alpha');
+      expect(third.textures).toEqual(['brick_wall.png']);
+      expect(readSpy.mock.calls.length).toBe(0);
+      readSpy.mockRestore();
+
+      // saveStudioState invalidates cache immediately
+      await storage.saveStudioState('keep-alpha', {
+        ...first.studioState,
+        detailLevel: 55,
+      });
+      const afterStateWrite = await storage.getBuilding('keep-alpha');
+      expect(afterStateWrite.studioState.detailLevel).toBe(55);
+
+      // patchElements invalidates cache immediately
+      await storage.patchElements('keep-alpha', [
+        { op: 'update', id: 'e1', patch: { name: 'Updated Base' } },
+      ]);
+      const afterPatch = await storage.getBuilding('keep-alpha');
+      expect(afterPatch.blueprint.elements[0].name).toBe('Updated Base');
+
+      // saveBlueprint invalidates cache immediately
+      await storage.saveBlueprint({
+        ...afterPatch.blueprint,
+        name: 'Keep Alpha Renamed',
+      });
+      const afterBpSave = await storage.getBuilding('keep-alpha');
+      expect(afterBpSave.blueprint.name).toBe('Keep Alpha Renamed');
+    } finally {
+      await fs.rm(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it('skips _normal/_orm probes ONLY when scoped to a building manifest lacking them (0 wasted 404s)', async () => {
+    const requestedUrls: string[] = [];
+    const origImage = globalThis.Image;
+    const origDocument = globalThis.document;
+    const origImageData = (globalThis as Record<string, unknown>).ImageData;
+    const px = new Uint8ClampedArray(4 * 4 * 4).fill(180);
+
+    class MockImageData {
+      width: number;
+      height: number;
+      data: Uint8ClampedArray;
+      constructor(dataOrW: Uint8ClampedArray | number, wOrH: number, hOpt?: number) {
+        if (typeof dataOrW === 'number') {
+          this.width = dataOrW;
+          this.height = wOrH;
+          this.data = new Uint8ClampedArray(dataOrW * wOrH * 4);
+        } else {
+          this.data = dataOrW;
+          this.width = wOrH;
+          this.height = hOpt ?? wOrH;
+        }
+      }
+    }
+
+    (globalThis as Record<string, unknown>).ImageData = MockImageData;
+    (globalThis as unknown as { document: { createElement: () => unknown } }).document = {
+      createElement: () => ({
+        width: 4,
+        height: 4,
+        getContext: () => ({
+          drawImage() {},
+          getImageData: () => ({ width: 4, height: 4, data: px }),
+          createImageData: (cw: number, ch: number) => new MockImageData(cw, ch),
+          putImageData() {},
+        }),
+        toDataURL: () => 'data:image/png;base64,MOCK',
+      }),
+    };
+
+    class MockImage {
+      crossOrigin: string | null = null;
+      naturalWidth = 4;
+      naturalHeight = 4;
+      width = 4;
+      height = 4;
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      private _src = '';
+      set src(val: string) {
+        this._src = val;
+        requestedUrls.push(val);
+        queueMicrotask(() => {
+          if (val.includes('_normal.png') || val.includes('_orm.png')) {
+            this.onerror?.();
+          } else {
+            this.onload?.();
+          }
+        });
+      }
+      get src() {
+        return this._src;
+      }
+    }
+    (globalThis as unknown as { Image: typeof MockImage }).Image = MockImage;
+
+    try {
+      const lib = new StylizedMaterialLibrary(DEFAULT_PALETTE);
+      lib.setAvailableTextures('sculta-keep', ['cobble.png']);
+
+      // 1. Scoped manifest lacks cobble_normal.png / cobble_orm.png -> 0 sibling probes
+      lib.getMaterial('stone', {
+        elementKey: 'el-1',
+        customMaterial: {
+          pbrLayer: {
+            enabled: true,
+            texture: CustomTextureConfigSchema.parse({
+              url: '/api/buildings/sculta-keep/textures/cobble.png',
+            }),
+          },
+        },
+      });
+      await lib.waitForPendingTextures();
+      expect(requestedUrls).toEqual(['/api/buildings/sculta-keep/textures/cobble.png']);
+
+      // 2. Cross-building URL must still probe sibling maps normally
+      requestedUrls.length = 0;
+      lib.getMaterial('wall', {
+        elementKey: 'el-2',
+        customMaterial: {
+          pbrLayer: {
+            enabled: true,
+            texture: CustomTextureConfigSchema.parse({
+              url: '/api/buildings/other-keep/textures/brick.png',
+            }),
+          },
+        },
+      });
+      await lib.waitForPendingTextures();
+      expect(requestedUrls).toContain('/api/buildings/other-keep/textures/brick.png');
+      expect(requestedUrls).toContain('/api/buildings/other-keep/textures/brick_normal.png');
+      expect(requestedUrls).toContain('/api/buildings/other-keep/textures/brick_orm.png');
+
+      // 3. Same building, file absent from manifest (e.g. newly dropped via Chokidar) -> probes normally
+      requestedUrls.length = 0;
+      lib.getMaterial('roof', {
+        elementKey: 'el-3',
+        customMaterial: {
+          pbrLayer: {
+            enabled: true,
+            texture: CustomTextureConfigSchema.parse({
+              url: '/api/buildings/sculta-keep/textures/slate.png',
+            }),
+          },
+        },
+      });
+      await lib.waitForPendingTextures();
+      expect(requestedUrls).toContain('/api/buildings/sculta-keep/textures/slate.png');
+      expect(requestedUrls).toContain('/api/buildings/sculta-keep/textures/slate_normal.png');
+      expect(requestedUrls).toContain('/api/buildings/sculta-keep/textures/slate_orm.png');
+
+      lib.dispose();
+    } finally {
+      (globalThis as unknown as { Image: typeof Image }).Image = origImage;
+      (globalThis as unknown as { document: Document }).document = origDocument;
+      (globalThis as Record<string, unknown>).ImageData = origImageData;
+    }
+  });
+
+  it('defers toDataURL preview generation when generatePreviews=false and preserves _orm B-channel -> bumpMap', () => {
+    const origDocument = globalThis.document;
+    const origImageData = (globalThis as Record<string, unknown>).ImageData;
+    const toDataUrlCalls: string[] = [];
+    const w = 4;
+    const h = 4;
+    const ormPixels = new Uint8ClampedArray(w * h * 4);
+    for (let i = 0; i < w * h; i++) {
+      ormPixels[i * 4] = 200; // R = AO
+      ormPixels[i * 4 + 1] = 140; // G = Roughness
+      ormPixels[i * 4 + 2] = 90; // B = Height -> bumpMap
+      ormPixels[i * 4 + 3] = 255;
+    }
+
+    class MockImageData {
+      width: number;
+      height: number;
+      data: Uint8ClampedArray;
+      constructor(dataOrW: Uint8ClampedArray | number, wOrH: number, hOpt?: number) {
+        if (typeof dataOrW === 'number') {
+          this.width = dataOrW;
+          this.height = wOrH;
+          this.data = new Uint8ClampedArray(dataOrW * wOrH * 4);
+        } else {
+          this.data = dataOrW;
+          this.width = wOrH;
+          this.height = hOpt ?? wOrH;
+        }
+      }
+    }
+    (globalThis as Record<string, unknown>).ImageData = MockImageData;
+
+    const createMockCanvas = () => {
+      let currentW = w;
+      let currentH = h;
+      const buf = new Uint8ClampedArray(w * h * 4);
+      const canvasObj = {
+        get width() {
+          return currentW;
+        },
+        set width(v: number) {
+          currentW = v;
+        },
+        get height() {
+          return currentH;
+        },
+        set height(v: number) {
+          currentH = v;
+        },
+        getContext() {
+          return {
+            drawImage() {},
+            getImageData: () => ({ width: currentW, height: currentH, data: ormPixels }),
+            createImageData: (cw: number, ch: number) => new MockImageData(cw, ch),
+            putImageData(imgData: { data: Uint8ClampedArray }) {
+              buf.set(imgData.data.subarray(0, buf.length));
+            },
+          };
+        },
+        toDataURL(mime: string) {
+          toDataUrlCalls.push(mime);
+          return 'data:image/png;base64,MOCK';
+        },
+        _buf: buf,
+      };
+      return canvasObj;
+    };
+
+    (globalThis as unknown as { document: { createElement: (tag: string) => unknown } }).document = {
+      createElement: () => createMockCanvas(),
+    };
+
+    try {
+      const normalImg = { width: w, height: h, naturalWidth: w, naturalHeight: h } as HTMLImageElement;
+      const ormImg = { width: w, height: h, naturalWidth: w, naturalHeight: h } as HTMLImageElement;
+
+      const bundle = buildPBRTexturesFromSiblingMaps(normalImg, ormImg, {
+        normalStrength: 1.5,
+        normalInvertY: false,
+        roughnessLevel: 0.8,
+        roughnessContrast: 1.0,
+        aoStrength: 1.0,
+        generatePreviews: false,
+      });
+
+      // Zero toDataURL calls during initial load!
+      expect(toDataUrlCalls).toHaveLength(0);
+      expect(bundle.previewDataUrls.normal).toBe('');
+      expect(bundle.previewDataUrls.roughness).toBe('');
+      expect(bundle.previewDataUrls.ao).toBe('');
+      expect(bundle.previewDataUrls.height).toBe('');
+
+      // Height channel from _orm.png B-channel preserved into bumpMap & cachedBase.baseHeightData
+      expect(bundle.bumpMap).toBeDefined();
+      expect(bundle.cachedBase.baseHeightData[0]).toBe(90);
+      expect(bundle.cachedBase.baseHeightData[1]).toBe(90);
+      expect(bundle.cachedBase.baseHeightData[2]).toBe(90);
+      expect(bundle.cachedBase.baseAoData[0]).toBe(200);
+
+      // Lazy ensurePreviewDataUrls populates all 4 preview URLs on demand
+      const previews = bundle.ensurePreviewDataUrls();
+      expect(toDataUrlCalls.length).toBe(4);
+      expect(previews.normal).toBe('data:image/png;base64,MOCK');
+      expect(previews.roughness).toBe('data:image/png;base64,MOCK');
+      expect(previews.ao).toBe('data:image/png;base64,MOCK');
+      expect(previews.height).toBe('data:image/png;base64,MOCK');
+
+      bundle.normalMap.dispose();
+      bundle.roughnessMap.dispose();
+      bundle.aoMap.dispose();
+      bundle.bumpMap.dispose();
+    } finally {
+      (globalThis as unknown as { document: Document }).document = origDocument;
+      (globalThis as Record<string, unknown>).ImageData = origImageData;
+    }
+  });
+
+  it('disposeObject3D preserves sharedCachedGeometry buffers while disposing non-shared geometries', () => {
+    const group = new THREE.Group();
+    const sharedGeo = new THREE.BoxGeometry(1, 1, 1);
+    sharedGeo.userData.sharedCachedGeometry = true;
+    const ownedGeo = new THREE.BoxGeometry(1, 1, 1);
+
+    const sharedSpy = vi.spyOn(sharedGeo, 'dispose');
+    const ownedSpy = vi.spyOn(ownedGeo, 'dispose');
+
+    group.add(new THREE.Mesh(sharedGeo), new THREE.Mesh(ownedGeo));
+    disposeObject3D(group);
+
+    expect(sharedSpy).toHaveBeenCalledTimes(0);
+    expect(ownedSpy).toHaveBeenCalledTimes(1);
+    sharedGeo.dispose();
+  });
+
+  it('preserves SceneManager LRU cache + waitUntilReady batching contracts and invalidates studioStore cache on inactive-slug WS updates', async () => {
+    // Verify SceneManager LRU restore & coalesced GLB batch finalization source invariants
+    const smSrc = fsSync.readFileSync(
+      path.join(path.resolve(import.meta.dirname, '..'), 'src/engine/SceneManager.ts'),
+      'utf8',
+    );
+    expect(smSrc).toContain('MAX_CACHED_BUILDINGS');
+    expect(smSrc).toContain('buildingSceneCache');
+    expect(smSrc).toContain('buildingLoadGeneration');
+    expect(smSrc).toContain('finishAsyncAssetItem');
+
+    // Verify studioStore caches buildings in memory and invalidates inactive slugs on WS blueprint_updated / studio_state_updated
+    const origFetch = globalThis.fetch;
+    const origWebSocket = globalThis.WebSocket;
+    const origWindow = (globalThis as Record<string, unknown>).window;
+
+    const makeBp = (slug: string, name: string) =>
+      BuildingBlueprintSchema.parse({
+        slug,
+        name,
+        footprint: { width: 4, depth: 4 },
+        elements: [{ id: 'e1', name: 'Wall', type: 'facade_wall' }],
+      });
+
+    let bpA = makeBp('alpha-keep', 'Alpha Keep v1');
+    const bpB = makeBp('beta-keep', 'Beta Keep');
+    const fetchedUrls: string[] = [];
+
+    class MockWebSocket {
+      static OPEN = 1;
+      readyState = 1;
+      onopen: (() => void) | null = null;
+      onmessage: ((ev: { data: string }) => void) | null = null;
+      onclose: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      send() {}
+      close() {}
+      constructor(_url: string) {
+        MockWebSocket.latest = this;
+        queueMicrotask(() => this.onopen?.());
+      }
+      static latest: MockWebSocket | null = null;
+    }
+
+    (globalThis as unknown as { WebSocket: typeof MockWebSocket }).WebSocket = MockWebSocket;
+    (globalThis as Record<string, unknown>).window = {
+      location: { protocol: 'http:', host: '127.0.0.1:4174' },
+      localStorage: { getItem: () => null, setItem: () => {} },
+    };
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      fetchedUrls.push(url);
+      if (url === '/api/bootstrap') {
+        return new Response(
+          JSON.stringify({
+            status: { ok: true, connectedClients: 1, activeSlug: 'alpha-keep', bridgeUrl: '', mcpCommand: '' },
+            buildings: [
+              { slug: 'alpha-keep', name: bpA.name, footprint: bpA.footprint, elementCount: 1 },
+              { slug: 'beta-keep', name: bpB.name, footprint: bpB.footprint, elementCount: 1 },
+            ],
+            activeBuilding: { blueprint: bpA, studioState: null, textures: [], assets: [], referenceUrl: null },
+          }),
+          { status: 200 },
+        );
+      }
+      if (url === '/api/buildings') {
+        return new Response(
+          JSON.stringify({
+            buildings: [
+              { slug: 'alpha-keep', name: bpA.name, footprint: bpA.footprint, elementCount: 1 },
+              { slug: 'beta-keep', name: bpB.name, footprint: bpB.footprint, elementCount: 1 },
+            ],
+          }),
+          { status: 200 },
+        );
+      }
+      if (url === '/api/buildings/alpha-keep') {
+        return new Response(
+          JSON.stringify({ blueprint: bpA, studioState: null, textures: [], assets: [], referenceUrl: null }),
+          { status: 200 },
+        );
+      }
+      if (url === '/api/buildings/beta-keep') {
+        return new Response(
+          JSON.stringify({ blueprint: bpB, studioState: null, textures: [], assets: [], referenceUrl: null }),
+          { status: 200 },
+        );
+      }
+      return new Response('{}', { status: 404 });
+    }) as typeof fetch;
+
+    const store = createStudioStore();
+    try {
+      await store.getState().initBridge();
+      expect(store.getState().activeSlug).toBe('alpha-keep');
+
+      // Switch to beta-keep (populates cache for beta-keep), then back to alpha-keep (cache hit -> 0 fetch!)
+      await store.getState().loadBuilding('beta-keep');
+      expect(store.getState().activeSlug).toBe('beta-keep');
+
+      fetchedUrls.length = 0;
+      await store.getState().loadBuilding('alpha-keep');
+      expect(store.getState().activeSlug).toBe('alpha-keep');
+      expect(fetchedUrls).not.toContain('/api/buildings/alpha-keep');
+
+      // Switch to beta-keep so alpha-keep is INACTIVE, then emit WS blueprint_updated for alpha-keep
+      await store.getState().loadBuilding('beta-keep');
+      bpA = makeBp('alpha-keep', 'Alpha Keep v2');
+      MockWebSocket.latest?.onmessage?.({
+        data: JSON.stringify({
+          type: 'blueprint_updated',
+          slug: 'alpha-keep',
+          blueprint: bpA,
+          studioState: null,
+        }),
+      });
+
+      // Switching back to alpha-keep MUST re-fetch because inactive slug cache was invalidated
+      fetchedUrls.length = 0;
+      await store.getState().loadBuilding('alpha-keep');
+      expect(fetchedUrls).toContain('/api/buildings/alpha-keep');
+      expect(store.getState().blueprint?.name).toBe('Alpha Keep v2');
+    } finally {
+      store.getState().disposeBridge();
+      globalThis.fetch = origFetch;
+      (globalThis as unknown as { WebSocket: typeof WebSocket }).WebSocket = origWebSocket;
+      (globalThis as Record<string, unknown>).window = origWindow;
+    }
+  });
+
+  it('keeps LocalLightsRig group/lights visible=true across 0, 2, 5 anchors and scale 0, and avoids ShadowMaterial.needsUpdate in LightingRig.applyConfig', () => {
+    const rig = new LocalLightsRig();
+    const lights = rig.group.children.filter(
+      (c): c is THREE.PointLight => c instanceof THREE.PointLight,
+    );
+    expect(lights).toHaveLength(MAX_LOCAL_LIGHTS);
+
+    const checkAllVisible = () => {
+      expect(rig.group.visible).toBe(true);
+      for (const l of lights) {
+        expect(l.visible).toBe(true);
+      }
+    };
+
+    // 0 anchors
+    const root0 = new THREE.Group();
+    root0.add(new THREE.Mesh(new THREE.BoxGeometry(4, 3, 4), new THREE.MeshStandardMaterial()));
+    expect(rig.rebuildFromBuilding(root0)).toBe(0);
+    checkAllVisible();
+    for (const l of lights) expect(l.intensity).toBe(0);
+
+    // 2 anchors
+    const makeGlassScene = (count: number) => {
+      const root = new THREE.Group();
+      root.add(new THREE.Mesh(new THREE.BoxGeometry(8, 6, 8), new THREE.MeshStandardMaterial()));
+      const mat = new THREE.MeshStandardMaterial({
+        color: '#ffd257',
+        emissive: '#ffd257',
+        emissiveIntensity: 0.9,
+      });
+      mat.userData.materialSlot = 'glass';
+      for (let i = 0; i < count; i++) {
+        const win = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.8, 0.1), mat);
+        win.position.set(-4 + i * 2.2, 2, 4);
+        root.add(win);
+      }
+      return root;
+    };
+
+    const root2 = makeGlassScene(2);
+    expect(rig.rebuildFromBuilding(root2)).toBe(2);
+    checkAllVisible();
+    expect(lights.filter((l) => l.intensity > 0)).toHaveLength(2);
+
+    // Scale 0 keeps all lights visible=true with zero intensity
+    rig.setIntensityScale(0);
+    checkAllVisible();
+    for (const l of lights) expect(l.intensity).toBe(0);
+
+    // Restore scale 1 -> 5 anchors
+    rig.setIntensityScale(1);
+    const root5 = makeGlassScene(5);
+    expect(rig.rebuildFromBuilding(root5)).toBe(5);
+    checkAllVisible();
+    expect(lights.filter((l) => l.intensity > 0)).toHaveLength(5);
+
+    rig.dispose();
+    disposeObject3D(root0);
+    disposeObject3D(root2);
+    disposeObject3D(root5);
+
+    // LightingRig.applyConfig must not trigger ShadowMaterial.needsUpdate (version increment)
+    const scene = new THREE.Scene();
+    const lightingRig = new LightingRig(scene);
+    const catcherMat = lightingRig.shadowCatcher.material as THREE.ShadowMaterial;
+    const initialVersion = catcherMat.version;
+
+    lightingRig.applyConfig({
+      ...DEFAULT_LIGHTING,
+      shadowTint: '#2b1e4a',
+      shadowOpacity: 0.55,
+      sunAzimuth: 42,
+    });
+    expect(catcherMat.version).toBe(initialVersion);
+    expect(catcherMat.opacity).toBeCloseTo(0.55, 5);
+    expect('#' + catcherMat.color.getHexString()).toBe('#2b1e4a');
+
+    lightingRig.dispose();
+  });
+
+  it('keeps total visible PointLights constant (MAX_LOCAL_LIGHTS + MAX_VFX_POINT_LIGHTS = 10) via vfxPaddingLights across 0, 1, 2, and 5 VFX/lantern lights', () => {
+    const scene = new THREE.Scene();
+    const buildingRoot = new THREE.Group();
+    scene.add(buildingRoot);
+
+    const localRig = new LocalLightsRig();
+    buildingRoot.add(localRig.group);
+
+    const vfxPaddingLights: THREE.PointLight[] = [];
+    for (let i = 0; i < MAX_VFX_POINT_LIGHTS; i++) {
+      const pad = new THREE.PointLight(0x000000, 0, 0.001, 2);
+      pad.position.set(0, -10000, 0);
+      pad.castShadow = false;
+      pad.userData.isPaddingLight = true;
+      vfxPaddingLights.push(pad);
+      scene.add(pad);
+    }
+
+    const countEffectiveScenePointLights = (): number => {
+      let count = 0;
+      const walk = (node: THREE.Object3D): void => {
+        if (!node.visible) return;
+        if (node instanceof THREE.PointLight) count++;
+        for (let i = 0; i < node.children.length; i++) {
+          walk(node.children[i]);
+        }
+      };
+      walk(scene);
+      return count;
+    };
+
+    const setVfxLights = (specs: Array<{ type: 'light_glow' | 'energy_vfx'; visible?: boolean }>) => {
+      for (let i = buildingRoot.children.length - 1; i >= 0; i--) {
+        const child = buildingRoot.children[i];
+        if (child !== localRig.group) {
+          buildingRoot.remove(child);
+        }
+      }
+      for (let i = 0; i < specs.length; i++) {
+        const g = new THREE.Group();
+        g.userData.elementType = specs[i].type;
+        g.visible = specs[i].visible ?? true;
+        const pl = new THREE.PointLight(0x55ccff, 1.5, 4.0, 2);
+        g.add(pl);
+        buildingRoot.add(g);
+      }
+      localRig.rebuildFromBuilding(buildingRoot);
+      syncVfxPointLightPaddingPool(buildingRoot, localRig.group, vfxPaddingLights);
+    };
+
+    // 0 VFX lights -> 5 local + 5 padding = 10
+    setVfxLights([]);
+    expect(countEffectiveScenePointLights()).toBe(MAX_LOCAL_LIGHTS + MAX_VFX_POINT_LIGHTS);
+    expect(vfxPaddingLights.filter((p) => p.visible)).toHaveLength(5);
+
+    // 1 VFX light -> 5 local + 1 VFX + 4 padding = 10
+    setVfxLights([{ type: 'energy_vfx' }]);
+    expect(countEffectiveScenePointLights()).toBe(MAX_LOCAL_LIGHTS + MAX_VFX_POINT_LIGHTS);
+    expect(vfxPaddingLights.filter((p) => p.visible)).toHaveLength(4);
+
+    // 2 VFX lights -> 5 local + 2 VFX + 3 padding = 10
+    setVfxLights([{ type: 'light_glow' }, { type: 'energy_vfx' }]);
+    expect(countEffectiveScenePointLights()).toBe(MAX_LOCAL_LIGHTS + MAX_VFX_POINT_LIGHTS);
+    expect(vfxPaddingLights.filter((p) => p.visible)).toHaveLength(3);
+
+    // 5 VFX lights -> 5 local + 5 VFX + 0 padding = 10
+    setVfxLights([
+      { type: 'light_glow' },
+      { type: 'light_glow' },
+      { type: 'light_glow' },
+      { type: 'light_glow' },
+      { type: 'energy_vfx' },
+    ]);
+    expect(countEffectiveScenePointLights()).toBe(MAX_LOCAL_LIGHTS + MAX_VFX_POINT_LIGHTS);
+    expect(vfxPaddingLights.filter((p) => p.visible)).toHaveLength(0);
+
+    // Hidden VFX subtree must not be counted, so padding restores to keep total = 10
+    setVfxLights([
+      { type: 'light_glow', visible: true },
+      { type: 'energy_vfx', visible: false },
+    ]);
+    expect(countEffectiveScenePointLights()).toBe(MAX_LOCAL_LIGHTS + MAX_VFX_POINT_LIGHTS);
+    expect(vfxPaddingLights.filter((p) => p.visible)).toHaveLength(4);
+
+    localRig.dispose();
+    for (const p of vfxPaddingLights) p.dispose();
+  });
+});
+

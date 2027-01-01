@@ -71,6 +71,14 @@ describe('Phase 2: 3-Layer Material Schema & Legacy Migration', () => {
       brushNormalStrength: 0,
       brushNormalScale: 2.0,
       brushFacets: 0,
+      paintedSpecular: 0,
+      chromaticSplash: 0,
+      chiselSculpt: 0,
+      chippedPaint: 0,
+      chippedUndercoatColor: '#c9a67c',
+      groundDampness: 0,
+      grimeDrips: 0,
+      macroWash: 0,
       translucency: 0,
       foliageHueRange: 0.045,
       foliageSatRange: 0.12,
@@ -550,21 +558,23 @@ describe('Phase 2: Single Hand-Paint UI Cleanup Audit', () => {
     expect(src).not.toContain('lighting.foliageTranslucency');
   });
 
-  it('removes conflicting tint color picker and deprecated handPaintBlend from TexturePBRPanel.tsx', () => {
+  it('removes conflicting tint color picker, deprecated handPaintBlend, and dead bumpScale from TexturePBRPanel.tsx', () => {
     const src = fs.readFileSync(path.join(REPO_ROOT, 'src/ui/TexturePBRPanel.tsx'), 'utf8');
     expect(src).not.toContain('Оттенок текстуры');
     expect(src).not.toContain('texture.tint');
     expect(src).not.toContain('handPaintBlend');
-    expect(src).toContain('Режим смешивания');
+    expect(src).not.toContain('Рельеф Bump');
+    expect(src).not.toContain('texture.bumpScale');
+    expect(src).toContain('Режим наложения');
     expect(src).toContain('Сила тонировки');
   });
 
   it('houses the single Hand-Paint control inside Layer 3 of MaterialsTab.tsx with 3 independent accordion layers', () => {
     const src = fs.readFileSync(path.join(REPO_ROOT, 'src/ui/MaterialsTab.tsx'), 'utf8');
-    expect(src).toContain('Цвет и градиент');
-    expect(src).toContain('Авто-PBR текстура');
-    expect(src).toContain('Стилизованный шейдер');
-    expect(src).toContain('Сила Hand-Paint');
+    expect(src).toContain('Цвет и тон');
+    expect(src).toContain('Текстура поверхности');
+    expect(src).toContain('Художественные эффекты');
+    expect(src).toContain('Ручная роспись');
     expect(src).not.toContain('texture.handPaintBlend');
     expect(src).not.toContain('lighting.handPaintStrength');
     expect(src).toContain('usedMaterialSlots');

@@ -3,6 +3,7 @@ import {
   type BlueprintElement,
   type DoorSpecInput,
   type ElementCategory,
+  type GlbMeshParams,
   type MaterialSlotName,
   type WindowSpecInput,
   type WindowStyle,
@@ -60,6 +61,29 @@ export interface RoofDetailSettings {
 function clampDetail(detailLevel: number): number {
   if (!Number.isFinite(detailLevel)) return 100;
   return Math.max(0, Math.min(100, detailLevel));
+}
+
+/**
+ * Resolves the active GLB asset URL and cache bucket for a `glb_mesh` element at
+ * a given `detailLevel` (0..100). When `lods` is empty/omitted, returns the base
+ * `url` and `'static'` bucket for zero-overhead backwards compatibility.
+ */
+export function resolveGlbLodUrl(
+  params: Pick<GlbMeshParams, 'url' | 'lods'>,
+  detailLevel: number,
+): { url: string; bucket: string } {
+  const lods = params.lods;
+  if (!lods || lods.length === 0) {
+    return { url: params.url, bucket: 'static' };
+  }
+  const d = clampDetail(detailLevel);
+  const sorted = [...lods].sort((a, b) => a.maxDetail - b.maxDetail);
+  for (const lod of sorted) {
+    if (d <= lod.maxDetail) {
+      return { url: lod.url, bucket: `glb_lod_${lod.maxDetail}` };
+    }
+  }
+  return { url: params.url, bucket: 'glb_full' };
 }
 
 export function isElementVisibleAtDetail(
@@ -369,6 +393,12 @@ export function getElementDetailBucket(
     case 'foliage_scatter':
       return d >= 70 ? 'scatter:hi' : d >= 35 ? 'scatter:mid' : 'scatter:lo';
 
+    case 'ivy_scatter':
+      return d >= 70 ? 'ivy:hi' : d >= 35 ? 'ivy:mid' : 'ivy:lo';
+
+    case 'glb_mesh':
+      return resolveGlbLodUrl(element.params, d).bucket;
+
     case 'masonry_base':
     case 'stone_stairs':
     case 'dormer':
@@ -386,7 +416,6 @@ export function getElementDetailBucket(
     case 'prop':
     case 'custom_extrude':
     case 'custom_lathe':
-    case 'glb_mesh':
     default:
       return 'static';
   }
@@ -418,6 +447,14 @@ export function getDistinctDetailBucketSamples(
           }
         }
       }
+    }
+  }
+
+  if (element.type === 'glb_mesh' && element.params.lods && element.params.lods.length > 0) {
+    for (const lod of element.params.lods) {
+      const md = Math.max(0, Math.min(100, Math.round(lod.maxDetail)));
+      candidates.add(md);
+      if (md < 100) candidates.add(md + 1);
     }
   }
 

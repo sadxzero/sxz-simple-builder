@@ -78,8 +78,8 @@ describe('Blueprint & StudioState schemas', () => {
     expect(DEFAULT_STUDIO_STATE.detailLevel).toBe(100);
   });
 
-  it('supports all 37 generator types and assigns category default minDetail values', () => {
-    expect(GENERATOR_TYPES).toHaveLength(37);
+  it('supports all 38 generator types and assigns category default minDetail values', () => {
+    expect(GENERATOR_TYPES).toHaveLength(38);
     expect(MATERIAL_SLOT_NAMES).toEqual([
       'wall',
       'roof',
@@ -132,6 +132,7 @@ describe('Blueprint & StudioState schemas', () => {
       { id: 'e32', name: 'Polygon Mesh', type: 'polygon_mesh', category: 'structure', params: { vertices: [[0, 0, 0], [1, 0, 0], [0.5, 1, 0]], faces: [[0, 1, 2]] } },
       { id: 'e33', name: 'Loft Mesh', type: 'loft_mesh', category: 'structure', params: { sections: [{ y: 0, points: [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]] }, { y: 1, points: [[-0.3, -0.3], [0.3, -0.3], [0.3, 0.3], [-0.3, 0.3]] }] } },
       { id: 'e34', name: 'Foliage Scatter', type: 'foliage_scatter', category: 'foliage', params: { seed: 42, density: 1.0 } },
+      { id: 'e35', name: 'Ivy Scatter', type: 'ivy_scatter', category: 'foliage', params: { seed: 108, targetZones: ['walls'] } },
     ];
 
     const parsed = samples.map((s) => BlueprintElementSchema.parse(s));

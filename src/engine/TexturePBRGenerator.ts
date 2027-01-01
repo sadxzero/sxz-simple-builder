@@ -15,6 +15,8 @@ export interface PBRGenOptions {
    * on the GPU via `mat.normalScale` and `mat.aoMapIntensity` with zero CPU regen.
    */
   canonicalForGPU?: boolean;
+  /** When false, defers `canvas.toDataURL('image/png')` thumbnail encoding until `ensurePreviewDataUrls()` is called. */
+  generatePreviews?: boolean;
 }
 
 export interface RawImageBuffer {
@@ -51,7 +53,7 @@ export interface GeneratedPBRPreviewUrls {
 }
 
 export interface GeneratedPBRTextures {
-  normalMap: THREE.CanvasTexture;
+  normalMap: THREE.Texture;
   roughnessMap: THREE.CanvasTexture;
   aoMap: THREE.CanvasTexture;
   bumpMap: THREE.CanvasTexture;
@@ -59,6 +61,7 @@ export interface GeneratedPBRTextures {
   cachedBase: CachedImagePBRBase;
   updateRoughness(roughnessLevel: number, roughnessContrast: number): void;
   refreshRoughnessPreview(): string;
+  ensurePreviewDataUrls(): GeneratedPBRPreviewUrls;
   dispose(): void;
 }
 
@@ -650,16 +653,20 @@ export function getOrComputeCachedImagePBRBase(
 }
 
 export function createCanvasPreviewDataUrl(
-  canvas: HTMLCanvasElement,
+  source: HTMLCanvasElement | HTMLImageElement,
   previewSize: number = 128,
 ): string {
+  const srcW =
+    'naturalWidth' in source && source.naturalWidth > 0 ? source.naturalWidth : source.width;
+  const srcH =
+    'naturalHeight' in source && source.naturalHeight > 0 ? source.naturalHeight : source.height;
   const thumbCanvas = document.createElement('canvas');
-  const scale = Math.min(1, previewSize / Math.max(1, canvas.width, canvas.height));
-  thumbCanvas.width = Math.max(1, Math.round(canvas.width * scale));
-  thumbCanvas.height = Math.max(1, Math.round(canvas.height * scale));
+  const scale = Math.min(1, previewSize / Math.max(1, srcW, srcH));
+  thumbCanvas.width = Math.max(1, Math.round(srcW * scale));
+  thumbCanvas.height = Math.max(1, Math.round(srcH * scale));
   const thumbCtx = thumbCanvas.getContext('2d');
   if (!thumbCtx) return '';
-  thumbCtx.drawImage(canvas, 0, 0, thumbCanvas.width, thumbCanvas.height);
+  thumbCtx.drawImage(source, 0, 0, thumbCanvas.width, thumbCanvas.height);
   return thumbCanvas.toDataURL('image/png');
 }
 
@@ -668,6 +675,7 @@ function bufferToCanvasTexture(
   width: number,
   height: number,
   previewSize: number = 128,
+  generatePreview: boolean = true,
 ): {
   canvas: HTMLCanvasElement;
   ctx: CanvasRenderingContext2D;
@@ -691,7 +699,7 @@ function bufferToCanvasTexture(
   texture.colorSpace = THREE.NoColorSpace;
   texture.needsUpdate = true;
 
-  const previewDataUrl = createCanvasPreviewDataUrl(canvas, previewSize);
+  const previewDataUrl = generatePreview ? createCanvasPreviewDataUrl(canvas, previewSize) : '';
   return { canvas, ctx, imageData, texture, previewDataUrl };
 }
 
@@ -701,6 +709,7 @@ function buildGeneratedPBRTexturesFromBase(
 ): GeneratedPBRTextures {
   const { width, height, lum, cavity } = cachedBase;
   const useCanonical = options.canonicalForGPU !== false;
+  const wantPreviews = options.generatePreviews !== false;
 
   const normalData =
     useCanonical || (options.normalStrength === 1.0 && !options.normalInvertY)
@@ -727,10 +736,16 @@ function buildGeneratedPBRTexturesFromBase(
     options.roughnessContrast,
   );
 
-  const normalBuilt = bufferToCanvasTexture(normalData, width, height);
-  const roughBuilt = bufferToCanvasTexture(roughData, width, height);
-  const aoBuilt = bufferToCanvasTexture(aoData, width, height);
-  const heightBuilt = bufferToCanvasTexture(cachedBase.baseHeightData, width, height);
+  const normalBuilt = bufferToCanvasTexture(normalData, width, height, 128, wantPreviews);
+  const roughBuilt = bufferToCanvasTexture(roughData, width, height, 128, wantPreviews);
+  const aoBuilt = bufferToCanvasTexture(aoData, width, height, 128, wantPreviews);
+  const heightBuilt = bufferToCanvasTexture(
+    cachedBase.baseHeightData,
+    width,
+    height,
+    128,
+    wantPreviews,
+  );
 
   const previewDataUrls: GeneratedPBRPreviewUrls = {
     normal: normalBuilt.previewDataUrl,
@@ -762,6 +777,21 @@ function buildGeneratedPBRTexturesFromBase(
       const nextUrl = createCanvasPreviewDataUrl(roughBuilt.canvas, 128);
       previewDataUrls.roughness = nextUrl;
       return nextUrl;
+    },
+    ensurePreviewDataUrls(): GeneratedPBRPreviewUrls {
+      if (!previewDataUrls.normal) {
+        previewDataUrls.normal = createCanvasPreviewDataUrl(normalBuilt.canvas, 128);
+      }
+      if (!previewDataUrls.roughness) {
+        previewDataUrls.roughness = createCanvasPreviewDataUrl(roughBuilt.canvas, 128);
+      }
+      if (!previewDataUrls.ao) {
+        previewDataUrls.ao = createCanvasPreviewDataUrl(aoBuilt.canvas, 128);
+      }
+      if (!previewDataUrls.height) {
+        previewDataUrls.height = createCanvasPreviewDataUrl(heightBuilt.canvas, 128);
+      }
+      return { ...previewDataUrls };
     },
     dispose(): void {
       normalBuilt.texture.dispose();
@@ -859,4 +889,199 @@ export async function generatePBRTexturesFromImageAsync(
   }
 
   return buildGeneratedPBRTexturesFromBase(base, options);
+}
+
+/**
+ * Derives coherent Height-First sibling map URLs (`<stem>_normal.png` and
+ * `<stem>_orm.png`, where ORM packs R=HBAO, G=Roughness, B=Height) from a
+ * standard albedo PNG URL. Returns `null` for data/blob URLs or already-suffixed maps.
+ */
+export function deriveSiblingPBRUrls(
+  albedoUrl: string,
+): { normalUrl: string; ormUrl: string } | null {
+  if (!albedoUrl || albedoUrl.startsWith('data:') || albedoUrl.startsWith('blob:')) {
+    return null;
+  }
+  const qIdx = albedoUrl.indexOf('?');
+  const pathPart = qIdx >= 0 ? albedoUrl.slice(0, qIdx) : albedoUrl;
+  const queryPart = qIdx >= 0 ? albedoUrl.slice(qIdx) : '';
+  const match = /^(.*?)(\.png)$/i.exec(pathPart);
+  if (!match) return null;
+  const stem = match[1];
+  if (/(?:_normal|_orm|_roughness|_ao|_height)$/i.test(stem)) {
+    return null;
+  }
+  return {
+    normalUrl: `${stem}_normal.png${queryPart}`,
+    ormUrl: `${stem}_orm.png${queryPart}`,
+  };
+}
+
+/**
+ * Builds a `GeneratedPBRTextures` bundle directly from pre-baked Height-First
+ * sibling maps (`_normal.png` + `_orm.png`, R=AO, G=Roughness, B=Height).
+ * Avoids guessing normals from painted albedo RGB while keeping live GPU
+ * `updateRoughness(level, contrast)` modulation working seamlessly.
+ */
+export function buildPBRTexturesFromSiblingMaps(
+  normalImg: HTMLImageElement | HTMLCanvasElement,
+  ormImg: HTMLImageElement | HTMLCanvasElement,
+  options: PBRGenOptions,
+): GeneratedPBRTextures {
+  const maxRes = Math.max(
+    16,
+    Math.min(2048, Math.round(options.maxResolution ?? DEFAULT_PBR_MAX_RESOLUTION)),
+  );
+  const wantPreviews = options.generatePreviews !== false;
+  const srcW =
+    'naturalWidth' in ormImg && ormImg.naturalWidth > 0
+      ? ormImg.naturalWidth
+      : ormImg.width;
+  const srcH =
+    'naturalHeight' in ormImg && ormImg.naturalHeight > 0
+      ? ormImg.naturalHeight
+      : ormImg.height;
+  const maxDim = Math.max(1, srcW, srcH);
+  const scale = maxDim > maxRes ? maxRes / maxDim : 1;
+  const width = Math.max(1, Math.round(srcW * scale));
+  const height = Math.max(1, Math.round(srcH * scale));
+  const count = width * height;
+
+  // Direct GPU texture upload for normalImg (zero canvas copy, zero pixel loop!)
+  const normalMap = new THREE.Texture(normalImg);
+  normalMap.wrapS = THREE.RepeatWrapping;
+  normalMap.wrapT = THREE.RepeatWrapping;
+  normalMap.colorSpace = THREE.NoColorSpace;
+  normalMap.needsUpdate = true;
+
+  const ormCanvas = document.createElement('canvas');
+  ormCanvas.width = width;
+  ormCanvas.height = height;
+  const ormCtx = ormCanvas.getContext('2d', { willReadFrequently: true });
+  if (!ormCtx) throw new Error('Failed to acquire 2D canvas context for sibling ORM map');
+  ormCtx.drawImage(ormImg, 0, 0, width, height);
+  const rawOrm = ormCtx.getImageData(0, 0, width, height).data;
+
+  const baseNormalData = new Uint8ClampedArray(new ArrayBuffer(0));
+  const baseAoData = new Uint8ClampedArray(new ArrayBuffer(count * 4));
+  const baseHeightData = new Uint8ClampedArray(new ArrayBuffer(count * 4));
+  const authoredRough = new Float32Array(count);
+  const cavity = new Float32Array(count);
+  const lum = new Float32Array(count);
+
+  let roughSum = 0;
+  for (let i = 0; i < count; i++) {
+    const p = i * 4;
+    const ao = rawOrm[p];
+    const rough = rawOrm[p + 1];
+    const hVal = rawOrm[p + 2];
+
+    baseAoData[p] = ao;
+    baseAoData[p + 1] = ao;
+    baseAoData[p + 2] = ao;
+    baseAoData[p + 3] = 255;
+
+    baseHeightData[p] = hVal;
+    baseHeightData[p + 1] = hVal;
+    baseHeightData[p + 2] = hVal;
+    baseHeightData[p + 3] = 255;
+
+    const rNorm = rough / 255;
+    authoredRough[i] = rNorm;
+    roughSum += rNorm;
+    cavity[i] = 1 - ao / 255;
+    lum[i] = hVal / 255;
+  }
+
+  const meanAuthoredRough = roughSum / Math.max(1, count);
+
+  const writeAuthoredRoughness = (
+    roughnessLevel: number,
+    roughnessContrast: number,
+    out: Uint8ClampedArray<ArrayBuffer>,
+  ) => {
+    const lvl = Number.isFinite(roughnessLevel) ? Math.max(0.04, Math.min(1, roughnessLevel)) : 0.84;
+    const ctr = Number.isFinite(roughnessContrast) ? Math.max(0, Math.min(3, roughnessContrast)) : 1.0;
+    for (let i = 0; i < count; i++) {
+      // Preserve authored micro-roughness detail around the user's roughnessLevel slider!
+      const delta = (authoredRough[i] - meanAuthoredRough) * ctr;
+      const val = Math.max(0.04, Math.min(1, lvl + delta));
+      const byte = Math.round(val * 255);
+      const p = i * 4;
+      out[p] = byte;
+      out[p + 1] = byte;
+      out[p + 2] = byte;
+      out[p + 3] = 255;
+    }
+  };
+
+  const roughData = new Uint8ClampedArray(new ArrayBuffer(count * 4));
+  writeAuthoredRoughness(options.roughnessLevel, options.roughnessContrast, roughData);
+
+  const roughBuilt = bufferToCanvasTexture(roughData, width, height, 128, wantPreviews);
+  const aoBuilt = bufferToCanvasTexture(baseAoData, width, height, 128, wantPreviews);
+  // B-channel -> bumpMap (Height) preserved for Height-Lerp topCover & groundDampness!
+  const heightBuilt = bufferToCanvasTexture(baseHeightData, width, height, 128, wantPreviews);
+
+  const previewDataUrls: GeneratedPBRPreviewUrls = {
+    normal: wantPreviews ? createCanvasPreviewDataUrl(normalImg, 128) : '',
+    roughness: roughBuilt.previewDataUrl,
+    ao: aoBuilt.previewDataUrl,
+    height: heightBuilt.previewDataUrl,
+  };
+
+  const cachedBase: CachedImagePBRBase = {
+    width,
+    height,
+    lum,
+    meanLum: 0.5,
+    cavity,
+    baseNormalData,
+    baseAoData,
+    baseHeightData,
+  };
+
+  return {
+    normalMap,
+    roughnessMap: roughBuilt.texture,
+    aoMap: aoBuilt.texture,
+    bumpMap: heightBuilt.texture,
+    previewDataUrls,
+    cachedBase,
+    updateRoughness(roughnessLevel: number, roughnessContrast: number): void {
+      writeAuthoredRoughness(
+        roughnessLevel,
+        roughnessContrast,
+        roughBuilt.imageData.data as Uint8ClampedArray<ArrayBuffer>,
+      );
+      roughBuilt.ctx.putImageData(roughBuilt.imageData, 0, 0);
+      roughBuilt.texture.needsUpdate = true;
+    },
+    refreshRoughnessPreview(): string {
+      const nextUrl = createCanvasPreviewDataUrl(roughBuilt.canvas, 128);
+      previewDataUrls.roughness = nextUrl;
+      return nextUrl;
+    },
+    ensurePreviewDataUrls(): GeneratedPBRPreviewUrls {
+      if (!previewDataUrls.normal) {
+        previewDataUrls.normal = createCanvasPreviewDataUrl(normalImg, 128);
+      }
+      if (!previewDataUrls.roughness) {
+        previewDataUrls.roughness = createCanvasPreviewDataUrl(roughBuilt.canvas, 128);
+      }
+      if (!previewDataUrls.ao) {
+        previewDataUrls.ao = createCanvasPreviewDataUrl(aoBuilt.canvas, 128);
+      }
+      if (!previewDataUrls.height) {
+        previewDataUrls.height = createCanvasPreviewDataUrl(heightBuilt.canvas, 128);
+      }
+      return { ...previewDataUrls };
+    },
+    dispose(): void {
+      normalMap.dispose();
+      roughBuilt.texture.dispose();
+      aoBuilt.texture.dispose();
+      heightBuilt.texture.dispose();
+    },
+  };
 }
