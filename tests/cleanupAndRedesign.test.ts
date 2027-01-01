@@ -97,7 +97,7 @@ describe('R1 — Neutral Naming Audit & Internal Slug Preservation', () => {
       .readdirSync(buildingsDir, { withFileTypes: true })
       .filter((d) => d.isDirectory())
       .map((d) => d.name);
-    expect(slugs.length).toBeGreaterThanOrEqual(7);
+    expect(slugs.length).toBeGreaterThanOrEqual(8);
 
     const violations: Array<{ slug: string; field: string; value: string; hits: string[] }> = [];
     for (const slug of slugs) {
@@ -139,6 +139,7 @@ describe('R1 — Neutral Naming Audit & Internal Slug Preservation', () => {
       'dalaran-sanctum',
       'goldshire-inn-poly',
       'goldshire-inn-sculta',
+      'guildhall-gatehouse',
       'icecrown-citadel',
       'orc-stronghold',
       'timber-belfry',

@@ -1,0 +1,600 @@
+# guildhall-gatehouse — Stylized Medieval Timber-Framed Guildhall & Watchtower Gatehouse (Pass 2)
+# Coordinate system: Sculta Z-up -> sxz Y-up via (x, y, z) -> (x, z, -y)
+#   +X = Right (Guildhall), -X = Left (Watchtower)
+#   -Y = Front (Main Facade), +Y = Rear
+#   +Z = Up (Ground = 0.0, Spire Finial = 5.75)
+
+# ---- Materials (semantic prefixes auto-bind to sxz 3-layer slots) ----
+def m_wall(x)    = x | mat("wall_stucco",       color=(0.87, 0.83, 0.75), roughness=0.88)
+def m_roof(x)    = x | mat("roof_indigo",       color=(0.27, 0.29, 0.54), roughness=0.78)
+def m_wood(x)    = x | mat("wood_timber",       color=(0.36, 0.25, 0.21), roughness=0.84)
+def m_trim(x)    = x | mat("trim_oak",          color=(0.56, 0.39, 0.28), roughness=0.80)
+def m_stone(x)   = x | mat("stone_cobble",      color=(0.61, 0.59, 0.59), roughness=0.90)
+def m_brick(x)   = x | mat("accent_brick",      color=(0.72, 0.39, 0.28), roughness=0.88)
+def m_shutter(x) = x | mat("accent_shutter",    color=(0.22, 0.54, 0.78), roughness=0.78)
+def m_canopy(x)  = x | mat("accent_canopy",     color=(0.79, 0.25, 0.25), roughness=0.86)
+def m_door(x)    = x | mat("accent_door_teal",  color=(0.23, 0.55, 0.54), roughness=0.76)
+def m_paper(x)   = x | mat("wall_parchment",    color=(0.92, 0.87, 0.76), roughness=0.85)
+def m_glass(x)   = x | mat("glass_warm",        color=(0.92, 0.72, 0.42), roughness=0.22)
+def m_iron(x)    = x | mat("gold_iron",         color=(0.25, 0.27, 0.33), metallic=0.45, roughness=0.45)
+
+# ---- Global Key Dimensions (refined from Stage-4 ortho diff overlay!) ----
+tx = -1.55
+ty = 0.06
+
+hx = 1.65
+hy = 0.00
+
+ax = -0.15
+ay = 0.05
+
+# ---- Helper Macros ----
+def rect_sec(z, cx, cy, w, d) = (z, [
+  (cx - w/2, cy - d/2),
+  (cx + w/2, cy - d/2),
+  (cx + w/2, cy + d/2),
+  (cx - w/2, cy + d/2)
+])
+
+def barrel(bx, by, bz, r=0.17, h=0.42) = revolve([
+  (0.002, 0.0), (r*0.84, 0.0), (r*0.95, h*0.22), (r, h*0.50),
+  (r*0.95, h*0.78), (r*0.84, h), (0.002, h)
+], segs=14) | move(bx, by, bz)
+
+def barrel_hoops(bx, by, bz, r=0.17, h=0.42) = union([
+  cyl(r*0.97, 0.032, segs=14, at=(bx, by, bz + h*0.22)),
+  cyl(r*0.97, 0.032, segs=14, at=(bx, by, bz + h*0.78))
+])
+
+def crate(cx, cy, cz, s=0.34) = box(s, s, s, z0=cz) | bevel(all, 0.025, segs=1) | move(cx, cy, 0)
+
+def planter_box(px, py, pw, pd, ph=0.28) = box(pw, pd, ph, z0=0.0) | bevel(all, 0.02, segs=1) | move(px, py, 0)
+
+# Sweeping curved decorative timber arch spandrel (extruded thin onto facade)
+def arch_spandrel_xz(span_w, rise_h, thickness=0.08) = extrude2d(
+  [(-span_w/2, rise_h), (span_w/2, rise_h), (span_w/2, 0.0)] +
+  [(span_w/2 * cos(pi * i / 12), rise_h * 0.72 * sin(pi * i / 12)) for i in range(13)],
+  -thickness/2, thickness/2, plane="xz"
+)
+
+def arch_spandrel_yz(span_w, rise_h, thickness=0.08) = extrude2d(
+  [(-span_w/2, rise_h), (span_w/2, rise_h), (span_w/2, 0.0)] +
+  [(span_w/2 * cos(pi * i / 12), rise_h * 0.72 * sin(pi * i / 12)) for i in range(13)],
+  -thickness/2, thickness/2, plane="yz"
+)
+
+# ============================================================================
+# 1. LEFT WATCHTOWER (3 Jettied Stories + Dormer + Concave Indigo Spire)
+# ============================================================================
+
+tower_plinth = box(1.44, 1.54, 0.16, z0=0.0) | move(tx, ty, 0) | m_stone() | group("tower_base/plinth")
+tower_steps = union([
+  box(0.68, 0.34, 0.06, at=(tx, ty - 0.90, 0.03)),
+  box(0.64, 0.24, 0.06, at=(tx, ty - 0.85, 0.09)),
+  box(0.60, 0.15, 0.06, at=(tx, ty - 0.80, 0.15))
+]) | m_stone() | group("tower_base/steps")
+
+tower_f1_wall = loft([
+  rect_sec(0.14, tx, ty, 1.36, 1.46),
+  rect_sec(1.32, tx, ty, 1.42, 1.52)
+]) | m_wall() | group("tower_base/f1_wall")
+
+tower_f1_timber = union([
+  box(0.15, 0.15, 1.22, at=(tx - 0.67, ty - 0.72, 0.73)),
+  box(0.15, 0.15, 1.22, at=(tx + 0.67, ty - 0.72, 0.73)),
+  box(0.15, 0.15, 1.22, at=(tx - 0.67, ty + 0.72, 0.73)),
+  box(0.15, 0.15, 1.22, at=(tx + 0.67, ty + 0.72, 0.73)),
+  # Curved arch spandrel over front & rear 1F
+  arch_spandrel_xz(1.20, 0.22, 0.08) | move(tx, ty - 0.73, 1.08),
+  arch_spandrel_xz(1.20, 0.22, 0.08) | move(tx, ty + 0.73, 1.08),
+  box(1.58, 1.66, 0.14, at=(tx, ty, 1.36)) | bevel(all, 0.025, segs=1)
+]) | m_wood() | group("tower_base/f1_timber")
+
+_door_prof = fillet2d([(-0.22, 0.0, 0.0), (0.22, 0.0, 0.0), (0.22, 0.68, 0.21), (-0.22, 0.68, 0.21)], segs=8)
+tower_door_frame = extrude2d(
+  fillet2d([(-0.27, 0.0, 0.0), (0.27, 0.0, 0.0), (0.27, 0.74, 0.25), (-0.27, 0.74, 0.25)], segs=8),
+  -0.06, 0.06, plane="xz"
+) | move(tx, ty - 0.73, 0.16) | m_wood() | group("tower_base/door_frame")
+
+tower_door_leaf = extrude2d(_door_prof, -0.05, 0.05, plane="xz")
+  | move(tx, ty - 0.76, 0.16) | m_door() | group("tower_base/door_leaf")
+
+tower_door_crest = union([
+  box(0.46, 0.08, 0.18, at=(tx, ty - 0.78, 1.00)) | bevel(all, 0.02, segs=1),
+  box(0.32, 0.06, 0.06) | rot(0, 28, 0) | move(tx, ty - 0.80, 1.12),
+  box(0.32, 0.06, 0.06) | rot(0, -28, 0) | move(tx, ty - 0.80, 1.12),
+  # Door vertical board trim & small diamond boss
+  box(0.04, 0.04, 0.54, at=(tx, ty - 0.81, 0.44)),
+  box(0.11, 0.04, 0.11) | rot(0, 45, 0) | move(tx, ty - 0.81, 0.66)
+]) | m_trim() | group("tower_base/door_crest")
+
+# 2nd floor walls (jettied wider: z = 1.42..2.52)
+tower_f2_wall = loft([
+  rect_sec(1.42, tx, ty, 1.46, 1.56),
+  rect_sec(2.52, tx, ty, 1.56, 1.66)
+]) | m_wall() | group("tower_mid/f2_wall")
+
+tower_f2_timber = union([
+  box(0.15, 0.15, 1.14, at=(tx - 0.73, ty - 0.78, 1.98)),
+  box(0.15, 0.15, 1.14, at=(tx + 0.73, ty - 0.78, 1.98)),
+  box(0.15, 0.15, 1.14, at=(tx - 0.73, ty + 0.78, 1.98)),
+  box(0.15, 0.15, 1.14, at=(tx + 0.73, ty + 0.78, 1.98)),
+  box(0.10, 0.08, 1.05, at=(tx, ty - 0.80, 1.98)),
+  box(0.09, 0.08, 1.05, at=(tx, ty + 0.80, 1.98)),
+  box(1.52, 0.08, 0.10, at=(tx, ty - 0.80, 1.62)),
+  box(1.52, 0.08, 0.10, at=(tx, ty + 0.80, 1.62)),
+  box(0.08, 1.60, 0.10, at=(tx - 0.77, ty, 1.62)),
+  box(0.08, 0.10, 0.96, at=(tx - 0.78, ty - 0.28, 2.02)),
+  box(0.08, 0.10, 0.96, at=(tx - 0.78, ty + 0.28, 2.02)),
+  # Iconic curved arch head frames on 2F front, rear, and left side
+  arch_spandrel_xz(1.36, 0.24, 0.08) | move(tx, ty - 0.80, 2.26),
+  arch_spandrel_xz(1.36, 0.24, 0.08) | move(tx, ty + 0.80, 2.26),
+  arch_spandrel_yz(1.42, 0.26, 0.08) | move(tx - 0.78, ty, 2.24),
+  box(1.74, 1.82, 0.16, at=(tx, ty, 2.58)) | bevel(all, 0.03, segs=1)
+]) | m_wood() | group("tower_mid/f2_timber")
+
+# Twin gothic-pointed windows on 2F front
+_twin_win = extrude2d(
+  [(-0.12, 0.0), (0.12, 0.0), (0.12, 0.34), (0.0, 0.46), (-0.12, 0.34)],
+  -0.05, 0.05, plane="xz"
+)
+_twin_frm = extrude2d(
+  [(-0.16, -0.04), (0.16, -0.04), (0.16, 0.36), (0.0, 0.52), (-0.16, 0.36)],
+  -0.04, 0.04, plane="xz"
+)
+tower_f2_win_frames = union([
+  _twin_frm | move(tx - 0.27, ty - 0.80, 1.72),
+  _twin_frm | move(tx + 0.27, ty - 0.80, 1.72)
+]) | m_wood() | group("tower_mid/f2_win_frames")
+
+tower_f2_win_glass = union([
+  _twin_win | move(tx - 0.27, ty - 0.83, 1.72),
+  _twin_win | move(tx + 0.27, ty - 0.83, 1.72)
+]) | m_glass() | group("tower_mid/f2_win_glass")
+
+# 3rd floor walls (jettied wider: z = 2.64..3.56)
+tower_f3_wall = loft([
+  rect_sec(2.64, tx, ty, 1.56, 1.66),
+  rect_sec(3.56, tx, ty, 1.66, 1.76)
+]) | m_wall() | group("tower_top/f3_wall")
+
+tower_f3_timber = union([
+  box(0.15, 0.15, 0.96, at=(tx - 0.78, ty - 0.83, 3.10)),
+  box(0.15, 0.15, 0.96, at=(tx + 0.78, ty - 0.83, 3.10)),
+  box(0.15, 0.15, 0.96, at=(tx - 0.78, ty + 0.83, 3.10)),
+  box(0.15, 0.15, 0.96, at=(tx + 0.78, ty + 0.83, 3.10)),
+  box(1.68, 0.10, 0.10, at=(tx, ty - 0.85, 2.86)),
+  box(1.68, 0.10, 0.10, at=(tx, ty + 0.85, 2.86)),
+  box(0.10, 1.74, 0.10, at=(tx - 0.82, ty, 2.86)),
+  box(0.10, 1.74, 0.10, at=(tx + 0.82, ty, 2.86)),
+  # Mid posts on side & rear of 3F
+  box(0.09, 0.10, 0.90, at=(tx - 0.83, ty - 0.30, 3.12)),
+  box(0.09, 0.10, 0.90, at=(tx - 0.83, ty + 0.30, 3.12)),
+  box(0.10, 0.09, 0.90, at=(tx, ty + 0.85, 3.12)),
+  # Corbelled balcony sill under front dormer
+  box(0.92, 0.24, 0.10, at=(tx, ty - 0.92, 2.86)) | bevel(all, 0.02, segs=1),
+  box(0.10, 0.22, 0.20, at=(tx - 0.34, ty - 0.88, 2.74)),
+  box(0.10, 0.22, 0.20, at=(tx + 0.34, ty - 0.88, 2.74))
+]) | m_wood() | group("tower_top/f3_timber")
+
+# Concave 4-sided flared indigo spire roof (z = 3.48..5.16, ~70 deg pitch!)
+tower_spire_roof = loft([
+  rect_sec(3.48, tx, ty, 2.24, 2.34),
+  rect_sec(3.58, tx, ty, 2.02, 2.12),
+  rect_sec(3.84, tx, ty, 1.56, 1.64),
+  rect_sec(4.26, tx, ty, 1.12, 1.18),
+  rect_sec(4.74, tx, ty, 0.68, 0.72),
+  rect_sec(5.16, tx, ty, 0.30, 0.32)
+]) | m_roof() | group("tower_roof/spire")
+
+# Forged-iron spire finial (z = 5.12..5.75)
+tower_finial = revolve([
+  (0.002, 5.12), (0.21, 5.12), (0.23, 5.16), (0.14, 5.28),
+  (0.08, 5.44), (0.10, 5.48), (0.05, 5.56), (0.07, 5.62),
+  (0.03, 5.70), (0.002, 5.75)
+], segs=16) | move(tx, ty, 0) | m_iron() | group("tower_roof/finial")
+
+# Prominent front gabled dormer on 3F tower (z = 2.90..4.34)
+_tdorm_gable = extrude2d([(-0.46, 0.0), (0.46, 0.0), (0.46, 0.72), (0.0, 1.32), (-0.46, 0.72)], -0.45, 0.45, plane="xz")
+tower_dormer_body = _tdorm_gable | move(tx, ty - 0.62, 2.90) | m_wall() | group("tower_roof/dormer_body")
+
+_tdorm_roof_prof = [(-0.62, 0.62), (0.0, 1.42), (0.62, 0.62), (0.56, 0.54), (0.0, 1.28), (-0.56, 0.54)]
+tower_dormer_roof = extrude2d(_tdorm_roof_prof, -0.58, 0.52, plane="xz")
+  | move(tx, ty - 0.66, 2.90) | m_roof() | group("tower_roof/dormer_roof")
+
+# Bargeboard chevron timber trim + window muntins on tower dormer
+_tdorm_barge = extrude2d([(-0.60, 0.58), (0.0, 1.36), (0.60, 0.58), (0.54, 0.50), (0.0, 1.22), (-0.54, 0.50)], -0.05, 0.05, plane="xz")
+tower_dormer_trim = union([
+  _tdorm_barge | move(tx, ty - 1.20, 2.90),
+  box(0.08, 0.10, 0.72, at=(tx - 0.44, ty - 1.06, 3.26)),
+  box(0.08, 0.10, 0.72, at=(tx + 0.44, ty - 1.06, 3.26)),
+  box(0.96, 0.10, 0.09, at=(tx, ty - 1.06, 3.60)),
+  box(0.08, 0.10, 0.56, at=(tx, ty - 1.06, 3.92)),
+  box(0.46, 0.12, 0.08, at=(tx, ty - 1.08, 2.96)),
+  extrude2d(
+    fillet2d([(-0.22, 0.0, 0.0), (0.22, 0.0, 0.0), (0.22, 0.58, 0.20), (-0.22, 0.58, 0.20)], segs=8),
+    -0.05, 0.05, plane="xz"
+  ) | move(tx, ty - 1.06, 2.98),
+  # Mullions on tower dormer window
+  box(0.03, 0.06, 0.50, at=(tx, ty - 1.12, 3.26)),
+  box(0.34, 0.06, 0.03, at=(tx, ty - 1.12, 3.22)),
+  box(0.32, 0.06, 0.03, at=(tx, ty - 1.12, 3.38))
+]) | m_wood() | group("tower_roof/dormer_trim")
+
+tower_dormer_glass = extrude2d(
+  fillet2d([(-0.17, 0.0, 0.0), (0.17, 0.0, 0.0), (0.17, 0.53, 0.16), (-0.17, 0.53, 0.16)], segs=8),
+  -0.04, 0.04, plane="xz"
+) | move(tx, ty - 1.09, 3.00) | m_glass() | group("tower_roof/dormer_glass")
+
+tower_dormer_shutters = union([
+  box(0.14, 0.05, 0.44) | rot(0, 0, 12) | move(tx - 0.28, ty - 1.12, 3.22),
+  box(0.14, 0.05, 0.44) | rot(0, 0, -12) | move(tx + 0.28, ty - 1.12, 3.22)
+]) | m_shutter() | group("tower_roof/dormer_shutters")
+
+# ============================================================================
+# 2. CENTER ARCHWAY BRIDGE (Open Semicircular Tunnel + Saddle Roof + Dormer)
+# ============================================================================
+
+_arch_cut_prof = [(-0.58, -0.05), (0.58, -0.05)] + [
+  (0.58 * cos(pi * i / 16), 0.56 + 0.58 * sin(pi * i / 16)) for i in range(17)
+]
+_arch_cut = extrude2d(_arch_cut_prof, -0.80, 0.80, plane="xz") | move(ax, ay, 0.0)
+
+arch_wall = box(1.76, 1.06, 1.66, z0=0.0) | move(ax, ay, 0)
+  | cut(_arch_cut) | m_wall() | group("archway/wall")
+
+_arch_ring_outer = [(-0.68, 0.0), (0.68, 0.0)] + [
+  (0.68 * cos(pi * i / 16), 0.56 + 0.68 * sin(pi * i / 16)) for i in range(17)
+]
+_arch_ring_solid = extrude2d(_arch_ring_outer, -0.58, 0.58, plane="xz") | move(ax, ay, 0.0)
+arch_timber = union([
+  _arch_ring_solid | cut(_arch_cut),
+  box(1.76, 1.18, 0.12, at=(ax, ay, 1.66)),
+  box(0.10, 0.20, 0.18, at=(ax - 0.54, ay - 0.56, 1.54)),
+  box(0.10, 0.20, 0.18, at=(ax - 0.18, ay - 0.56, 1.54)),
+  box(0.10, 0.20, 0.18, at=(ax + 0.18, ay - 0.56, 1.54)),
+  box(0.10, 0.20, 0.18, at=(ax + 0.54, ay - 0.56, 1.54)),
+  box(0.10, 0.20, 0.18, at=(ax - 0.54, ay + 0.56, 1.54)),
+  box(0.10, 0.20, 0.18, at=(ax - 0.18, ay + 0.56, 1.54)),
+  box(0.10, 0.20, 0.18, at=(ax + 0.18, ay + 0.56, 1.54)),
+  box(0.10, 0.20, 0.18, at=(ax + 0.54, ay + 0.56, 1.54))
+]) | m_wood() | group("archway/timber")
+
+_arch_roof_prof = [(-0.72, 0.0), (0.0, 0.56), (0.72, 0.0)]
+arch_roof = extrude2d(_arch_roof_prof, -0.92, 0.92, plane="yz")
+  | move(ax, ay, 1.68) | m_roof() | group("archway/roof")
+
+_adorm = extrude2d([(-0.22, 0.0), (0.22, 0.0), (0.22, 0.24), (0.0, 0.48), (-0.22, 0.24)], -0.34, 0.34, plane="xz")
+_adorm_rf = extrude2d([(-0.30, 0.22), (0.0, 0.54), (0.30, 0.22), (0.26, 0.18), (0.0, 0.46), (-0.26, 0.18)], -0.38, 0.38, plane="xz")
+arch_dormer_wall = union([
+  _adorm | move(ax, ay - 0.24, 1.72),
+  _adorm | move(ax, ay + 0.24, 1.72)
+]) | m_wall() | group("archway/dormer_wall")
+
+arch_dormer_roof = union([
+  _adorm_rf | move(ax, ay - 0.24, 1.72),
+  _adorm_rf | move(ax, ay + 0.24, 1.72)
+]) | m_roof() | group("archway/dormer_roof")
+
+arch_dormer_glass = union([
+  box(0.22, 0.06, 0.16, at=(ax, ay - 0.58, 1.86)),
+  box(0.22, 0.06, 0.16, at=(ax, ay + 0.58, 1.86))
+]) | m_glass() | group("archway/dormer_glass")
+
+def hanging_lantern(lx, ly, lz) = union([
+  cyl(0.015, 0.18, segs=8, at=(lx, ly, lz + 0.14)),
+  box(0.11, 0.11, 0.04, at=(lx, ly, lz + 0.04)),
+  box(0.10, 0.10, 0.03, at=(lx, ly, lz - 0.08))
+])
+arch_lantern_frames = union([
+  hanging_lantern(ax - 0.48, ay - 0.36, 0.68),
+  hanging_lantern(ax + 0.48, ay - 0.36, 0.68),
+  hanging_lantern(tx - 0.36, ty - 0.82, 0.78),
+  hanging_lantern(tx + 0.36, ty - 0.82, 0.78)
+]) | m_iron() | group("archway/lantern_frames")
+
+arch_lantern_glass = union([
+  box(0.07, 0.07, 0.10, at=(ax - 0.48, ay - 0.36, 0.66)),
+  box(0.07, 0.07, 0.10, at=(ax + 0.48, ay - 0.36, 0.66)),
+  box(0.07, 0.07, 0.10, at=(tx - 0.36, ty - 0.82, 0.76)),
+  box(0.07, 0.07, 0.10, at=(tx + 0.36, ty - 0.82, 0.76))
+]) | m_glass() | group("archway/lantern_glass")
+
+# ============================================================================
+# 3. RIGHT GUILDHALL (Brick Plinth + 2 Jettied Stories + Swaybacked Gable Roof)
+# ============================================================================
+
+hall_footing = box(2.24, 3.08, 0.18, z0=0.0) | move(hx, hy, 0) | m_stone() | group("hall_base/footing")
+hall_brick_plinth = box(2.16, 3.00, 0.70, z0=0.16) | move(hx, hy, 0) | m_brick() | group("hall_base/brick_plinth")
+
+hall_cellar_shed = union([
+  box(0.14, 0.76, 0.64, at=(hx + 1.12, hy + 0.50, 0.32)),
+  box(0.24, 0.84, 0.10) | rot(0, 18, 0) | move(hx + 1.16, hy + 0.50, 0.66),
+  extrude2d([(0.0, 0.0), (0.48, 0.0), (0.48, 0.46), (0.0, 0.68)], -0.68, 0.68, plane="yz") | move(hx + 0.38, hy + 1.48, 0.0)
+]) | m_wood() | group("hall_base/cellar_shed")
+
+hall_f1_wall = loft([
+  rect_sec(0.86, hx, hy, 2.22, 3.04),
+  rect_sec(1.86, hx, hy, 2.30, 3.12)
+]) | m_wall() | group("hall_f1/wall")
+
+hall_f1_timber = union([
+  box(2.38, 3.20, 0.14, at=(hx, hy, 0.88)) | bevel(all, 0.025, segs=1),
+  box(2.52, 3.30, 0.15, at=(hx, hy, 1.90)) | bevel(all, 0.025, segs=1),
+  box(0.16, 0.16, 1.02, at=(hx - 1.11, hy - 1.52, 1.38)),
+  box(0.16, 0.16, 1.02, at=(hx + 1.11, hy - 1.52, 1.38)),
+  box(0.16, 0.16, 1.02, at=(hx - 1.11, hy + 1.52, 1.38)),
+  box(0.16, 0.16, 1.02, at=(hx + 1.11, hy + 1.52, 1.38)),
+  box(0.12, 0.10, 0.98, at=(hx - 0.54, hy - 1.54, 1.38)),
+  box(0.12, 0.10, 0.98, at=(hx + 0.54, hy - 1.54, 1.38)),
+  box(0.12, 0.10, 0.98, at=(hx - 0.54, hy + 1.54, 1.38)),
+  box(0.12, 0.10, 0.98, at=(hx + 0.54, hy + 1.54, 1.38)),
+  box(0.10, 0.12, 0.98, at=(hx + 1.14, hy, 1.38)),
+  box(2.30, 0.10, 0.24, at=(hx, hy - 1.54, 1.08)),
+  box(2.30, 0.10, 0.24, at=(hx, hy + 1.54, 1.08)),
+  box(0.10, 3.12, 0.24, at=(hx + 1.14, hy, 1.08)),
+  box(0.10, 3.12, 0.24, at=(hx - 1.14, hy, 1.08)),
+  # Iconic sweeping curved timber arch spandrels on 1F front, rear, and right bays!
+  arch_spandrel_xz(1.16, 0.26, 0.10) | move(hx, hy - 1.54, 1.58),
+  arch_spandrel_xz(1.16, 0.26, 0.10) | move(hx, hy + 1.54, 1.58),
+  arch_spandrel_yz(1.40, 0.28, 0.10) | move(hx + 1.14, hy - 0.76, 1.56),
+  arch_spandrel_yz(1.40, 0.28, 0.10) | move(hx + 1.14, hy + 0.76, 1.56)
+]) | m_wood() | group("hall_f1/timber")
+
+hall_f2_wall = loft([
+  rect_sec(1.94, hx, hy, 2.36, 3.16),
+  rect_sec(2.88, hx, hy, 2.46, 3.24)
+]) | m_wall() | group("hall_f2/wall")
+
+hall_f2_timber = union([
+  box(0.16, 0.16, 0.96, at=(hx - 1.20, hy - 1.58, 2.42)),
+  box(0.16, 0.16, 0.96, at=(hx + 1.20, hy - 1.58, 2.42)),
+  box(0.16, 0.16, 0.96, at=(hx - 1.20, hy + 1.58, 2.42)),
+  box(0.16, 0.16, 0.96, at=(hx + 1.20, hy + 1.58, 2.42)),
+  box(0.10, 0.12, 0.94, at=(hx + 1.22, hy - 0.50, 2.42)),
+  box(0.10, 0.12, 0.94, at=(hx + 1.22, hy + 0.50, 2.42)),
+  box(0.10, 0.12, 0.94, at=(hx - 1.22, hy - 0.50, 2.42)),
+  box(0.10, 0.12, 0.94, at=(hx - 1.22, hy + 0.50, 2.42)),
+  box(2.44, 0.12, 0.12, at=(hx, hy - 1.60, 2.12)),
+  box(2.44, 0.12, 0.12, at=(hx, hy + 1.60, 2.12)),
+  box(0.12, 3.20, 0.10, at=(hx + 1.22, hy, 2.12)),
+  box(0.12, 3.20, 0.10, at=(hx - 1.22, hy, 2.12)),
+  box(2.64, 3.38, 0.16, at=(hx, hy, 2.90)) | bevel(all, 0.03, segs=1)
+]) | m_wood() | group("hall_f2/timber")
+
+_goth_glass = extrude2d(
+  [(-0.14, 0.0), (0.14, 0.0), (0.14, 0.34), (0.09, 0.44), (0.0, 0.50), (-0.09, 0.44), (-0.14, 0.34)],
+  -0.04, 0.04, plane="xz"
+)
+_goth_frame = extrude2d(
+  [(-0.18, -0.04), (0.18, -0.04), (0.18, 0.36), (0.11, 0.48), (0.0, 0.56), (-0.11, 0.48), (-0.18, 0.36)],
+  -0.05, 0.05, plane="xz"
+)
+_bay_xs = [hx - 0.54, hx - 0.18, hx + 0.18, hx + 0.54]
+
+hall_f2_arcade_frames = union(
+  [_goth_frame | move(bx, hy - 1.60, 2.18) for bx in _bay_xs] +
+  [_goth_frame | move(bx, hy + 1.60, 2.18) for bx in _bay_xs] +
+  [box(0.03, 0.06, 0.42, at=(bx, hy - 1.65, 2.40)) for bx in _bay_xs] +
+  [box(0.28, 0.06, 0.03, at=(bx, hy - 1.65, 2.40)) for bx in _bay_xs] +
+  [box(0.03, 0.06, 0.42, at=(bx, hy + 1.65, 2.40)) for bx in _bay_xs]
+) | m_wood() | group("hall_f2/arcade_frames")
+
+hall_f2_arcade_glass = union(
+  [_goth_glass | move(bx, hy - 1.63, 2.18) for bx in _bay_xs] +
+  [_goth_glass | move(bx, hy + 1.63, 2.18) for bx in _bay_xs]
+) | m_glass() | group("hall_f2/arcade_glass")
+
+_side_win_frm = extrude2d(
+  fillet2d([(-0.22, 0.0, 0.0), (0.22, 0.0, 0.0), (0.22, 0.56, 0.20), (-0.22, 0.56, 0.20)], segs=8),
+  -0.06, 0.06, plane="yz"
+)
+_side_win_gls = extrude2d(
+  fillet2d([(-0.16, 0.0, 0.0), (0.16, 0.0, 0.0), (0.16, 0.50, 0.15), (-0.16, 0.50, 0.15)], segs=8),
+  -0.05, 0.05, plane="yz"
+)
+hall_f2_side_frames = union([
+  _side_win_frm | move(hx + 1.22, hy - 0.78, 2.16),
+  _side_win_frm | move(hx + 1.22, hy + 0.72, 2.16),
+  _side_win_frm | move(hx - 1.22, hy - 0.85, 2.16),
+  box(0.06, 0.03, 0.46, at=(hx + 1.28, hy - 0.78, 2.42)),
+  box(0.06, 0.30, 0.03, at=(hx + 1.28, hy - 0.78, 2.42)),
+  box(0.06, 0.03, 0.46, at=(hx + 1.28, hy + 0.72, 2.42)),
+  box(0.06, 0.30, 0.03, at=(hx + 1.28, hy + 0.72, 2.42))
+]) | m_wood() | group("hall_f2/side_frames")
+
+hall_f2_side_glass = union([
+  _side_win_gls | move(hx + 1.25, hy - 0.78, 2.18),
+  _side_win_gls | move(hx + 1.25, hy + 0.72, 2.18),
+  _side_win_gls | move(hx - 1.25, hy - 0.85, 2.18)
+]) | m_glass() | group("hall_f2/side_glass")
+
+hall_f2_side_shutters = union([
+  box(0.05, 0.16, 0.44, at=(hx + 1.27, hy - 1.04, 2.40)),
+  box(0.05, 0.16, 0.44, at=(hx + 1.27, hy - 0.52, 2.40)),
+  box(0.05, 0.16, 0.44, at=(hx - 1.27, hy - 1.10, 2.40)),
+  box(0.05, 0.16, 0.44, at=(hx - 1.27, hy - 0.60, 2.40))
+]) | m_shutter() | group("hall_f2/side_shutters")
+
+# Front & Rear attic gable infill walls ONLY at ends (prevents poking through central roof sag!)
+_hall_gable_prof = [(-1.26, 0.0), (1.26, 0.0), (0.0, 1.10)]
+hall_gable_walls = union([
+  extrude2d(_hall_gable_prof, -1.58, -1.36, plane="xz") | move(hx, hy, 2.94),
+  extrude2d(_hall_gable_prof, 1.36, 1.58, plane="xz") | move(hx, hy, 2.94)
+]) | m_wall() | group("hall_roof/gable_walls")
+
+# Gable bargeboard chevron + heavy king-post truss seated cleanly beneath roof eaves
+_hall_barge = extrude2d([(-1.38, -0.10), (0.0, 1.12), (1.38, -0.10), (1.30, -0.19), (0.0, 0.99), (-1.30, -0.19)], -0.05, 0.05, plane="xz")
+def gable_truss(gy, sign_y) = union([
+  _hall_barge | move(hx, gy + sign_y * 0.22, 2.94),
+  box(0.14, 0.10, 0.92, at=(hx, gy, 3.44)),
+  box(0.96, 0.10, 0.11, at=(hx, gy, 3.56)),
+  box(0.10, 0.10, 0.36) | rot(0, 26, 0) | move(hx - 0.44, gy, 3.16),
+  box(0.10, 0.10, 0.36) | rot(0, -26, 0) | move(hx + 0.44, gy, 3.16),
+  box(0.86, 0.14, 0.09, at=(hx, gy, 3.04)),
+  extrude2d(
+    fillet2d([(-0.38, 0.0, 0.0), (0.38, 0.0, 0.0), (0.38, 0.52, 0.24), (-0.38, 0.52, 0.24)], segs=8),
+    -0.06, 0.06, plane="xz"
+  ) | move(hx, gy, 3.06),
+  # Mullions on front attic window
+  box(0.03, 0.06, 0.44, at=(hx - 0.12, gy + sign_y * 0.06, 3.30)),
+  box(0.03, 0.06, 0.44, at=(hx + 0.12, gy + sign_y * 0.06, 3.30)),
+  box(0.62, 0.06, 0.03, at=(hx, gy + sign_y * 0.06, 3.30))
+])
+
+hall_gable_trusses = union([
+  gable_truss(hy - 1.59, -1.0),
+  gable_truss(hy + 1.59, 1.0)
+]) | m_wood() | group("hall_roof/gable_trusses")
+
+hall_attic_glass = union([
+  extrude2d(
+    fillet2d([(-0.32, 0.0, 0.0), (0.32, 0.0, 0.0), (0.32, 0.46, 0.20), (-0.32, 0.46, 0.20)], segs=8),
+    -0.05, 0.05, plane="xz"
+  ) | move(hx, hy - 1.62, 3.08),
+  extrude2d(
+    fillet2d([(-0.18, 0.0, 0.0), (0.18, 0.0, 0.0), (0.18, 0.42, 0.16), (-0.18, 0.42, 0.16)], segs=8),
+    -0.05, 0.05, plane="xz"
+  ) | move(hx, hy + 1.62, 3.10)
+]) | m_glass() | group("hall_roof/attic_glass")
+
+hall_attic_shutters = union([
+  box(0.20, 0.05, 0.42) | rot(0, 0, 10) | move(hx - 0.44, hy - 1.65, 3.28),
+  box(0.20, 0.05, 0.42) | rot(0, 0, -10) | move(hx + 0.44, hy - 1.65, 3.28)
+]) | m_shutter() | group("hall_roof/attic_shutters")
+
+# Swaybacked / flared indigo-violet gable roof (lofted cleanly along Y!)
+def roof_sec(yy, sag_z, flare_x) = (yy, [
+  (-1.48 - flare_x,          -(2.86 - sag_z * 0.25)),
+  (-0.78 - flare_x * 0.4,    -(3.44 - sag_z * 0.65)),
+  (0.0,                      -(4.24 - sag_z)),
+  (0.78 + flare_x * 0.4,     -(3.44 - sag_z * 0.65)),
+  (1.48 + flare_x,           -(2.86 - sag_z * 0.25)),
+  (1.40 + flare_x,           -(2.74 - sag_z * 0.25)),
+  (0.0,                      -(4.08 - sag_z)),
+  (-1.40 - flare_x,          -(2.74 - sag_z * 0.25))
+])
+
+hall_main_roof = loft([
+  roof_sec(-1.88, 0.00, 0.08),
+  roof_sec(-1.00, 0.09, 0.02),
+  roof_sec(0.00,  0.13, 0.00),
+  roof_sec(1.00,  0.09, 0.02),
+  roof_sec(1.88,  0.00, 0.08)
+]) | rot(-90, 0, 0) | move(hx, hy, 0) | m_roof() | group("hall_roof/main_roof")
+
+# 3 Shed Roof Dormers seated tightly into the roof slope (2 left, 1 right)
+def shed_dormer_left(dy) = box(0.56, 0.62, 0.36, at=(hx - 0.74, dy, 3.32))
+def shed_dormer_left_roof(dy) = extrude2d(
+  [(-0.36, 0.0), (0.32, 0.22), (0.32, 0.31), (-0.36, 0.09)],
+  -0.36, 0.36, plane="xz"
+) | move(hx - 0.74, dy, 3.44)
+
+def shed_dormer_right(dy) = box(0.54, 0.60, 0.34, at=(hx + 0.74, dy, 3.30))
+def shed_dormer_right_roof(dy) = extrude2d(
+  [(-0.32, 0.22), (0.36, 0.0), (0.36, 0.09), (-0.32, 0.31)],
+  -0.35, 0.35, plane="xz"
+) | move(hx + 0.74, dy, 3.42)
+
+hall_dormer_bodies = union([
+  shed_dormer_left(hy - 0.64),
+  shed_dormer_left(hy + 0.56),
+  shed_dormer_right(hy - 0.56)
+]) | m_wall() | group("hall_roof/dormer_bodies")
+
+hall_dormer_roofs = union([
+  shed_dormer_left_roof(hy - 0.64),
+  shed_dormer_left_roof(hy + 0.56),
+  shed_dormer_right_roof(hy - 0.56)
+]) | m_roof() | group("hall_roof/dormer_roofs")
+
+hall_dormer_glass = union([
+  box(0.06, 0.38, 0.20, at=(hx - 1.03, hy - 0.64, 3.30)),
+  box(0.06, 0.38, 0.20, at=(hx - 1.03, hy + 0.56, 3.30)),
+  box(0.06, 0.36, 0.20, at=(hx + 1.02, hy - 0.56, 3.28))
+]) | m_glass() | group("hall_roof/dormer_glass")
+
+# Tall tapered pale stone chimney on right-rear roof slope (z = 3.10..4.66)
+chimney_shaft = loft([
+  rect_sec(3.10, hx + 0.72, hy + 0.76, 0.36, 0.44),
+  rect_sec(4.54, hx + 0.72, hy + 0.76, 0.28, 0.34)
+]) | m_stone() | group("hall_roof/chimney")
+
+chimney_cap = box(0.24, 0.30, 0.14, z0=4.52) | bevel(all, 0.02, segs=1)
+  | move(hx + 0.72, hy + 0.76, 0) | m_iron() | group("hall_roof/chimney_cap")
+
+# ============================================================================
+# 4. STREET & COURTYARD PROPS (Red Canopy, Notice Board, Barrels, Crates, Planters)
+# ============================================================================
+
+canopy_poles = union([
+  cyl(0.045, 1.05, segs=8) | rot(0, -10, 0) | move(tx - 1.22, ty - 0.52, 0.52),
+  cyl(0.045, 1.05, segs=8) | rot(0, -10, 0) | move(tx - 1.22, ty + 0.36, 0.52),
+  box(0.06, 1.02, 0.06, at=(tx - 1.28, ty - 0.08, 0.96)),
+  box(0.76, 0.05, 0.05, at=(tx - 0.92, ty - 0.52, 0.98)),
+  box(0.76, 0.05, 0.05, at=(tx - 0.92, ty + 0.36, 0.98))
+]) | m_wood() | group("props_left/canopy_poles")
+
+_awning_prof = [
+  (-0.56, 0.00), (-0.34, 0.04), (-0.12, 0.16), (0.04, 0.34),
+  (0.08, 0.30), (-0.08, 0.12), (-0.32, -0.02), (-0.56, -0.06)
+]
+canopy_cloth = extrude2d(_awning_prof, -0.48, 0.48, plane="xz")
+  | move(tx - 0.72, ty - 0.08, 0.98) | m_canopy() | group("props_left/canopy_cloth")
+
+nbx = hx + 1.06
+nby = hy - 1.82
+notice_frame = union([
+  cyl(0.055, 1.06, segs=8, at=(nbx - 0.46, nby, 0.53)),
+  cyl(0.055, 1.06, segs=8, at=(nbx + 0.46, nby, 0.53)),
+  box(0.14, 0.14, 0.08, at=(nbx - 0.46, nby, 1.06)),
+  box(0.14, 0.14, 0.08, at=(nbx + 0.46, nby, 1.06)),
+  box(0.98, 0.08, 0.58, at=(nbx, nby, 0.64)) | bevel(all, 0.02, segs=1),
+  extrude2d([(-0.50, 0.0), (0.50, 0.0), (0.34, 0.16), (0.0, 0.22), (-0.34, 0.16)], -0.06, 0.06, plane="xz")
+    | move(nbx, nby, 0.90)
+]) | m_wood() | group("props_right/notice_frame")
+
+notice_parchments = union([
+  box(0.20, 0.03, 0.24, at=(nbx - 0.24, nby - 0.05, 0.64)),
+  box(0.22, 0.03, 0.28, at=(nbx + 0.02, nby - 0.05, 0.70)),
+  box(0.18, 0.03, 0.22, at=(nbx + 0.26, nby - 0.05, 0.60)),
+  box(0.18, 0.03, 0.20, at=(nbx - 0.06, nby - 0.05, 0.48))
+]) | m_paper() | group("props_right/notice_parchments")
+
+props_barrels = union([
+  barrel(tx - 0.96, ty - 0.28, 0.0),
+  barrel(tx - 0.96, ty - 0.28, 0.42, r=0.15, h=0.38),
+  barrel(tx - 0.92, ty + 0.16, 0.0, r=0.16, h=0.40),
+  barrel(hx - 0.34, hy - 1.72, 0.0),
+  barrel(hx + 0.02, hy - 1.72, 0.0),
+  barrel(hx + 1.24, hy - 0.64, 0.0),
+  barrel(hx + 1.24, hy - 0.26, 0.0)
+]) | m_trim() | group("props_right/barrels")
+
+props_barrel_hoops = union([
+  barrel_hoops(tx - 0.96, ty - 0.28, 0.0),
+  barrel_hoops(tx - 0.96, ty - 0.28, 0.42, r=0.15, h=0.38),
+  barrel_hoops(tx - 0.92, ty + 0.16, 0.0, r=0.16, h=0.40),
+  barrel_hoops(hx - 0.34, hy - 1.72, 0.0),
+  barrel_hoops(hx + 0.02, hy - 1.72, 0.0),
+  barrel_hoops(hx + 1.24, hy - 0.64, 0.0),
+  barrel_hoops(hx + 1.24, hy - 0.26, 0.0)
+]) | m_iron() | group("props_right/barrel_hoops")
+
+props_crates = union([
+  crate(tx - 1.50, ty - 0.18, 0.0, 0.36),
+  crate(tx - 1.52, ty - 0.14, 0.36, 0.30),
+  crate(hx + 0.38, hy - 1.72, 0.0, 0.34),
+  crate(hx + 0.40, hy - 1.72, 0.34, 0.28),
+  crate(hx + 1.26, hy + 0.08, 0.0, 0.32),
+  crate(hx + 1.26, hy + 0.08, 0.32, 0.26)
+]) | m_trim() | group("props_left/crates")
+
+props_planters = union([
+  planter_box(tx - 0.48, ty - 0.88, 0.28, 0.26, 0.22),
+  planter_box(tx + 0.48, ty - 0.88, 0.28, 0.26, 0.22),
+  planter_box(ax - 0.56, ay - 0.62, 0.36, 0.30, 0.26),
+  planter_box(ax + 0.52, ay - 0.62, 0.42, 0.32, 0.26),
+  planter_box(hx - 1.26, hy - 1.18, 0.32, 0.46, 0.26),
+  planter_box(hx - 1.26, hy - 0.68, 0.32, 0.46, 0.26)
+]) | m_trim() | group("props_planters/boxes")

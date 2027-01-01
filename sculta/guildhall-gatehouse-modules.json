@@ -1,0 +1,177 @@
+[
+  {
+    "id": "tower_base",
+    "name": "Башня — цоколь, ступени и 1-й этаж",
+    "groupId": "watchtower",
+    "category": "structure",
+    "minDetail": 0,
+    "materialSlot": "wall",
+    "prefixes": [
+      "tower_base/plinth",
+      "tower_base/steps",
+      "tower_base/f1_wall",
+      "tower_base/f1_timber",
+      "tower_base/door_frame",
+      "tower_base/door_crest"
+    ]
+  },
+  {
+    "id": "tower_door_teal",
+    "name": "Башня — бирюзовая арочная дверь",
+    "groupId": "watchtower",
+    "category": "details",
+    "minDetail": 0,
+    "materialSlot": "accent",
+    "prefixes": ["tower_base/door_leaf"]
+  },
+  {
+    "id": "tower_upper",
+    "name": "Башня — 2-й и 3-й ярусы с фахверком",
+    "groupId": "watchtower",
+    "category": "structure",
+    "minDetail": 0,
+    "materialSlot": "wall",
+    "prefixes": [
+      "tower_mid",
+      "tower_top"
+    ]
+  },
+  {
+    "id": "tower_spire",
+    "name": "Башня — шпиль, люкарна и кованый шпиль-навершие",
+    "groupId": "watchtower",
+    "category": "roof",
+    "minDetail": 0,
+    "materialSlot": "roof",
+    "prefixes": [
+      "tower_roof/spire",
+      "tower_roof/finial",
+      "tower_roof/dormer_body",
+      "tower_roof/dormer_roof",
+      "tower_roof/dormer_trim",
+      "tower_roof/dormer_glass"
+    ]
+  },
+  {
+    "id": "archway_bridge",
+    "name": "Центральная арка, крыша и подвесные фонари",
+    "groupId": "archway",
+    "category": "structure",
+    "minDetail": 0,
+    "materialSlot": "wall",
+    "prefixes": ["archway"]
+  },
+  {
+    "id": "hall_plinth_brick",
+    "name": "Ратуша — кирпичный цоколь, подвал и пристройка",
+    "groupId": "guildhall",
+    "category": "foundation",
+    "minDetail": 0,
+    "materialSlot": "accent",
+    "prefixes": ["hall_base"]
+  },
+  {
+    "id": "hall_stories",
+    "name": "Ратуша — 1-й и 2-й этажи и готическая аркада окон",
+    "groupId": "guildhall",
+    "category": "structure",
+    "minDetail": 0,
+    "materialSlot": "wall",
+    "prefixes": [
+      "hall_f1",
+      "hall_f2/wall",
+      "hall_f2/timber",
+      "hall_f2/arcade_frames",
+      "hall_f2/arcade_glass",
+      "hall_f2/side_frames",
+      "hall_f2/side_glass"
+    ]
+  },
+  {
+    "id": "hall_roof_chimney",
+    "name": "Ратуша — прогнутая крыша, фронтоны, дормеры и труба",
+    "groupId": "guildhall",
+    "category": "roof",
+    "minDetail": 0,
+    "materialSlot": "roof",
+    "prefixes": [
+      "hall_roof/gable_walls",
+      "hall_roof/gable_trusses",
+      "hall_roof/attic_glass",
+      "hall_roof/main_roof",
+      "hall_roof/dormer_bodies",
+      "hall_roof/dormer_roofs",
+      "hall_roof/dormer_glass",
+      "hall_roof/chimney",
+      "hall_roof/chimney_cap"
+    ]
+  },
+  {
+    "id": "blue_shutters",
+    "name": "Голубые деревянные ставни",
+    "groupId": "details",
+    "category": "details",
+    "minDetail": 10,
+    "materialSlot": "accent",
+    "prefixes": [
+      "tower_roof/dormer_shutters",
+      "hall_f2/side_shutters",
+      "hall_roof/attic_shutters"
+    ]
+  },
+  {
+    "id": "market_canopy_frame",
+    "name": "Левый навес — деревянный каркас и ящики",
+    "groupId": "street_props",
+    "category": "props",
+    "minDetail": 20,
+    "materialSlot": "wood",
+    "prefixes": [
+      "props_left/canopy_poles",
+      "props_left/crates"
+    ]
+  },
+  {
+    "id": "market_canopy_cloth",
+    "name": "Левый навес — алый тент",
+    "groupId": "street_props",
+    "category": "props",
+    "minDetail": 20,
+    "materialSlot": "accent",
+    "prefixes": ["props_left/canopy_cloth"]
+  },
+  {
+    "id": "notice_board",
+    "name": "Доска объявлений с пергаментами",
+    "groupId": "street_props",
+    "category": "props",
+    "minDetail": 15,
+    "materialSlot": "wood",
+    "protectLod": true,
+    "prefixes": [
+      "props_right/notice_frame",
+      "props_right/notice_parchments"
+    ]
+  },
+  {
+    "id": "street_barrels",
+    "name": "Дубовые бочки с обручами",
+    "groupId": "street_props",
+    "category": "props",
+    "minDetail": 25,
+    "materialSlot": "trim",
+    "prefixes": [
+      "props_right/barrels",
+      "props_right/barrel_hoops"
+    ]
+  },
+  {
+    "id": "courtyard_planters",
+    "name": "Деревянные кадки-клумбы у арки и входа",
+    "groupId": "foliage",
+    "category": "props",
+    "minDetail": 15,
+    "materialSlot": "trim",
+    "prefixes": ["props_planters"]
+  }
+]

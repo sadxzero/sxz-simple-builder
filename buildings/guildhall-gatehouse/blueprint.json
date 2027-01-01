@@ -1,0 +1,1419 @@
+{
+  "schemaVersion": 1,
+  "slug": "guildhall-gatehouse",
+  "name": "Гильдейские ворота",
+  "description": "Стилизованные средневековые гильдейские ворота с дозорной башней, проездной аркой и фахверковой ратушей. Автономная сборка Sculta → Node GLB Pipeline → sxz.",
+  "footprint": {
+    "width": 7,
+    "depth": 5
+  },
+  "palette": {
+    "wall": "#dcd1bc",
+    "roof": "#34367d",
+    "trim": "#946542",
+    "stone": "#9c9696",
+    "wood": "#4d352c",
+    "glass": "#f2c36b",
+    "crystal": "#6ac4f0",
+    "gold": "#404552",
+    "foliage": "#4f8c3a",
+    "grass": "#639b3e",
+    "accent": "#bc6446"
+  },
+  "defaultMaterialLabels": {
+    "wall": "Тёплая штукатурка",
+    "roof": "Черепица индиго",
+    "wood": "Тёмный брус фахверка",
+    "trim": "Светлый дуб и бочки",
+    "stone": "Каменный цоколь и труба",
+    "accent": "Кирпич и цветные акценты",
+    "glass": "Тёплое витражное стекло",
+    "gold": "Кованое железо",
+    "foliage": "Зелень в кадках",
+    "grass": "Трава",
+    "crystal": "Кристалл"
+  },
+  "defaultDetailLevel": 100,
+  "defaultLighting": {
+    "sunColor": "#ffe4aa",
+    "sunIntensity": 2.85,
+    "sunAzimuth": -42,
+    "sunElevation": 38,
+    "shadowSoftness": 4.5,
+    "shadowOpacity": 0.22,
+    "shadowTint": "#555884",
+    "hemiSkyColor": "#b8d2ff",
+    "hemiGroundColor": "#c99768",
+    "hemiIntensity": 0.74,
+    "fillColor": "#8190d6",
+    "fillIntensity": 0.48,
+    "aoEnabled": true,
+    "aoIntensity": 2.2,
+    "aoRadius": 0.65,
+    "aoDistanceFalloff": 0.72,
+    "aoTint": "#2b2d5a",
+    "exposure": 1.05,
+    "handPaintStrength": 0.68,
+    "handPaintStyle": "combo",
+    "envIntensity": 0.26,
+    "painterlyLighting": 0.58,
+    "painterlyBands": 0.3,
+    "painterlyShadowColor": "#363f80",
+    "kuwaharaStrength": 0.22,
+    "kuwaharaRadius": 3,
+    "oilRampStrength": 0.4,
+    "oilRampBounceColor": "#4c549e",
+    "backlightHalo": 0.22,
+    "brushEdgeBreakup": 0.14,
+    "inkOutlineStrength": 0.52,
+    "inkOutlineColor": "#251e34",
+    "localLightIntensity": 1.25,
+    "ssgiBounceStrength": 0.52,
+    "atmosphereStrength": 0.12,
+    "atmosphereColor": "#7588ba",
+    "foliageTranslucency": 0.62,
+    "terminatorSharpness": 0.62,
+    "terminatorShift": 0.04,
+    "terminatorWarmth": 0.64,
+    "terminatorColor": "#e57635",
+    "rimIntensity": 0.58,
+    "bloomEnabled": true,
+    "bloomStrength": 0.48,
+    "bloomThreshold": 0.88,
+    "bloomRadius": 0.78
+  },
+  "defaultMaterialOverrides": {
+    "roof": {
+      "colorLayer": {
+        "enabled": true,
+        "color": "#34367d",
+        "fillMode": "vertical_gradient",
+        "gradientTopColor": "#4c4fa6",
+        "gradientBottomColor": "#23255e",
+        "gradientBias": 0.05,
+        "gradientContrast": 1.22,
+        "roughness": 0.78
+      },
+      "pbrLayer": {
+        "enabled": true,
+        "blendMode": "multiply",
+        "tintStrength": 0.92,
+        "texture": {
+          "url": "/api/buildings/guildhall-gatehouse/textures/roof_shingles.png",
+          "repeat": [
+            1.6,
+            1.6
+          ],
+          "offset": [
+            0,
+            0
+          ],
+          "rotation": 0,
+          "normalStrength": 1.8,
+          "normalInvertY": false,
+          "roughnessLevel": 0.74,
+          "roughnessContrast": 1.15,
+          "aoStrength": 1.2,
+          "bumpScale": 0.032,
+          "tint": "#ffffff"
+        }
+      },
+      "stylizedLayer": {
+        "enabled": true,
+        "handPaintStrength": 0.54,
+        "handPaintStyle": "combo",
+        "edgeWear": 0.32,
+        "paintedSpecular": 0.42,
+        "chromaticSplash": 0.2,
+        "macroWash": 0.38,
+        "heightGradient": 0.14
+      }
+    },
+    "wall": {
+      "colorLayer": {
+        "enabled": true,
+        "color": "#dfd4c0",
+        "roughness": 0.88
+      },
+      "pbrLayer": {
+        "enabled": true,
+        "blendMode": "multiply",
+        "tintStrength": 0.72,
+        "texture": {
+          "url": "/api/buildings/guildhall-gatehouse/textures/plaster_wall.png",
+          "repeat": [
+            1.7,
+            1.7
+          ],
+          "offset": [
+            0,
+            0
+          ],
+          "rotation": 0,
+          "normalStrength": 0.95,
+          "normalInvertY": false,
+          "roughnessLevel": 0.88,
+          "roughnessContrast": 0.95,
+          "aoStrength": 0.82,
+          "bumpScale": 0.015,
+          "tint": "#ffffff"
+        }
+      },
+      "stylizedLayer": {
+        "enabled": true,
+        "handPaintStrength": 0.5,
+        "handPaintStyle": "brush",
+        "proceduralSurface": "plaster_stucco",
+        "surfaceScale": 1.25,
+        "surfaceStrength": 0.32,
+        "groundDampness": 0.18,
+        "grimeDrips": 0.22,
+        "macroWash": 0.34,
+        "heightGradient": 0.18
+      }
+    },
+    "wood": {
+      "colorLayer": {
+        "enabled": true,
+        "color": "#4d352c",
+        "roughness": 0.82
+      },
+      "pbrLayer": {
+        "enabled": true,
+        "blendMode": "multiply",
+        "tintStrength": 0.8,
+        "texture": {
+          "url": "/api/buildings/guildhall-gatehouse/textures/wood_planks.png",
+          "repeat": [
+            1.6,
+            1.6
+          ],
+          "offset": [
+            0,
+            0
+          ],
+          "rotation": 0,
+          "normalStrength": 1.5,
+          "normalInvertY": false,
+          "roughnessLevel": 0.82,
+          "roughnessContrast": 1.1,
+          "aoStrength": 1.05,
+          "bumpScale": 0.025,
+          "tint": "#ffffff"
+        }
+      },
+      "stylizedLayer": {
+        "enabled": true,
+        "handPaintStrength": 0.52,
+        "handPaintStyle": "combo",
+        "proceduralSurface": "wood_grain",
+        "surfaceScale": 1.4,
+        "surfaceStrength": 0.32,
+        "edgeWear": 0.34,
+        "macroWash": 0.28
+      }
+    },
+    "trim": {
+      "colorLayer": {
+        "enabled": true,
+        "color": "#9a6b48",
+        "roughness": 0.8
+      },
+      "pbrLayer": {
+        "enabled": true,
+        "blendMode": "multiply",
+        "tintStrength": 0.78,
+        "texture": {
+          "url": "/api/buildings/guildhall-gatehouse/textures/carved_trim.png",
+          "repeat": [
+            1.5,
+            1.5
+          ],
+          "offset": [
+            0,
+            0
+          ],
+          "rotation": 0,
+          "normalStrength": 1.35,
+          "normalInvertY": false,
+          "roughnessLevel": 0.8,
+          "roughnessContrast": 1.05,
+          "aoStrength": 1,
+          "bumpScale": 0.022,
+          "tint": "#ffffff"
+        }
+      },
+      "stylizedLayer": {
+        "enabled": true,
+        "handPaintStrength": 0.48,
+        "handPaintStyle": "brush",
+        "edgeWear": 0.3
+      }
+    },
+    "stone": {
+      "colorLayer": {
+        "enabled": true,
+        "color": "#9c9696",
+        "roughness": 0.9
+      },
+      "pbrLayer": {
+        "enabled": true,
+        "blendMode": "multiply",
+        "tintStrength": 0.82,
+        "texture": {
+          "url": "/api/buildings/guildhall-gatehouse/textures/stone_wall.png",
+          "repeat": [
+            1.5,
+            1.5
+          ],
+          "offset": [
+            0,
+            0
+          ],
+          "rotation": 0,
+          "normalStrength": 1.6,
+          "normalInvertY": false,
+          "roughnessLevel": 0.9,
+          "roughnessContrast": 1.1,
+          "aoStrength": 1.15,
+          "bumpScale": 0.028,
+          "tint": "#ffffff"
+        }
+      },
+      "stylizedLayer": {
+        "enabled": true,
+        "handPaintStrength": 0.52,
+        "handPaintStyle": "combo",
+        "edgeWear": 0.28,
+        "groundDampness": 0.24,
+        "macroWash": 0.34
+      }
+    },
+    "accent": {
+      "colorLayer": {
+        "enabled": true,
+        "color": "#ba6446",
+        "roughness": 0.84
+      },
+      "pbrLayer": {
+        "enabled": true,
+        "blendMode": "multiply",
+        "tintStrength": 0.85,
+        "texture": {
+          "url": "/api/buildings/guildhall-gatehouse/textures/terracotta_tiles.png",
+          "repeat": [
+            1.5,
+            1.5
+          ],
+          "offset": [
+            0,
+            0
+          ],
+          "rotation": 0,
+          "normalStrength": 1.3,
+          "normalInvertY": false,
+          "roughnessLevel": 0.84,
+          "roughnessContrast": 1.05,
+          "aoStrength": 1,
+          "bumpScale": 0.02,
+          "tint": "#ffffff"
+        }
+      },
+      "stylizedLayer": {
+        "enabled": true,
+        "handPaintStrength": 0.48,
+        "handPaintStyle": "brush",
+        "edgeWear": 0.24
+      }
+    },
+    "glass": {
+      "colorLayer": {
+        "enabled": true,
+        "color": "#f2c36b",
+        "roughness": 0.22
+      },
+      "pbrLayer": {
+        "enabled": true,
+        "blendMode": "multiply",
+        "tintStrength": 0.85,
+        "texture": {
+          "url": "/api/buildings/guildhall-gatehouse/textures/amber_glass.png",
+          "repeat": [
+            2,
+            2
+          ],
+          "offset": [
+            0,
+            0
+          ],
+          "rotation": 0,
+          "normalStrength": 0.8,
+          "normalInvertY": false,
+          "roughnessLevel": 0.24,
+          "roughnessContrast": 1,
+          "aoStrength": 0.5,
+          "bumpScale": 0.01,
+          "tint": "#ffffff"
+        }
+      },
+      "stylizedLayer": {
+        "enabled": true,
+        "handPaintStrength": 0.25,
+        "handPaintStyle": "brush",
+        "emissiveGlowIntensity": 1.45,
+        "emissiveGlowColor": "#ffd27a"
+      }
+    },
+    "gold": {
+      "colorLayer": {
+        "enabled": true,
+        "color": "#454a58",
+        "roughness": 0.42,
+        "metalness": 0.42
+      },
+      "stylizedLayer": {
+        "enabled": true,
+        "handPaintStrength": 0.35,
+        "handPaintStyle": "brush",
+        "edgeWear": 0.4
+      }
+    },
+    "foliage": {
+      "colorLayer": {
+        "enabled": true,
+        "color": "#4f8c3a",
+        "roughness": 0.86
+      },
+      "stylizedLayer": {
+        "enabled": true,
+        "handPaintStrength": 0.5,
+        "handPaintStyle": "brush",
+        "foliageHueRange": 0.14,
+        "foliageSatRange": 0.24,
+        "foliageValRange": 0.3,
+        "foliageCrownGradient": 0.55,
+        "translucency": 0.65
+      }
+    }
+  },
+  "elements": [
+    {
+      "id": "tower_base",
+      "name": "Башня — цоколь, ступени и 1-й этаж",
+      "type": "glb_mesh",
+      "groupId": "watchtower",
+      "category": "structure",
+      "minDetail": 0,
+      "materialSlot": "wall",
+      "position": [
+        -1.55,
+        0,
+        0.06
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "params": {
+        "url": "/api/buildings/guildhall-gatehouse/assets/tower_base.glb",
+        "centerBottom": false,
+        "materialMappingMode": "auto",
+        "autoBoxUV": true,
+        "uvScale": 0.72,
+        "lods": [
+          {
+            "maxDetail": 65,
+            "url": "/api/buildings/guildhall-gatehouse/assets/tower_base_lod1.glb"
+          },
+          {
+            "maxDetail": 30,
+            "url": "/api/buildings/guildhall-gatehouse/assets/tower_base_lod2.glb"
+          }
+        ],
+        "materialSlotMap": {
+          "wall_stucco": "wall",
+          "wall_parchment": "wall",
+          "roof_indigo": "roof",
+          "wood_timber": "wood",
+          "trim_oak": "trim",
+          "stone_cobble": "stone",
+          "accent_brick": "accent",
+          "accent_shutter": "accent",
+          "accent_canopy": "accent",
+          "accent_door_teal": "accent",
+          "glass_warm": "glass",
+          "gold_iron": "gold"
+        }
+      }
+    },
+    {
+      "id": "tower_door_teal",
+      "name": "Башня — бирюзовая арочная дверь",
+      "type": "glb_mesh",
+      "groupId": "watchtower",
+      "category": "trim",
+      "minDetail": 0,
+      "materialSlot": "accent",
+      "position": [
+        -1.55,
+        0.16,
+        0.7
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "params": {
+        "url": "/api/buildings/guildhall-gatehouse/assets/tower_door_teal.glb",
+        "centerBottom": false,
+        "materialMappingMode": "explicit",
+        "autoBoxUV": true,
+        "uvScale": 0.72,
+        "materialSlotMap": {
+          "*": "accent"
+        }
+      },
+      "colorOverride": "#3a8c8b"
+    },
+    {
+      "id": "tower_upper",
+      "name": "Башня — 2-й и 3-й ярусы с фахверком",
+      "type": "glb_mesh",
+      "groupId": "watchtower",
+      "category": "structure",
+      "minDetail": 0,
+      "materialSlot": "wall",
+      "position": [
+        -1.5525,
+        1.41,
+        0.005
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "params": {
+        "url": "/api/buildings/guildhall-gatehouse/assets/tower_upper.glb",
+        "centerBottom": false,
+        "materialMappingMode": "auto",
+        "autoBoxUV": true,
+        "uvScale": 0.72,
+        "lods": [
+          {
+            "maxDetail": 65,
+            "url": "/api/buildings/guildhall-gatehouse/assets/tower_upper_lod1.glb"
+          },
+          {
+            "maxDetail": 30,
+            "url": "/api/buildings/guildhall-gatehouse/assets/tower_upper_lod2.glb"
+          }
+        ],
+        "materialSlotMap": {
+          "wall_stucco": "wall",
+          "wall_parchment": "wall",
+          "roof_indigo": "roof",
+          "wood_timber": "wood",
+          "trim_oak": "trim",
+          "stone_cobble": "stone",
+          "accent_brick": "accent",
+          "accent_shutter": "accent",
+          "accent_canopy": "accent",
+          "accent_door_teal": "accent",
+          "glass_warm": "glass",
+          "gold_iron": "gold"
+        }
+      }
+    },
+    {
+      "id": "tower_spire",
+      "name": "Башня — шпиль, люкарна и кованый шпиль-навершие",
+      "type": "glb_mesh",
+      "groupId": "watchtower",
+      "category": "structure",
+      "minDetail": 0,
+      "materialSlot": "roof",
+      "position": [
+        -1.55,
+        2.9,
+        -0.02
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "params": {
+        "url": "/api/buildings/guildhall-gatehouse/assets/tower_spire.glb",
+        "centerBottom": false,
+        "materialMappingMode": "auto",
+        "autoBoxUV": true,
+        "uvScale": 0.72,
+        "lods": [
+          {
+            "maxDetail": 65,
+            "url": "/api/buildings/guildhall-gatehouse/assets/tower_spire_lod1.glb"
+          },
+          {
+            "maxDetail": 30,
+            "url": "/api/buildings/guildhall-gatehouse/assets/tower_spire_lod2.glb"
+          }
+        ],
+        "materialSlotMap": {
+          "wall_stucco": "wall",
+          "wall_parchment": "wall",
+          "roof_indigo": "roof",
+          "wood_timber": "wood",
+          "trim_oak": "trim",
+          "stone_cobble": "stone",
+          "accent_brick": "accent",
+          "accent_shutter": "accent",
+          "accent_canopy": "accent",
+          "accent_door_teal": "accent",
+          "glass_warm": "glass",
+          "gold_iron": "gold"
+        }
+      }
+    },
+    {
+      "id": "archway_bridge",
+      "name": "Центральная арка, крыша и подвесные фонари",
+      "type": "glb_mesh",
+      "groupId": "archway",
+      "category": "structure",
+      "minDetail": 0,
+      "materialSlot": "wall",
+      "position": [
+        -0.5975,
+        0,
+        0.0225
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "params": {
+        "url": "/api/buildings/guildhall-gatehouse/assets/archway_bridge.glb",
+        "centerBottom": false,
+        "materialMappingMode": "auto",
+        "autoBoxUV": true,
+        "uvScale": 0.72,
+        "lods": [
+          {
+            "maxDetail": 65,
+            "url": "/api/buildings/guildhall-gatehouse/assets/archway_bridge_lod1.glb"
+          },
+          {
+            "maxDetail": 30,
+            "url": "/api/buildings/guildhall-gatehouse/assets/archway_bridge_lod2.glb"
+          }
+        ],
+        "materialSlotMap": {
+          "wall_stucco": "wall",
+          "wall_parchment": "wall",
+          "roof_indigo": "roof",
+          "wood_timber": "wood",
+          "trim_oak": "trim",
+          "stone_cobble": "stone",
+          "accent_brick": "accent",
+          "accent_shutter": "accent",
+          "accent_canopy": "accent",
+          "accent_door_teal": "accent",
+          "glass_warm": "glass",
+          "gold_iron": "gold"
+        }
+      }
+    },
+    {
+      "id": "hall_plinth_brick",
+      "name": "Ратуша — кирпичный цоколь, подвал и пристройка",
+      "type": "glb_mesh",
+      "groupId": "guildhall",
+      "category": "structure",
+      "minDetail": 0,
+      "materialSlot": "accent",
+      "position": [
+        1.7348,
+        0,
+        -0.21
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "params": {
+        "url": "/api/buildings/guildhall-gatehouse/assets/hall_plinth_brick.glb",
+        "centerBottom": false,
+        "materialMappingMode": "auto",
+        "autoBoxUV": true,
+        "uvScale": 0.72,
+        "materialSlotMap": {
+          "wall_stucco": "wall",
+          "wall_parchment": "wall",
+          "roof_indigo": "roof",
+          "wood_timber": "wood",
+          "trim_oak": "trim",
+          "stone_cobble": "stone",
+          "accent_brick": "accent",
+          "accent_shutter": "accent",
+          "accent_canopy": "accent",
+          "accent_door_teal": "accent",
+          "glass_warm": "glass",
+          "gold_iron": "gold"
+        }
+      }
+    },
+    {
+      "id": "hall_stories",
+      "name": "Ратуша — 1-й и 2-й этажи и готическая аркада окон",
+      "type": "glb_mesh",
+      "groupId": "guildhall",
+      "category": "structure",
+      "minDetail": 0,
+      "materialSlot": "wall",
+      "position": [
+        1.65,
+        0.81,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "params": {
+        "url": "/api/buildings/guildhall-gatehouse/assets/hall_stories.glb",
+        "centerBottom": false,
+        "materialMappingMode": "auto",
+        "autoBoxUV": true,
+        "uvScale": 0.72,
+        "lods": [
+          {
+            "maxDetail": 65,
+            "url": "/api/buildings/guildhall-gatehouse/assets/hall_stories_lod1.glb"
+          },
+          {
+            "maxDetail": 30,
+            "url": "/api/buildings/guildhall-gatehouse/assets/hall_stories_lod2.glb"
+          }
+        ],
+        "materialSlotMap": {
+          "wall_stucco": "wall",
+          "wall_parchment": "wall",
+          "roof_indigo": "roof",
+          "wood_timber": "wood",
+          "trim_oak": "trim",
+          "stone_cobble": "stone",
+          "accent_brick": "accent",
+          "accent_shutter": "accent",
+          "accent_canopy": "accent",
+          "accent_door_teal": "accent",
+          "glass_warm": "glass",
+          "gold_iron": "gold"
+        }
+      }
+    },
+    {
+      "id": "hall_roof_chimney",
+      "name": "Ратуша — прогнутая крыша, фронтоны, дормеры и труба",
+      "type": "glb_mesh",
+      "groupId": "guildhall",
+      "category": "structure",
+      "minDetail": 0,
+      "materialSlot": "roof",
+      "position": [
+        1.65,
+        2.7075,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "params": {
+        "url": "/api/buildings/guildhall-gatehouse/assets/hall_roof_chimney.glb",
+        "centerBottom": false,
+        "materialMappingMode": "auto",
+        "autoBoxUV": true,
+        "uvScale": 0.72,
+        "lods": [
+          {
+            "maxDetail": 65,
+            "url": "/api/buildings/guildhall-gatehouse/assets/hall_roof_chimney_lod1.glb"
+          },
+          {
+            "maxDetail": 30,
+            "url": "/api/buildings/guildhall-gatehouse/assets/hall_roof_chimney_lod2.glb"
+          }
+        ],
+        "materialSlotMap": {
+          "wall_stucco": "wall",
+          "wall_parchment": "wall",
+          "roof_indigo": "roof",
+          "wood_timber": "wood",
+          "trim_oak": "trim",
+          "stone_cobble": "stone",
+          "accent_brick": "accent",
+          "accent_shutter": "accent",
+          "accent_canopy": "accent",
+          "accent_door_teal": "accent",
+          "glass_warm": "glass",
+          "gold_iron": "gold"
+        }
+      }
+    },
+    {
+      "id": "blue_shutters",
+      "name": "Голубые деревянные ставни",
+      "type": "glb_mesh",
+      "groupId": "details",
+      "category": "trim",
+      "minDetail": 10,
+      "materialSlot": "accent",
+      "position": [
+        0.5207,
+        2.18,
+        1.066
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "params": {
+        "url": "/api/buildings/guildhall-gatehouse/assets/blue_shutters.glb",
+        "centerBottom": false,
+        "materialMappingMode": "explicit",
+        "autoBoxUV": true,
+        "uvScale": 0.72,
+        "materialSlotMap": {
+          "*": "accent"
+        }
+      },
+      "colorOverride": "#3789cc"
+    },
+    {
+      "id": "market_canopy_frame",
+      "name": "Левый навес — деревянный каркас и ящики",
+      "type": "glb_mesh",
+      "groupId": "street_props",
+      "category": "prop",
+      "minDetail": 20,
+      "materialSlot": "wood",
+      "position": [
+        -0.08,
+        -0.0048,
+        0.7
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "params": {
+        "url": "/api/buildings/guildhall-gatehouse/assets/market_canopy_frame.glb",
+        "centerBottom": false,
+        "materialMappingMode": "auto",
+        "autoBoxUV": true,
+        "uvScale": 0.72,
+        "lods": [
+          {
+            "maxDetail": 65,
+            "url": "/api/buildings/guildhall-gatehouse/assets/market_canopy_frame_lod1.glb"
+          },
+          {
+            "maxDetail": 30,
+            "url": "/api/buildings/guildhall-gatehouse/assets/market_canopy_frame_lod2.glb"
+          }
+        ],
+        "materialSlotMap": {
+          "wall_stucco": "wall",
+          "wall_parchment": "wall",
+          "roof_indigo": "roof",
+          "wood_timber": "wood",
+          "trim_oak": "trim",
+          "stone_cobble": "stone",
+          "accent_brick": "accent",
+          "accent_shutter": "accent",
+          "accent_canopy": "accent",
+          "accent_door_teal": "accent",
+          "glass_warm": "glass",
+          "gold_iron": "gold"
+        }
+      }
+    },
+    {
+      "id": "market_canopy_cloth",
+      "name": "Левый навес — алый тент",
+      "type": "glb_mesh",
+      "groupId": "street_props",
+      "category": "prop",
+      "minDetail": 20,
+      "materialSlot": "accent",
+      "position": [
+        -2.51,
+        0.92,
+        0.02
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "params": {
+        "url": "/api/buildings/guildhall-gatehouse/assets/market_canopy_cloth.glb",
+        "centerBottom": false,
+        "materialMappingMode": "explicit",
+        "autoBoxUV": true,
+        "uvScale": 0.72,
+        "materialSlotMap": {
+          "*": "accent"
+        }
+      },
+      "colorOverride": "#c94040"
+    },
+    {
+      "id": "notice_board",
+      "name": "Доска объявлений с пергаментами",
+      "type": "glb_mesh",
+      "groupId": "street_props",
+      "category": "prop",
+      "minDetail": 15,
+      "materialSlot": "wood",
+      "position": [
+        2.71,
+        0,
+        1.82
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "params": {
+        "url": "/api/buildings/guildhall-gatehouse/assets/notice_board.glb",
+        "centerBottom": false,
+        "materialMappingMode": "auto",
+        "autoBoxUV": true,
+        "uvScale": 0.72,
+        "materialSlotMap": {
+          "wall_stucco": "wall",
+          "wall_parchment": "wall",
+          "roof_indigo": "roof",
+          "wood_timber": "wood",
+          "trim_oak": "trim",
+          "stone_cobble": "stone",
+          "accent_brick": "accent",
+          "accent_shutter": "accent",
+          "accent_canopy": "accent",
+          "accent_door_teal": "accent",
+          "glass_warm": "glass",
+          "gold_iron": "gold"
+        }
+      }
+    },
+    {
+      "id": "street_barrels",
+      "name": "Дубовые бочки с обручами",
+      "type": "glb_mesh",
+      "groupId": "street_props",
+      "category": "prop",
+      "minDetail": 25,
+      "materialSlot": "trim",
+      "position": [
+        0.19,
+        0,
+        0.7549
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "params": {
+        "url": "/api/buildings/guildhall-gatehouse/assets/street_barrels.glb",
+        "centerBottom": false,
+        "materialMappingMode": "auto",
+        "autoBoxUV": true,
+        "uvScale": 0.72,
+        "lods": [
+          {
+            "maxDetail": 65,
+            "url": "/api/buildings/guildhall-gatehouse/assets/street_barrels_lod1.glb"
+          },
+          {
+            "maxDetail": 30,
+            "url": "/api/buildings/guildhall-gatehouse/assets/street_barrels_lod2.glb"
+          }
+        ],
+        "materialSlotMap": {
+          "wall_stucco": "wall",
+          "wall_parchment": "wall",
+          "roof_indigo": "roof",
+          "wood_timber": "wood",
+          "trim_oak": "trim",
+          "stone_cobble": "stone",
+          "accent_brick": "accent",
+          "accent_shutter": "accent",
+          "accent_canopy": "accent",
+          "accent_door_teal": "accent",
+          "glass_warm": "glass",
+          "gold_iron": "gold"
+        }
+      }
+    },
+    {
+      "id": "courtyard_planters",
+      "name": "Деревянные кадки-клумбы у арки и входа",
+      "type": "glb_mesh",
+      "groupId": "foliage",
+      "category": "prop",
+      "minDetail": 15,
+      "materialSlot": "trim",
+      "position": [
+        -0.795,
+        0,
+        0.91
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "params": {
+        "url": "/api/buildings/guildhall-gatehouse/assets/courtyard_planters.glb",
+        "centerBottom": false,
+        "materialMappingMode": "auto",
+        "autoBoxUV": true,
+        "uvScale": 0.72,
+        "lods": [
+          {
+            "maxDetail": 65,
+            "url": "/api/buildings/guildhall-gatehouse/assets/courtyard_planters_lod1.glb"
+          },
+          {
+            "maxDetail": 30,
+            "url": "/api/buildings/guildhall-gatehouse/assets/courtyard_planters_lod2.glb"
+          }
+        ],
+        "materialSlotMap": {
+          "wall_stucco": "wall",
+          "wall_parchment": "wall",
+          "roof_indigo": "roof",
+          "wood_timber": "wood",
+          "trim_oak": "trim",
+          "stone_cobble": "stone",
+          "accent_brick": "accent",
+          "accent_shutter": "accent",
+          "accent_canopy": "accent",
+          "accent_door_teal": "accent",
+          "glass_warm": "glass",
+          "gold_iron": "gold"
+        }
+      }
+    },
+    {
+      "id": "planter_bush_tl",
+      "name": "Куст в кадке у входа (левый)",
+      "type": "stylized_bush",
+      "groupId": "foliage",
+      "category": "foliage",
+      "minDetail": 15,
+      "materialSlot": "foliage",
+      "position": [
+        -2.03,
+        0.21,
+        0.82
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "params": {
+        "radius": 0.16,
+        "height": 0.18,
+        "clusters": 5,
+        "seed": 11,
+        "leafParticles": true,
+        "grassTufts": false
+      }
+    },
+    {
+      "id": "planter_bush_tr",
+      "name": "Куст в кадке у входа (правый)",
+      "type": "stylized_bush",
+      "groupId": "foliage",
+      "category": "foliage",
+      "minDetail": 15,
+      "materialSlot": "foliage",
+      "position": [
+        -1.07,
+        0.21,
+        0.82
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "params": {
+        "radius": 0.16,
+        "height": 0.18,
+        "clusters": 5,
+        "seed": 17,
+        "leafParticles": true,
+        "grassTufts": false
+      }
+    },
+    {
+      "id": "planter_bush_al",
+      "name": "Живая изгородь у арки (левая)",
+      "type": "stylized_bush",
+      "groupId": "foliage",
+      "category": "foliage",
+      "minDetail": 15,
+      "materialSlot": "foliage",
+      "position": [
+        -0.71,
+        0.24,
+        0.57
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "params": {
+        "radius": 0.21,
+        "height": 0.24,
+        "clusters": 5,
+        "seed": 23,
+        "leafParticles": true,
+        "grassTufts": false
+      }
+    },
+    {
+      "id": "planter_bush_ar",
+      "name": "Живая изгородь у арки (правая)",
+      "type": "stylized_bush",
+      "groupId": "foliage",
+      "category": "foliage",
+      "minDetail": 15,
+      "materialSlot": "foliage",
+      "position": [
+        0.37,
+        0.24,
+        0.57
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "params": {
+        "radius": 0.23,
+        "height": 0.25,
+        "clusters": 5,
+        "seed": 29,
+        "leafParticles": true,
+        "grassTufts": false
+      }
+    },
+    {
+      "id": "planter_bush_h1",
+      "name": "Клумба у ратуши (передняя)",
+      "type": "stylized_bush",
+      "groupId": "foliage",
+      "category": "foliage",
+      "minDetail": 15,
+      "materialSlot": "foliage",
+      "position": [
+        0.39,
+        0.24,
+        1.18
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "params": {
+        "radius": 0.24,
+        "height": 0.25,
+        "clusters": 5,
+        "seed": 37,
+        "leafParticles": true,
+        "grassTufts": false
+      }
+    },
+    {
+      "id": "planter_bush_h2",
+      "name": "Клумба у ратуши (задняя)",
+      "type": "stylized_bush",
+      "groupId": "foliage",
+      "category": "foliage",
+      "minDetail": 15,
+      "materialSlot": "foliage",
+      "position": [
+        0.39,
+        0.24,
+        0.68
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "params": {
+        "radius": 0.24,
+        "height": 0.25,
+        "clusters": 5,
+        "seed": 43,
+        "leafParticles": true,
+        "grassTufts": false
+      }
+    },
+    {
+      "id": "lantern_glow_arch_l",
+      "name": "Свет фонаря арки (левый)",
+      "type": "light_glow",
+      "groupId": "vfx",
+      "category": "prop",
+      "minDetail": 30,
+      "materialSlot": "glass",
+      "position": [
+        -0.63,
+        0.66,
+        0.31
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "params": {
+        "style": "lantern_halo",
+        "color": "#ffca6b",
+        "radius": 0.24,
+        "intensity": 1.32,
+        "haloOpacity": 0.68,
+        "castPointLight": true,
+        "lightIntensity": 1.45,
+        "lightDistance": 2.8
+      }
+    },
+    {
+      "id": "lantern_glow_arch_r",
+      "name": "Свет фонаря арки (правый)",
+      "type": "light_glow",
+      "groupId": "vfx",
+      "category": "prop",
+      "minDetail": 30,
+      "materialSlot": "glass",
+      "position": [
+        0.33,
+        0.66,
+        0.31
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "params": {
+        "style": "lantern_halo",
+        "color": "#ffca6b",
+        "radius": 0.24,
+        "intensity": 1.32,
+        "haloOpacity": 0.68,
+        "castPointLight": true,
+        "lightIntensity": 1.45,
+        "lightDistance": 2.8
+      }
+    },
+    {
+      "id": "lantern_glow_door_l",
+      "name": "Свет фонаря у двери (левый)",
+      "type": "light_glow",
+      "groupId": "vfx",
+      "category": "prop",
+      "minDetail": 30,
+      "materialSlot": "glass",
+      "position": [
+        -1.91,
+        0.76,
+        0.76
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "params": {
+        "style": "lantern_halo",
+        "color": "#ffca6b",
+        "radius": 0.24,
+        "intensity": 1.32,
+        "haloOpacity": 0.68,
+        "castPointLight": true,
+        "lightIntensity": 1.45,
+        "lightDistance": 2.8
+      }
+    },
+    {
+      "id": "lantern_glow_door_r",
+      "name": "Свет фонаря у двери (правый)",
+      "type": "light_glow",
+      "groupId": "vfx",
+      "category": "prop",
+      "minDetail": 30,
+      "materialSlot": "glass",
+      "position": [
+        -1.19,
+        0.76,
+        0.76
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "params": {
+        "style": "lantern_halo",
+        "color": "#ffca6b",
+        "radius": 0.24,
+        "intensity": 1.32,
+        "haloOpacity": 0.68,
+        "castPointLight": true,
+        "lightIntensity": 1.45,
+        "lightDistance": 2.8
+      }
+    }
+  ]
+}

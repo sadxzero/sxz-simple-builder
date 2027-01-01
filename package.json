@@ -1,6 +1,6 @@
 {
   "name": "sxz-simple-builder",
-  "version": "0.8.0",
+  "version": "0.8.1",
   "license": "MIT",
   "description": "sxz simple builder — zero-Python stylized 3D game building studio with bundled Sculta Rust CAD pipeline, Node GLB/PBR toolchain, and MCP server",
   "author": "sxz",
@@ -20,6 +20,9 @@
     "setup:sculta": "node scripts/setup-sculta.mjs",
     "glb:pipeline": "node scripts/glb-pipeline.mjs",
     "textures:gen": "node scripts/generate-textures.mjs",
+    "ref:crop": "node scripts/crop-reference-sheet.mjs",
+    "ref:analyze": "node scripts/analyze-reference.mjs",
+    "ref:compare": "node scripts/compare-views.mjs",
     "test": "vitest run",
     "mcp": "tsx mcp-server/index.ts"
   },

@@ -1,4 +1,4 @@
-# sxz simple builder (`v0.8.0`)
+# sxz simple builder (`v0.8.1`)
 
 Интерактивный браузерный 3D-конструктор стилизованных игровых зданий и ассетов с фиксированным ортографическим ракурсом (**25° / 50°** триметрия, **30° / 30°** изометрия и свободная камера), автономным CAD-пайплайном **`Sculta → Node GLB Pipeline → sxz`** (без Python и внешних зависимостей), локальным MCP-сервером (15 инструментов) и портативной сборкой для Windows (zero-install, 100% MIT).
 
@@ -9,13 +9,14 @@
 - **Фиксированная ортографическая камера:** триметрический ракурс `25° / 50°` (главный фасад влево-вверх под `25°`, правая стена вправо-вверх под `50°`, вертикали строго вертикальны) и переключатель на стандартную изометрию `30° / 30°`. Можно разблокировать для свободного облёта и вернуть одним кликом.
 - **Гибридный пайплайн `Sculta → Node GLB Pipeline → sxz` (основной workflow, 0 Python):** параметрическое моделирование watertight 3D-форм в чистом Rust CAD-движке **Sculta (`0.6.0`, MIT)** за `~15–150 мс` без GPU, автоматическая разбивка на модули Outliner, батчинг draw calls (`−60..80%`), watertight/contact QA и генерация нативных QEM `LOD1/LOD2` в нулезависимом `scripts/glb-pipeline.mjs` (`~300–500 мс` на чистом Node.js), рендер и стилизация в `sxz` с нативным `glb_mesh.params.lods`.
 - **Height-First процедурный движок PBR-текстур (`scripts/generate-textures.mjs`):** чистый Node.js (`Float32Array`, 0 зависимостей) генерирует согласованные тройки `albedo.png + _normal.png + _orm.png` (`R=HBAO, G=Roughness, B=Height`) с Flood Fill to Gradient, Slope Blur, 4-scale Curvature и 5-stop OKLab; `sxz` подгружает sibling-карты напрямую с прозрачным фолбеком на Auto-PBR.
+- **Автономный анализ референсов и diff-компаратор (0 Python, чистый Node.js):** `scripts/crop-reference-sheet.mjs` (нарезка turnaround-листов + метрическая сетка), `scripts/analyze-reference.mjs` (Stage-0 метрология, углы крыш, ярусы, карта рельефа, палитра Lab K-Means++ и готовый Z-up `sculta_spec`) и `scripts/compare-views.mjs` (Silhouette IoU, Internal Edge Alignment, перцептивный CIE Lab ΔE по зонам крыши/стен/цоколя, `actionable_hints` и режим `--single-ref` для 3/4 концепт-арта).
 - **38 процедурных 3D-генераторов:** цоколи (`masonry_base`), лестницы (`stone_stairs`), фасады (`facade_wall`), крыши (`pitched_roof`, `hip_roof`, `dormer`), башни (`round_tower`, `bartizan`), ворота (`gatehouse`), эркеры (`oriel_bay`), балконы (`balcony`), контрфорсы (`buttress`), своды (`glass_vault`), купола (`dome`), парящие острова (`floating_rock_island`), скалы (`layered_rock`), балки (`organic_timber`), `chamfer_block`, `profile_sweep`, `arch_detail`, `polygon_mesh`, `loft_mesh`, `curved_arcade_ring`, `ornate_crown`, процедурный фолиаж (`foliage_scatter`, `ivy_scatter`, `stylized_tree`, `stylized_bush`, `flower_bed`), `water_surface`, `tapered_curve`, `energy_vfx`, `light_glow`, `particle_vfx`, `prop`, `custom_extrude`, `custom_lathe` и модульный multi-LOD `glb_mesh`.
 - **Стилизованный рендер v5 (OKLab + G-Buffer Illustration + Post-AgX Kuwahara):**
   - 3 независимых слоя материала (`colorLayer`, `pbrLayer`, `stylizedLayer`), перцептивное **OKLab**-освещение, многоотскоковый цветной AO (Jimenez), Specular Occlusion (Lagarde), 3-tier анизотропный рисованный блик, 4-gate силуэтный свет, Height-Lerp везеринг (мох/снег по швам, сырость цоколя, потёки дождя, макро-отмывка).
   - Post-AgX 3-подпроходный 8-секторный Anisotropic Kuwahara, G-Buffer рваный тушевой контур + солнечный гуашевый блик по рёбрам, Screen-Space Contact Shadows, Colored SSGI Bounce, воздушная перспектива и автоматические локальные огни окон/фонарей (`LocalLightsRig`).
 - **Быстрое переключение сцен (до 102×):** LRU-кэш сцен, общий кэш распарсенных GLTF, серверный mtime/ETag-кэш, защита от гонок (`AbortController`) и асинхронный прогрев шейдеров — повторное переключение моделей за `~116–228 мс`.
 - **Интерфейс для первого запуска:** компактная шапка `52px`, 4 логичные вкладки инспектора (**`Сцена`**, **`Материалы`**, **`Свет`**, **`Проект`**), поиск любого параметра по `Ctrl+K`, мультивыбор (`Ctrl+ЛКМ`), супер-группы (`Ctrl+G`), дублирование (`Ctrl+J` / `Ctrl+D`), GPU Space Warp силуэта, 24 FPS пауза/кадр для VFX и экспорт 1:1 прозрачного PNG (`512` / `1024` / `2048`) с паритетом `AgX` + `N8AO` + `SelectiveBloom`.
-- **7 витринных и гибридных зданий в комплекте:** 3 стартовые процедурные/полигональные модели (деревянная колокольня, орочий форт, фахверковая таверна) и 4 гибридные модели на базе Sculta с модульными GLB+LOD и Height-First текстурами (таверна, утёсная цитадель, магический санктум, ледяная цитадель).
+- **8 витринных и гибридных зданий в комплекте:** 3 стартовые процедурные/полигональные модели (деревянная колокольня, орочий форт, фахверковая таверна) и 5 гибридных моделей на базе Sculta с модульными GLB+LOD и Height-First текстурами (таверна, гильдейские ворота, утёсная цитадель, магический санктум, ледяная цитадель).
 
 ## Принцип работы
 
@@ -55,7 +56,7 @@ npm run setup:sculta        # загрузка Sculta CLI v0.6.0 (MIT) под Wi
 
 ### Портативная версия (Windows x64, Zero-Install)
 
-1. Скачайте архив `sxz-simple-builder-v0.8.0-win-x64-portable.zip` из GitHub Releases и распакуйте в удобную папку (например, `D:\sxz-simple-builder-portable\`).
+1. Скачайте архив `sxz-simple-builder-v0.8.1-win-x64-portable.zip` из GitHub Releases и распакуйте в удобную папку (например, `D:\sxz-simple-builder-portable\`).
 2. Запустите **`Start-Studio.bat`** — поднимется встроенный сервер (`http://127.0.0.1:4174`) и откроется браузер. Установка Node.js, npm или других зависимостей не требуется.
 3. Содержимое сборки:
    - `runtime/node.exe` — встроенный Node.js runtime;
@@ -64,6 +65,7 @@ npm run setup:sculta        # загрузка Sculta CLI v0.6.0 (MIT) под Wi
    - `app/mcp-server.cjs` — автономный MCP-сервер со всеми 15 инструментами и headless-рендером;
    - `app/glb-pipeline.cjs` — автономный Node.js постпроцессор GLB (модули, батчинг draw calls, QA, авто-LOD1/2);
    - `app/generate-textures.cjs` — автономный Node.js генератор 512px Height-First PBR-текстур (`albedo + _normal + _orm`);
+   - `app/crop-reference-sheet.cjs`, `app/analyze-reference.cjs`, `app/compare-views.cjs` — автономные Node.js инструменты анализа референсов (`sculta_spec`) и визуального сравнения (IoU, Edge Alignment, Lab ΔE);
    - `tools/sculta/sculta.exe` — встроенный CAD-движок Sculta (`0.6.0`, MIT, без GPU);
    - `buildings/` — чертежи, текстуры, модульные GLB+LOD и референсы;
    - `exports/` — экспорты 1:1 PNG;

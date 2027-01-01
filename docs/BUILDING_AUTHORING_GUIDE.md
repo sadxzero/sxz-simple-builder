@@ -41,13 +41,14 @@ The Studio viewport uses a distortion-free **3D orthographic camera** with two l
 
 Treat building creation as a **deterministic compiler** (`scripts/generate-<slug>.mjs`), not trial-and-error JSON eyeballing:
 
-### Stage 0 — Measure & Plan Before Writing Geometry
-1. **Inspect reference at high resolution (`read_file`):** Establish grid footprint `W × D`, estimate H/W ratio, classify foundation type (grounded stone plinth vs floating rock island), roof grammar (pitched/hip/dome/vault), wall geometry (rectangular vs curved arcades), and ornament tier (Gothic, timber, crystal, conservatory, industrial).
-2. Record a compact coordinate & material table in `buildings/<slug>/reference-analysis.md`:
-   - Plan `(x, z)` and radius/size for every primary volume.
-   - Elevation `dy` ranges cross-checked across ≥ 2 views.
-   - Topology checks (closed 360° ring vs open gateway, smooth vs ribbed domes, recessed arcades vs solid walls).
-   - Sampled palette hexes + which material slots benefit from custom Auto-PBR textures.
+### Stage 0 — Measure & Plan Before Writing Geometry (Pure Node.js, 0 Python)
+1. **Run automated reference metrology (zero-dependency Node.js):**
+   - Turnaround sheet: `node scripts/crop-reference-sheet.mjs <ref> buildings/<slug>/reference-views --footprint 5.0` followed by `node scripts/analyze-reference.mjs buildings/<slug>/reference-views --footprint 5.0` (or `runtime\node.exe app\crop-reference-sheet.cjs` / `app\analyze-reference.cjs` in portable).
+   - Single 3/4 concept art: `node scripts/analyze-reference.mjs <ref> --mode single --out buildings/<slug>/reference-views --footprint 5.0`.
+   - Generates `analysis_sheet.png` (tiers, slopes, relief normals, Lab K-Means++ palette strip) + `analysis.json` including a ready-to-use Z-up **`sculta_spec`** block.
+2. **Inspect reference & `analysis_sheet.png` at high resolution (`read_file`):** Verify integer grid footprint `W × D`, H/W ratio, foundation type (`ground` vs `floating_rim`), roof grammar, wall geometry, and ornament tier.
+3. Record a compact coordinate & material table in `buildings/<slug>/reference-analysis.md` (plan `(x, z)`, elevation `dy` ranges, topology checks, palette hexes, 3-layer material plan).
+4. **Stage-4 quantitative diff (`scripts/compare-views.mjs`):** After capturing views, run `node scripts/compare-views.mjs <ref_dir> <render_dir> exports/<slug>_compare.png --json-out exports/<slug>_compare.json` (or `--single-ref <ref_img> <render_img> <out_png>` for single-image concept art) to get Silhouette IoU, internal Edge Alignment %, per-zone CIE Lab Delta-E (`roof`/`wall`/`plinth`), and prioritized `actionable_hints`.
 
 ### Stage 1–3 — Compile Macro → Secondary → Details + Auto-PBR Textures
 - **Stage 1 (`minDetail: 0`):** Foundation (`masonry_base` or `floating_rock_island`), primary enclosures (`facade_wall` or `curved_arcade_ring`), inner cores, primary towers/rotundas/portals.

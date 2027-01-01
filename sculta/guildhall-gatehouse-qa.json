@@ -1,0 +1,558 @@
+{
+  "summary": {
+    "engine": "sxz-node-glb-pipeline (zero-python)",
+    "input_glb": "exports\\guildhall-gatehouse_raw.glb",
+    "modules": 14,
+    "leaves_covered": 58,
+    "raw_draw_calls": 58,
+    "batched_draw_calls": 39,
+    "draw_call_reduction_pct": 32.8,
+    "full_triangles": 10090,
+    "full_bytes": 404968,
+    "lods": {
+      "lod1": {
+        "triangles": 5636,
+        "tri_reduction_pct": 44.1,
+        "bytes": 279836,
+        "byte_reduction_pct": 30.9
+      },
+      "lod2": {
+        "triangles": 3690,
+        "tri_reduction_pct": 63.4,
+        "bytes": 208456,
+        "byte_reduction_pct": 48.5
+      }
+    },
+    "watertight_modules": 14,
+    "total_open_edges": 0,
+    "total_non_manifold_edges": 0,
+    "floating_modules": [],
+    "timings_ms": {
+      "simplify_qem": 67.56,
+      "inter_module_contact_qa": 0.31,
+      "total_pipeline": 162.36
+    }
+  },
+  "modules": [
+    {
+      "id": "tower_base",
+      "rawDrawCalls": 6,
+      "batchedDrawCalls": 4,
+      "triangles": 526,
+      "bytes": 25236,
+      "watertight": true,
+      "open_edges": 0,
+      "non_manifold_edges": 0,
+      "volume": 3.3657,
+      "area": 27.6919,
+      "lods": {
+        "lod1": {
+          "emitted": true,
+          "tris": 298,
+          "reduction_pct": 43.3,
+          "bytes": 17996,
+          "ms": 9.38
+        },
+        "lod2": {
+          "emitted": true,
+          "tris": 204,
+          "reduction_pct": 61.2,
+          "bytes": 14396,
+          "ms": 5.49
+        }
+      }
+    },
+    {
+      "id": "tower_door_teal",
+      "rawDrawCalls": 1,
+      "batchedDrawCalls": 1,
+      "triangles": 76,
+      "bytes": 3644,
+      "watertight": true,
+      "open_edges": 0,
+      "non_manifold_edges": 0,
+      "volume": 0.028,
+      "area": 0.7655,
+      "lods": {
+        "lod1": {
+          "emitted": false,
+          "tris": 76,
+          "reduction_pct": 0,
+          "bytes": 3644,
+          "ms": 0
+        },
+        "lod2": {
+          "emitted": false,
+          "tris": 76,
+          "reduction_pct": 0,
+          "bytes": 3644,
+          "ms": 0
+        }
+      }
+    },
+    {
+      "id": "tower_upper",
+      "rawDrawCalls": 6,
+      "batchedDrawCalls": 3,
+      "triangles": 1052,
+      "bytes": 43776,
+      "watertight": true,
+      "open_edges": 0,
+      "non_manifold_edges": 0,
+      "volume": 6.1303,
+      "area": 44.1652,
+      "lods": {
+        "lod1": {
+          "emitted": true,
+          "tris": 554,
+          "reduction_pct": 47.3,
+          "bytes": 29444,
+          "ms": 2.81
+        },
+        "lod2": {
+          "emitted": true,
+          "tris": 334,
+          "reduction_pct": 68.3,
+          "bytes": 20752,
+          "ms": 4.5
+        }
+      }
+    },
+    {
+      "id": "tower_spire",
+      "rawDrawCalls": 6,
+      "batchedDrawCalls": 5,
+      "triangles": 774,
+      "bytes": 30512,
+      "watertight": true,
+      "open_edges": 0,
+      "non_manifold_edges": 0,
+      "volume": 3.8361,
+      "area": 28.6232,
+      "lods": {
+        "lod1": {
+          "emitted": true,
+          "tris": 464,
+          "reduction_pct": 40.1,
+          "bytes": 23880,
+          "ms": 1.76
+        },
+        "lod2": {
+          "emitted": true,
+          "tris": 328,
+          "reduction_pct": 57.6,
+          "bytes": 19028,
+          "ms": 2.51
+        }
+      }
+    },
+    {
+      "id": "archway_bridge",
+      "rawDrawCalls": 8,
+      "batchedDrawCalls": 5,
+      "triangles": 824,
+      "bytes": 38100,
+      "watertight": true,
+      "open_edges": 0,
+      "non_manifold_edges": 0,
+      "volume": 3.4767,
+      "area": 38.347,
+      "lods": {
+        "lod1": {
+          "emitted": true,
+          "tris": 474,
+          "reduction_pct": 42.5,
+          "bytes": 26356,
+          "ms": 1.46
+        },
+        "lod2": {
+          "emitted": true,
+          "tris": 332,
+          "reduction_pct": 59.7,
+          "bytes": 21304,
+          "ms": 2.5
+        }
+      }
+    },
+    {
+      "id": "hall_plinth_brick",
+      "rawDrawCalls": 3,
+      "batchedDrawCalls": 3,
+      "triangles": 68,
+      "bytes": 6300,
+      "watertight": true,
+      "open_edges": 0,
+      "non_manifold_edges": 0,
+      "volume": 6.2361,
+      "area": 41.1094,
+      "lods": {
+        "lod1": {
+          "emitted": false,
+          "tris": 68,
+          "reduction_pct": 0,
+          "bytes": 6300,
+          "ms": 0
+        },
+        "lod2": {
+          "emitted": false,
+          "tris": 68,
+          "reduction_pct": 0,
+          "bytes": 6300,
+          "ms": 0
+        }
+      }
+    },
+    {
+      "id": "hall_stories",
+      "rawDrawCalls": 8,
+      "batchedDrawCalls": 3,
+      "triangles": 2384,
+      "bytes": 87852,
+      "watertight": true,
+      "open_edges": 0,
+      "non_manifold_edges": 0,
+      "volume": 18.9634,
+      "area": 133.664,
+      "lods": {
+        "lod1": {
+          "emitted": true,
+          "tris": 1204,
+          "reduction_pct": 49.5,
+          "bytes": 51044,
+          "ms": 6.32
+        },
+        "lod2": {
+          "emitted": true,
+          "tris": 684,
+          "reduction_pct": 71.3,
+          "bytes": 35224,
+          "ms": 10.18
+        }
+      }
+    },
+    {
+      "id": "hall_roof_chimney",
+      "rawDrawCalls": 9,
+      "batchedDrawCalls": 6,
+      "triangles": 1204,
+      "bytes": 52984,
+      "watertight": true,
+      "open_edges": 0,
+      "non_manifold_edges": 0,
+      "volume": 3.0646,
+      "area": 59.1343,
+      "lods": {
+        "lod1": {
+          "emitted": true,
+          "tris": 712,
+          "reduction_pct": 40.9,
+          "bytes": 37624,
+          "ms": 2.29
+        },
+        "lod2": {
+          "emitted": true,
+          "tris": 494,
+          "reduction_pct": 59,
+          "bytes": 28848,
+          "ms": 3.02
+        }
+      }
+    },
+    {
+      "id": "blue_shutters",
+      "rawDrawCalls": 3,
+      "batchedDrawCalls": 1,
+      "triangles": 96,
+      "bytes": 6336,
+      "watertight": true,
+      "open_edges": 0,
+      "non_manifold_edges": 0,
+      "volume": 0.0286,
+      "area": 1.6256,
+      "lods": {
+        "lod1": {
+          "emitted": false,
+          "tris": 96,
+          "reduction_pct": 0,
+          "bytes": 6336,
+          "ms": 0
+        },
+        "lod2": {
+          "emitted": false,
+          "tris": 96,
+          "reduction_pct": 0,
+          "bytes": 6336,
+          "ms": 0
+        }
+      }
+    },
+    {
+      "id": "market_canopy_frame",
+      "rawDrawCalls": 2,
+      "batchedDrawCalls": 2,
+      "triangles": 470,
+      "bytes": 25152,
+      "watertight": true,
+      "open_edges": 0,
+      "non_manifold_edges": 0,
+      "volume": 0.1976,
+      "area": 3.9429,
+      "lods": {
+        "lod1": {
+          "emitted": true,
+          "tris": 234,
+          "reduction_pct": 50.2,
+          "bytes": 14076,
+          "ms": 1.2
+        },
+        "lod2": {
+          "emitted": true,
+          "tris": 130,
+          "reduction_pct": 72.3,
+          "bytes": 8284,
+          "ms": 1.77
+        }
+      }
+    },
+    {
+      "id": "market_canopy_cloth",
+      "rawDrawCalls": 1,
+      "batchedDrawCalls": 1,
+      "triangles": 28,
+      "bytes": 2300,
+      "watertight": true,
+      "open_edges": 0,
+      "non_manifold_edges": 0,
+      "volume": 0.0415,
+      "area": 1.6163,
+      "lods": {
+        "lod1": {
+          "emitted": false,
+          "tris": 28,
+          "reduction_pct": 0,
+          "bytes": 2300,
+          "ms": 0
+        },
+        "lod2": {
+          "emitted": false,
+          "tris": 28,
+          "reduction_pct": 0,
+          "bytes": 2300,
+          "ms": 0
+        }
+      }
+    },
+    {
+      "id": "notice_board",
+      "rawDrawCalls": 2,
+      "batchedDrawCalls": 2,
+      "triangles": 268,
+      "bytes": 12800,
+      "watertight": true,
+      "open_edges": 0,
+      "non_manifold_edges": 0,
+      "volume": 0.08,
+      "area": 2.6242,
+      "lods": {
+        "lod1": {
+          "emitted": false,
+          "tris": 268,
+          "reduction_pct": 0,
+          "bytes": 12800,
+          "ms": 0
+        },
+        "lod2": {
+          "emitted": false,
+          "tris": 268,
+          "reduction_pct": 0,
+          "bytes": 12800,
+          "ms": 0
+        }
+      }
+    },
+    {
+      "id": "street_barrels",
+      "rawDrawCalls": 2,
+      "batchedDrawCalls": 2,
+      "triangles": 2044,
+      "bytes": 53900,
+      "watertight": true,
+      "open_edges": 0,
+      "non_manifold_edges": 0,
+      "volume": 0.2489,
+      "area": 6.2046,
+      "lods": {
+        "lod1": {
+          "emitted": true,
+          "tris": 1022,
+          "reduction_pct": 50,
+          "bytes": 40096,
+          "ms": 5.75
+        },
+        "lod2": {
+          "emitted": true,
+          "tris": 572,
+          "reduction_pct": 72,
+          "bytes": 24240,
+          "ms": 5.33
+        }
+      }
+    },
+    {
+      "id": "courtyard_planters",
+      "rawDrawCalls": 1,
+      "batchedDrawCalls": 1,
+      "triangles": 276,
+      "bytes": 16076,
+      "watertight": true,
+      "open_edges": 0,
+      "non_manifold_edges": 0,
+      "volume": 0.1447,
+      "area": 2.6576,
+      "lods": {
+        "lod1": {
+          "emitted": true,
+          "tris": 138,
+          "reduction_pct": 50,
+          "bytes": 7940,
+          "ms": 0.63
+        },
+        "lod2": {
+          "emitted": true,
+          "tris": 76,
+          "reduction_pct": 72.5,
+          "bytes": 5000,
+          "ms": 0.67
+        }
+      }
+    }
+  ],
+  "contacts": [
+    {
+      "id": "tower_base",
+      "grounded": true,
+      "min_y": 0,
+      "nearest_module": "tower_door_teal",
+      "min_gap": 0,
+      "touching_count": 7,
+      "floating_warning": false
+    },
+    {
+      "id": "tower_door_teal",
+      "grounded": false,
+      "min_y": 0.16,
+      "nearest_module": "tower_base",
+      "min_gap": 0,
+      "touching_count": 5,
+      "floating_warning": false
+    },
+    {
+      "id": "tower_upper",
+      "grounded": false,
+      "min_y": 1.41,
+      "nearest_module": "tower_base",
+      "min_gap": 0,
+      "touching_count": 4,
+      "floating_warning": false
+    },
+    {
+      "id": "tower_spire",
+      "grounded": false,
+      "min_y": 2.9,
+      "nearest_module": "tower_upper",
+      "min_gap": 0,
+      "touching_count": 2,
+      "floating_warning": false
+    },
+    {
+      "id": "archway_bridge",
+      "grounded": true,
+      "min_y": 0,
+      "nearest_module": "tower_base",
+      "min_gap": 0,
+      "touching_count": 9,
+      "floating_warning": false
+    },
+    {
+      "id": "hall_plinth_brick",
+      "grounded": true,
+      "min_y": 0,
+      "nearest_module": "archway_bridge",
+      "min_gap": 0,
+      "touching_count": 5,
+      "floating_warning": false
+    },
+    {
+      "id": "hall_stories",
+      "grounded": false,
+      "min_y": 0.81,
+      "nearest_module": "archway_bridge",
+      "min_gap": 0,
+      "touching_count": 6,
+      "floating_warning": false
+    },
+    {
+      "id": "hall_roof_chimney",
+      "grounded": false,
+      "min_y": 2.7075,
+      "nearest_module": "hall_stories",
+      "min_gap": 0,
+      "touching_count": 2,
+      "floating_warning": false
+    },
+    {
+      "id": "blue_shutters",
+      "grounded": false,
+      "min_y": 2.18,
+      "nearest_module": "tower_upper",
+      "min_gap": 0,
+      "touching_count": 5,
+      "floating_warning": false
+    },
+    {
+      "id": "market_canopy_frame",
+      "grounded": true,
+      "min_y": -0.0048,
+      "nearest_module": "tower_base",
+      "min_gap": 0,
+      "touching_count": 9,
+      "floating_warning": false
+    },
+    {
+      "id": "market_canopy_cloth",
+      "grounded": false,
+      "min_y": 0.92,
+      "nearest_module": "tower_base",
+      "min_gap": 0,
+      "touching_count": 2,
+      "floating_warning": false
+    },
+    {
+      "id": "notice_board",
+      "grounded": true,
+      "min_y": 0,
+      "nearest_module": "market_canopy_frame",
+      "min_gap": 0,
+      "touching_count": 2,
+      "floating_warning": false
+    },
+    {
+      "id": "street_barrels",
+      "grounded": true,
+      "min_y": 0,
+      "nearest_module": "tower_base",
+      "min_gap": 0,
+      "touching_count": 8,
+      "floating_warning": false
+    },
+    {
+      "id": "courtyard_planters",
+      "grounded": true,
+      "min_y": 0,
+      "nearest_module": "tower_base",
+      "min_gap": 0,
+      "touching_count": 6,
+      "floating_warning": false
+    }
+  ]
+}

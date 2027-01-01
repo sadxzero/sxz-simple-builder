@@ -225,6 +225,9 @@ function buildReadmePortableTxt() {
     '  app\\mcp-server.cjs             — автономный MCP-сервер (15 инструментов)',
     '  app\\glb-pipeline.cjs           — автономный Node.js GLB-пайплайн (модули, батчинг draw calls, QA, авто-LOD1/2)',
     '  app\\generate-textures.cjs      — автономный Node.js генератор 512px Height-First PBR-текстур (albedo + _normal + _orm)',
+    '  app\\crop-reference-sheet.cjs   — нарезка multi-view turnaround листов + метрическая сетка (0 Python)',
+    '  app\\analyze-reference.cjs      — Stage-0 метрология, relief-карта, палитра Lab K-Means++ и sculta_spec (0 Python)',
+    '  app\\compare-views.cjs          — Stage-4 diff-листы (IoU, Edge Alignment, CIE Lab Delta-E, actionable_hints, --single-ref)',
     '  buildings\\                     — чертежи зданий (blueprint.json, текстуры, GLB+LOD)',
     '  exports\\                       — сохранённые 1:1 прозрачные PNG',
     '  docs\\BUILDING_AUTHORING_GUIDE.md — подробное руководство для AI-агентов (38 генераторов + Sculta -> Node GLB -> sxz)',
@@ -285,11 +288,14 @@ async function main() {
   await fs.rm(webDst, { recursive: true, force: true });
   await fs.cp(distDir, webDst, { recursive: true });
 
-  // 4. Bundle studio-server.cjs, mcp-server.cjs, glb-pipeline.cjs, and generate-textures.cjs (zero node_modules, zero Python!)
+  // 4. Bundle studio-server, mcp-server, glb-pipeline, generate-textures, and reference analysis tools (zero node_modules, zero Python!)
   const serverBundlePath = path.join(outDir, 'app', 'studio-server.cjs');
   const mcpBundlePath = path.join(outDir, 'app', 'mcp-server.cjs');
   const glbPipelineBundlePath = path.join(outDir, 'app', 'glb-pipeline.cjs');
   const textureGenBundlePath = path.join(outDir, 'app', 'generate-textures.cjs');
+  const cropRefBundlePath = path.join(outDir, 'app', 'crop-reference-sheet.cjs');
+  const analyzeRefBundlePath = path.join(outDir, 'app', 'analyze-reference.cjs');
+  const compareViewsBundlePath = path.join(outDir, 'app', 'compare-views.cjs');
 
   await Promise.all([
     bundleNodeEntry(path.join(repoRoot, 'server', 'index.ts'), serverBundlePath),
@@ -298,6 +304,9 @@ async function main() {
     }),
     bundleNodeEntry(path.join(repoRoot, 'scripts', 'glb-pipeline.mjs'), glbPipelineBundlePath),
     bundleNodeEntry(path.join(repoRoot, 'scripts', 'generate-textures.mjs'), textureGenBundlePath),
+    bundleNodeEntry(path.join(repoRoot, 'scripts', 'crop-reference-sheet.mjs'), cropRefBundlePath),
+    bundleNodeEntry(path.join(repoRoot, 'scripts', 'analyze-reference.mjs'), analyzeRefBundlePath),
+    bundleNodeEntry(path.join(repoRoot, 'scripts', 'compare-views.mjs'), compareViewsBundlePath),
   ]);
 
   // 5. Sync buildings/ cleanly (explicit --buildings / PORTABLE_BUILDINGS, else git-tracked buildings minus benchmark clones)
@@ -404,7 +413,7 @@ async function main() {
   console.log(`  - app/studio-server.cjs: ${formatBytes(serverStat.size)}`);
   console.log(`  - app/mcp-server.cjs: ${formatBytes(mcpStat.size)}`);
   console.log(`  - buildings/ bundled: ${bundledBuildingCount} showcase & hybrid models`);
-  console.log(`  - app/glb-pipeline.cjs + app/generate-textures.cjs + tools/sculta/sculta.exe bundled (0 Python, 0 external deps)`);
+  console.log(`  - app/glb-pipeline.cjs + app/generate-textures.cjs + app/*reference*/compare-views.cjs + tools/sculta/sculta.exe bundled (0 Python, 0 external deps)`);
   console.log(`  - Total portable package: ${formatBytes(totalSize)}`);
 }
 

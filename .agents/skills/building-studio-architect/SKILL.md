@@ -3,7 +3,7 @@ name: building-studio-architect
 description: Use when creating, rebuilding, or refining a 3D stylized game building blueprint in sxz simple builder from photos, concept art, or multi-view orthographic turnaround sheets.
 ---
 
-# sxz simple builder — Architect Skill (`v0.8.0`)
+# sxz simple builder — Architect Skill (`v0.8.1`)
 
 ## Overview
 Treat stylized 3D building authoring as a **deterministic compiler**, not freehand JSON eyeballing: inspect the reference, choose the right foundation/enclosure/roof/bevel/polygon/ornament/VFX generators and valid material slots, compose materials cleanly across the **3 independent layers** (`colorLayer`, `pbrLayer`, `stylizedLayer`), tune **artistic terminator lighting + selective bloom + foliage HSV tone range + instanced landscaping (`foliage_scatter`)**, compile strictly from general massing to close-up details, and verify in one batch multi-view headless pass via the **15 MCP tools**.
@@ -41,10 +41,19 @@ Treat stylized 3D building authoring as a **deterministic compiler**, not freeha
 
 ## Deterministic 4-Stage Pipeline
 
-### Stage 0 — Analyze & Measure Before Writing Geometry (Required)
-Visually inspect the user's reference image (or turnaround sheet) via `read_file` at high resolution before writing geometry:
-- Establish integer grid footprint `W × D`, H/W proportions, foundation type (`ground` vs `floating`), roof grammar, wall openings, and primary silhouette landmarks.
-- Write a compact `buildings/<slug>/reference-analysis.md` with plan `(x, z)` table, elevation table (`y`/`dy`), slopes, palette hexes, and 3-layer material plan.
+### Stage 0 — Analyze & Measure Before Writing Geometry (Required, Pure Node.js, 0 Python)
+1. **Run the zero-Python Node.js reference metrology tools** (also bundled inside portable `app/*.cjs`):
+   - **Multi-view turnaround sheet (`3x2`):**
+     ```powershell
+     node scripts/crop-reference-sheet.mjs buildings/<slug>/reference.jpg buildings/<slug>/reference-views --footprint 5.0
+     node scripts/analyze-reference.mjs buildings/<slug>/reference-views --footprint 5.0
+     ```
+   - **Single concept-art / 3/4 reference image:**
+     ```powershell
+     node scripts/analyze-reference.mjs buildings/<slug>/reference.jpg --mode single --out buildings/<slug>/reference-views --footprint 5.0
+     ```
+2. Visually inspect the reference AND generated `analysis_sheet.png` (+ `front_grid.png` / `top_grid.png`) via `read_file`, and read `analysis.json` — it outputs exact datum (`ground` vs `floating_rim`), cross-view heights, architectural tiers, roof pitch slopes, Lab K-Means++ `palette_zones`, and a ready-to-use Z-up **`sculta_spec`** block (`plinth_z`, `eave_z`, `ridge_z`, `roof_pitch_deg`, `plan_shape`, `material_palette`).
+3. Write a compact `buildings/<slug>/reference-analysis.md` with plan `(x, z)` table, elevation table (`y`/`dy`), slopes, palette hexes, and 3-layer material plan.
 
 ### Stage 1–3 — Compile General → Specific + 3-Layer Materials + Atmospheric Foliage
 1. **3-Layer Independent Material Strategy (`defaultMaterialOverrides` or `set_material_layers`):**
@@ -78,7 +87,16 @@ Visually inspect the user's reference image (or turnaround sheet) via `read_file
    ```ts
    export_png({ slug, resolution: 1024, includeGroundShadow: true, enforceLockedAngle: true, filename: '<slug>_1024.png' })
    ```
-4. Inspect the captured views + `1024×1024` PNG via `read_file`, batch all fixes into one pass, re-capture once, clean temporary files, and rebuild portable (`npm run build:portable`) when app code changed.
+4. **Quantitative Visual Diff (`scripts/compare-views.mjs`, 0 Python):**
+   - Multi-view turnaround comparison:
+     ```powershell
+     node scripts/compare-views.mjs buildings/<slug>/reference-views <render_dir> exports/<slug>_compare.png --json-out exports/<slug>_compare.json
+     ```
+   - Single-image 3/4 concept art comparison:
+     ```powershell
+     node scripts/compare-views.mjs --single-ref buildings/<slug>/reference.jpg exports/<slug>_1024.png exports/<slug>_compare.png --label trimetric --json-out exports/<slug>_compare.json
+     ```
+   - Inspect `exports/<slug>_compare.png` + `exports/<slug>_compare.json` (`iou_pct`, `edge_alignment_pct`, per-zone `zone_color_deltas` CIE Lab `ΔE/ΔL/ΔC/ΔH`, and prioritized `actionable_hints`), batch all fixes into one pass, re-capture once, clean temporary files, and rebuild portable (`npm run build:portable`) when app code changed.
 
 ## Studio Hierarchy & Editing Compatibility (For Artist Hand-Off)
 - **Groups, Subgroups & Super-Groups:** Blueprint `groupId` categories become interactive top-level groups. Artists can select multiple groups (`Ctrl+Click` / `Shift+Click` in Outliner) and merge them into a **super-group (`Ctrl+G`)**, duplicate elements or full group hierarchies (`Ctrl+J` or `Ctrl+D`), or edit via MCP `manage_groups`. Material inheritance stacks cleanly: `Element > Subgroup > Category > Super-Group > Slot`.

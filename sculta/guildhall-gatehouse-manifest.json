@@ -1,0 +1,433 @@
+[
+  {
+    "id": "tower_base",
+    "name": "Башня — цоколь, ступени и 1-й этаж",
+    "groupId": "watchtower",
+    "category": "structure",
+    "minDetail": 0,
+    "materialSlot": "wall",
+    "filename": "tower_base.glb",
+    "lods": [
+      {
+        "maxDetail": 65,
+        "url": "/api/buildings/guildhall-gatehouse/assets/tower_base_lod1.glb"
+      },
+      {
+        "maxDetail": 30,
+        "url": "/api/buildings/guildhall-gatehouse/assets/tower_base_lod2.glb"
+      }
+    ],
+    "position": [
+      -1.55,
+      0,
+      0.06
+    ],
+    "size": [
+      1.58,
+      1.43,
+      1.9
+    ],
+    "leafCount": 6,
+    "rawDrawCalls": 6,
+    "batchedDrawCalls": 4,
+    "triangles": 526,
+    "bytes": 25236
+  },
+  {
+    "id": "tower_door_teal",
+    "name": "Башня — бирюзовая арочная дверь",
+    "groupId": "watchtower",
+    "category": "details",
+    "minDetail": 0,
+    "materialSlot": "accent",
+    "filename": "tower_door_teal.glb",
+    "lods": [],
+    "position": [
+      -1.55,
+      0.16,
+      0.7
+    ],
+    "size": [
+      0.44,
+      0.68,
+      0.1
+    ],
+    "leafCount": 1,
+    "rawDrawCalls": 1,
+    "batchedDrawCalls": 1,
+    "triangles": 76,
+    "bytes": 3644
+  },
+  {
+    "id": "tower_upper",
+    "name": "Башня — 2-й и 3-й ярусы с фахверком",
+    "groupId": "watchtower",
+    "category": "structure",
+    "minDetail": 0,
+    "materialSlot": "wall",
+    "filename": "tower_upper.glb",
+    "lods": [
+      {
+        "maxDetail": 65,
+        "url": "/api/buildings/guildhall-gatehouse/assets/tower_upper_lod1.glb"
+      },
+      {
+        "maxDetail": 30,
+        "url": "/api/buildings/guildhall-gatehouse/assets/tower_upper_lod2.glb"
+      }
+    ],
+    "position": [
+      -1.5525,
+      1.41,
+      0.005
+    ],
+    "size": [
+      1.745,
+      2.17,
+      1.95
+    ],
+    "leafCount": 6,
+    "rawDrawCalls": 6,
+    "batchedDrawCalls": 3,
+    "triangles": 1052,
+    "bytes": 43776
+  },
+  {
+    "id": "tower_spire",
+    "name": "Башня — шпиль, люкарна и кованый шпиль-навершие",
+    "groupId": "watchtower",
+    "category": "roof",
+    "minDetail": 0,
+    "materialSlot": "roof",
+    "filename": "tower_spire.glb",
+    "lods": [
+      {
+        "maxDetail": 65,
+        "url": "/api/buildings/guildhall-gatehouse/assets/tower_spire_lod1.glb"
+      },
+      {
+        "maxDetail": 30,
+        "url": "/api/buildings/guildhall-gatehouse/assets/tower_spire_lod2.glb"
+      }
+    ],
+    "position": [
+      -1.55,
+      2.9,
+      -0.02
+    ],
+    "size": [
+      2.24,
+      2.85,
+      2.42
+    ],
+    "leafCount": 6,
+    "rawDrawCalls": 6,
+    "batchedDrawCalls": 5,
+    "triangles": 774,
+    "bytes": 30512
+  },
+  {
+    "id": "archway_bridge",
+    "name": "Центральная арка, крыша и подвесные фонари",
+    "groupId": "archway",
+    "category": "structure",
+    "minDetail": 0,
+    "materialSlot": "wall",
+    "filename": "archway_bridge.glb",
+    "lods": [
+      {
+        "maxDetail": 65,
+        "url": "/api/buildings/guildhall-gatehouse/assets/archway_bridge_lod1.glb"
+      },
+      {
+        "maxDetail": 30,
+        "url": "/api/buildings/guildhall-gatehouse/assets/archway_bridge_lod2.glb"
+      }
+    ],
+    "position": [
+      -0.5975,
+      0,
+      0.0225
+    ],
+    "size": [
+      2.735,
+      2.26,
+      1.585
+    ],
+    "leafCount": 8,
+    "rawDrawCalls": 8,
+    "batchedDrawCalls": 5,
+    "triangles": 824,
+    "bytes": 38100
+  },
+  {
+    "id": "hall_plinth_brick",
+    "name": "Ратуша — кирпичный цоколь, подвал и пристройка",
+    "groupId": "guildhall",
+    "category": "foundation",
+    "minDetail": 0,
+    "materialSlot": "accent",
+    "filename": "hall_plinth_brick.glb",
+    "lods": [],
+    "position": [
+      1.7348,
+      0,
+      -0.21
+    ],
+    "size": [
+      2.41,
+      0.86,
+      3.5
+    ],
+    "leafCount": 3,
+    "rawDrawCalls": 3,
+    "batchedDrawCalls": 3,
+    "triangles": 68,
+    "bytes": 6300
+  },
+  {
+    "id": "hall_stories",
+    "name": "Ратуша — 1-й и 2-й этажи и готическая аркада окон",
+    "groupId": "guildhall",
+    "category": "structure",
+    "minDetail": 0,
+    "materialSlot": "wall",
+    "filename": "hall_stories.glb",
+    "lods": [
+      {
+        "maxDetail": 65,
+        "url": "/api/buildings/guildhall-gatehouse/assets/hall_stories_lod1.glb"
+      },
+      {
+        "maxDetail": 30,
+        "url": "/api/buildings/guildhall-gatehouse/assets/hall_stories_lod2.glb"
+      }
+    ],
+    "position": [
+      1.65,
+      0.81,
+      0
+    ],
+    "size": [
+      2.64,
+      2.17,
+      3.38
+    ],
+    "leafCount": 8,
+    "rawDrawCalls": 8,
+    "batchedDrawCalls": 3,
+    "triangles": 2384,
+    "bytes": 87852
+  },
+  {
+    "id": "hall_roof_chimney",
+    "name": "Ратуша — прогнутая крыша, фронтоны, дормеры и труба",
+    "groupId": "guildhall",
+    "category": "roof",
+    "minDetail": 0,
+    "materialSlot": "roof",
+    "filename": "hall_roof_chimney.glb",
+    "lods": [
+      {
+        "maxDetail": 65,
+        "url": "/api/buildings/guildhall-gatehouse/assets/hall_roof_chimney_lod1.glb"
+      },
+      {
+        "maxDetail": 30,
+        "url": "/api/buildings/guildhall-gatehouse/assets/hall_roof_chimney_lod2.glb"
+      }
+    ],
+    "position": [
+      1.65,
+      2.7075,
+      0
+    ],
+    "size": [
+      3.12,
+      1.952,
+      3.76
+    ],
+    "leafCount": 9,
+    "rawDrawCalls": 9,
+    "batchedDrawCalls": 6,
+    "triangles": 1204,
+    "bytes": 52984
+  },
+  {
+    "id": "blue_shutters",
+    "name": "Голубые деревянные ставни",
+    "groupId": "details",
+    "category": "details",
+    "minDetail": 10,
+    "materialSlot": "accent",
+    "filename": "blue_shutters.glb",
+    "lods": [],
+    "position": [
+      0.5207,
+      2.18,
+      1.066
+    ],
+    "size": [
+      4.849,
+      1.31,
+      1.252
+    ],
+    "leafCount": 3,
+    "rawDrawCalls": 3,
+    "batchedDrawCalls": 1,
+    "triangles": 96,
+    "bytes": 6336
+  },
+  {
+    "id": "market_canopy_frame",
+    "name": "Левый навес — деревянный каркас и ящики",
+    "groupId": "street_props",
+    "category": "props",
+    "minDetail": 20,
+    "materialSlot": "wood",
+    "filename": "market_canopy_frame.glb",
+    "lods": [
+      {
+        "maxDetail": 65,
+        "url": "/api/buildings/guildhall-gatehouse/assets/market_canopy_frame_lod1.glb"
+      },
+      {
+        "maxDetail": 30,
+        "url": "/api/buildings/guildhall-gatehouse/assets/market_canopy_frame_lod2.glb"
+      }
+    ],
+    "position": [
+      -0.08,
+      -0.0048,
+      0.7
+    ],
+    "size": [
+      6.3,
+      1.05,
+      2.38
+    ],
+    "leafCount": 2,
+    "rawDrawCalls": 2,
+    "batchedDrawCalls": 2,
+    "triangles": 470,
+    "bytes": 25152
+  },
+  {
+    "id": "market_canopy_cloth",
+    "name": "Левый навес — алый тент",
+    "groupId": "street_props",
+    "category": "props",
+    "minDetail": 20,
+    "materialSlot": "accent",
+    "filename": "market_canopy_cloth.glb",
+    "lods": [],
+    "position": [
+      -2.51,
+      0.92,
+      0.02
+    ],
+    "size": [
+      0.64,
+      0.4,
+      0.96
+    ],
+    "leafCount": 1,
+    "rawDrawCalls": 1,
+    "batchedDrawCalls": 1,
+    "triangles": 28,
+    "bytes": 2300
+  },
+  {
+    "id": "notice_board",
+    "name": "Доска объявлений с пергаментами",
+    "groupId": "street_props",
+    "category": "props",
+    "minDetail": 15,
+    "materialSlot": "wood",
+    "filename": "notice_board.glb",
+    "lods": [],
+    "position": [
+      2.71,
+      0,
+      1.82
+    ],
+    "size": [
+      1.06,
+      1.12,
+      0.14
+    ],
+    "leafCount": 2,
+    "rawDrawCalls": 2,
+    "batchedDrawCalls": 2,
+    "triangles": 268,
+    "bytes": 12800
+  },
+  {
+    "id": "street_barrels",
+    "name": "Дубовые бочки с обручами",
+    "groupId": "street_props",
+    "category": "props",
+    "minDetail": 25,
+    "materialSlot": "trim",
+    "filename": "street_barrels.glb",
+    "lods": [
+      {
+        "maxDetail": 65,
+        "url": "/api/buildings/guildhall-gatehouse/assets/street_barrels_lod1.glb"
+      },
+      {
+        "maxDetail": 30,
+        "url": "/api/buildings/guildhall-gatehouse/assets/street_barrels_lod2.glb"
+      }
+    ],
+    "position": [
+      0.19,
+      0,
+      0.7549
+    ],
+    "size": [
+      5.74,
+      0.8,
+      2.262
+    ],
+    "leafCount": 2,
+    "rawDrawCalls": 2,
+    "batchedDrawCalls": 2,
+    "triangles": 2044,
+    "bytes": 53900
+  },
+  {
+    "id": "courtyard_planters",
+    "name": "Деревянные кадки-клумбы у арки и входа",
+    "groupId": "foliage",
+    "category": "props",
+    "minDetail": 15,
+    "materialSlot": "trim",
+    "filename": "courtyard_planters.glb",
+    "lods": [
+      {
+        "maxDetail": 65,
+        "url": "/api/buildings/guildhall-gatehouse/assets/courtyard_planters_lod1.glb"
+      },
+      {
+        "maxDetail": 30,
+        "url": "/api/buildings/guildhall-gatehouse/assets/courtyard_planters_lod2.glb"
+      }
+    ],
+    "position": [
+      -0.795,
+      0,
+      0.91
+    ],
+    "size": [
+      2.75,
+      0.26,
+      1
+    ],
+    "leafCount": 1,
+    "rawDrawCalls": 1,
+    "batchedDrawCalls": 1,
+    "triangles": 276,
+    "bytes": 16076
+  }
+]
