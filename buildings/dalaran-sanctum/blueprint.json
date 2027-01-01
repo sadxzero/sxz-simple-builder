@@ -1,0 +1,2339 @@
+{
+  "schemaVersion": 1,
+  "slug": "dalaran-sanctum",
+  "name": "Купольный магический санктуарий",
+  "description": "Стилизованный комплекс магического санктуария с золочёными куполами, витражами и 3-слойными PBR-материалами.",
+  "footprint": {
+    "width": 8,
+    "depth": 8
+  },
+  "palette": {
+    "wall": "#f6efe4",
+    "roof": "#883cc4",
+    "trim": "#eee6dc",
+    "stone": "#c5bdb4",
+    "wood": "#5d4352",
+    "glass": "#ffd668",
+    "crystal": "#52e6ff",
+    "gold": "#f2be49",
+    "foliage": "#52823a",
+    "grass": "#5d8c40",
+    "accent": "#b05ce0"
+  },
+  "defaultDetailLevel": 100,
+  "defaultLighting": {
+    "sunColor": "#ffd99a",
+    "sunIntensity": 2.8,
+    "sunAzimuth": -54,
+    "sunElevation": 34,
+    "shadowSoftness": 4.2,
+    "shadowOpacity": 0.22,
+    "shadowTint": "#5e548a",
+    "hemiSkyColor": "#a8b8f5",
+    "hemiGroundColor": "#c99268",
+    "hemiIntensity": 0.66,
+    "fillColor": "#7c6bc4",
+    "fillIntensity": 0.38,
+    "aoEnabled": true,
+    "aoIntensity": 2.3,
+    "aoRadius": 0.64,
+    "aoDistanceFalloff": 0.72,
+    "aoTint": "#342661",
+    "exposure": 1.08,
+    "handPaintStrength": 0.64,
+    "handPaintStyle": "combo",
+    "envIntensity": 0.30,
+    "painterlyLighting": 0.58,
+    "painterlyBands": 0.34,
+    "painterlyShadowColor": "#3e3a7e",
+    "kuwaharaStrength": 0.26,
+    "kuwaharaRadius": 3,
+    "oilRampStrength": 0.38,
+    "oilRampBounceColor": "#5c4a9e",
+    "backlightHalo": 0.32,
+    "brushEdgeBreakup": 0.16,
+    "inkOutlineStrength": 0.6,
+    "inkOutlineColor": "#22163b",
+    "localLightIntensity": 1.3,
+    "ssgiBounceStrength": 0.62,
+    "atmosphereStrength": 0.22,
+    "atmosphereColor": "#6d6ba8",
+    "foliageTranslucency": 0.62,
+    "terminatorSharpness": 0.68,
+    "terminatorShift": 0.04,
+    "terminatorWarmth": 0.76,
+    "terminatorColor": "#ef6e36",
+    "rimIntensity": 0.68,
+    "bloomEnabled": true,
+    "bloomStrength": 0.58,
+    "bloomThreshold": 0.85,
+    "bloomRadius": 0.95
+  },
+  "defaultMaterialOverrides": {
+    "roof": {
+      "colorLayer": {
+        "enabled": true,
+        "color": "#883cc4",
+        "fillMode": "vertical_gradient",
+        "gradientTopColor": "#b25ef2",
+        "gradientBottomColor": "#5c2294",
+        "gradientBias": 0.08,
+        "gradientContrast": 1.18,
+        "roughness": 0.64
+      },
+      "pbrLayer": {
+        "enabled": true,
+        "blendMode": "multiply",
+        "tintStrength": 0.88,
+        "texture": {
+          "url": "/api/buildings/dalaran-sanctum/textures/purple_diamond_shingles.png",
+          "repeat": [
+            2.4,
+            2.4
+          ],
+          "offset": [
+            0,
+            0
+          ],
+          "rotation": 0,
+          "normalStrength": 1.9,
+          "normalInvertY": false,
+          "roughnessLevel": 0.64,
+          "roughnessContrast": 1.12,
+          "aoStrength": 1.15,
+          "bumpScale": 0.032,
+          "tint": "#ffffff"
+        }
+      },
+      "stylizedLayer": {
+        "enabled": true,
+        "handPaintStrength": 0.52,
+        "paintedSpecular": 0.58,
+        "chromaticSplash": 0.28,
+        "macroWash": 0.42,
+        "handPaintStyle": "combo",
+        "edgeWear": 0.34,
+        "heightGradient": 0.16
+      }
+    },
+    "wall": {
+      "colorLayer": {
+        "enabled": true,
+        "color": "#f6efe4",
+        "roughness": 0.84
+      },
+      "pbrLayer": {
+        "enabled": true,
+        "blendMode": "multiply",
+        "tintStrength": 0.42,
+        "texture": {
+          "url": "/api/buildings/dalaran-sanctum/textures/dalaran_stone.png",
+          "repeat": [
+            1.45,
+            1.45
+          ],
+          "offset": [
+            0,
+            0
+          ],
+          "rotation": 0,
+          "normalStrength": 0.95,
+          "normalInvertY": false,
+          "roughnessLevel": 0.84,
+          "roughnessContrast": 0.92,
+          "aoStrength": 0.65,
+          "bumpScale": 0.015,
+          "tint": "#ffffff"
+        }
+      },
+      "stylizedLayer": {
+        "enabled": true,
+        "handPaintStrength": 0.42,
+        "handPaintStyle": "brush",
+        "proceduralSurface": "plaster_stucco",
+        "surfaceScale": 1.15,
+        "surfaceStrength": 0.2,
+        "grimeDrips": 0.18,
+        "macroWash": 0.34,
+        "heightGradient": 0.14
+      }
+    },
+    "trim": {
+      "colorLayer": {
+        "enabled": true,
+        "color": "#eee6dc",
+        "roughness": 0.78
+      },
+      "pbrLayer": {
+        "enabled": true,
+        "blendMode": "multiply",
+        "tintStrength": 0.4,
+        "texture": {
+          "url": "/api/buildings/dalaran-sanctum/textures/dalaran_trim.png",
+          "repeat": [
+            1.6,
+            1.6
+          ],
+          "offset": [
+            0,
+            0
+          ],
+          "rotation": 0,
+          "normalStrength": 0.95,
+          "normalInvertY": false,
+          "roughnessLevel": 0.78,
+          "roughnessContrast": 0.96,
+          "aoStrength": 0.65,
+          "bumpScale": 0.014,
+          "tint": "#ffffff"
+        }
+      },
+      "stylizedLayer": {
+        "enabled": true,
+        "handPaintStrength": 0.44,
+        "handPaintStyle": "combo",
+        "edgeWear": 0.34,
+        "heightGradient": 0.12
+      }
+    },
+    "stone": {
+      "colorLayer": {
+        "enabled": true,
+        "color": "#c5bdb4",
+        "roughness": 0.86
+      },
+      "pbrLayer": {
+        "enabled": true,
+        "blendMode": "multiply",
+        "tintStrength": 0.52,
+        "texture": {
+          "url": "/api/buildings/dalaran-sanctum/textures/dalaran_plinth.png",
+          "repeat": [
+            2.0,
+            1.2
+          ],
+          "offset": [
+            0,
+            0
+          ],
+          "rotation": 0,
+          "normalStrength": 1.4,
+          "normalInvertY": false,
+          "roughnessLevel": 0.86,
+          "roughnessContrast": 1.05,
+          "aoStrength": 0.92,
+          "bumpScale": 0.022,
+          "tint": "#ffffff"
+        }
+      },
+      "stylizedLayer": {
+        "enabled": true,
+        "handPaintStrength": 0.46,
+        "handPaintStyle": "combo",
+        "edgeWear": 0.3,
+        "groundDampness": 0.42,
+        "macroWash": 0.32,
+        "topCover": 0.12,
+        "topCoverColor": "#5f8c46"
+      }
+    },
+    "gold": {
+      "colorLayer": {
+        "enabled": true,
+        "color": "#f2be49",
+        "roughness": 0.28,
+        "metalness": 0.56
+      },
+      "pbrLayer": {
+        "enabled": true,
+        "blendMode": "multiply",
+        "tintStrength": 0.65,
+        "texture": {
+          "url": "/api/buildings/dalaran-sanctum/textures/dalaran_gold.png",
+          "repeat": [
+            1.8,
+            1.8
+          ],
+          "offset": [
+            0,
+            0
+          ],
+          "rotation": 0,
+          "normalStrength": 1.25,
+          "normalInvertY": false,
+          "roughnessLevel": 0.3,
+          "roughnessContrast": 1.08,
+          "aoStrength": 0.78,
+          "bumpScale": 0.018,
+          "tint": "#ffffff"
+        }
+      },
+      "stylizedLayer": {
+        "enabled": true,
+        "handPaintStrength": 0.42,
+        "handPaintStyle": "combo",
+        "paintedSpecular": 0.78,
+        "chromaticSplash": 0.18,
+        "edgeWear": 0.44,
+        "heightGradient": 0.12
+      }
+    },
+    "glass": {
+      "colorLayer": {
+        "enabled": true,
+        "color": "#ffd668",
+        "roughness": 0.2,
+        "metalness": 0.06
+      },
+      "pbrLayer": {
+        "enabled": true,
+        "blendMode": "multiply",
+        "tintStrength": 0.75,
+        "texture": {
+          "url": "/api/buildings/dalaran-sanctum/textures/dalaran_window_glass.png",
+          "repeat": [
+            1.4,
+            1.8
+          ],
+          "offset": [
+            0,
+            0
+          ],
+          "rotation": 0,
+          "normalStrength": 0.9,
+          "normalInvertY": false,
+          "roughnessLevel": 0.22,
+          "roughnessContrast": 1.0,
+          "aoStrength": 0.75,
+          "bumpScale": 0.012,
+          "tint": "#ffffff"
+        }
+      },
+      "stylizedLayer": {
+        "enabled": true,
+        "handPaintStrength": 0.18,
+        "emissiveGlowIntensity": 1.92,
+        "emissiveGlowColor": "#ffbd3c"
+      }
+    },
+    "crystal": {
+      "colorLayer": {
+        "enabled": true,
+        "color": "#52e6ff",
+        "roughness": 0.16,
+        "metalness": 0.08
+      },
+      "stylizedLayer": {
+        "enabled": true,
+        "handPaintStrength": 0.16,
+        "emissiveGlowIntensity": 2.35,
+        "emissiveGlowColor": "#3be3ff"
+      }
+    },
+    "wood": {
+      "colorLayer": {
+        "enabled": true,
+        "color": "#59404f",
+        "roughness": 0.76
+      },
+      "pbrLayer": {
+        "enabled": true,
+        "blendMode": "multiply",
+        "tintStrength": 0.68,
+        "texture": {
+          "url": "/api/buildings/dalaran-sanctum/textures/dalaran_wood.png",
+          "repeat": [
+            1.6,
+            1.6
+          ],
+          "offset": [
+            0,
+            0
+          ],
+          "rotation": 0,
+          "normalStrength": 1.35,
+          "normalInvertY": false,
+          "roughnessLevel": 0.76,
+          "roughnessContrast": 1.05,
+          "aoStrength": 1.0,
+          "bumpScale": 0.02,
+          "tint": "#ffffff"
+        }
+      },
+      "stylizedLayer": {
+        "enabled": true,
+        "handPaintStrength": 0.5,
+        "handPaintStyle": "combo",
+        "edgeWear": 0.32
+      }
+    },
+    "accent": {
+      "colorLayer": {
+        "enabled": true,
+        "color": "#a652d4",
+        "fillMode": "vertical_gradient",
+        "gradientTopColor": "#c87ff0",
+        "gradientBottomColor": "#77329e",
+        "gradientBias": 0.05,
+        "gradientContrast": 1.12,
+        "roughness": 0.74
+      },
+      "stylizedLayer": {
+        "enabled": true,
+        "handPaintStrength": 0.5,
+        "handPaintStyle": "brush",
+        "translucency": 0.45
+      }
+    },
+    "foliage": {
+      "colorLayer": {
+        "enabled": true,
+        "color": "#4f7e39",
+        "roughness": 0.84
+      },
+      "stylizedLayer": {
+        "enabled": true,
+        "handPaintStrength": 0.52,
+        "paintedSpecular": 0.52,
+        "chromaticSplash": 0.28,
+        "handPaintStyle": "brush",
+        "translucency": 0.62,
+        "foliageHueRange": 0.12,
+        "foliageSatRange": 0.22,
+        "foliageValRange": 0.28,
+        "foliageCrownGradient": 0.54
+      }
+    }
+  },
+  "defaultMaterialLabels": {
+    "wall": "Светлый резной мрамор",
+    "roof": "Фиолетовая ромб-черепица",
+    "trim": "Резные карнизы и балконы",
+    "stone": "Каменный цоколь и ступени",
+    "wood": "Тёмные двери и тележка",
+    "glass": "Тёплые витражи",
+    "crystal": "Магические кристаллы",
+    "gold": "Сусальное золото",
+    "foliage": "Кипарисы и лианы",
+    "accent": "Тент тележки и глициния"
+  },
+  "elements": [
+    {
+      "id": "hall_structure",
+      "name": "Корпус главного зала",
+      "category": "structure",
+      "minDetail": 0,
+      "groupId": "main_hall",
+      "position": [
+        -0.1,
+        0.0,
+        1.45
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "wall",
+      "type": "glb_mesh",
+      "params": {
+        "url": "/api/buildings/dalaran-sanctum/assets/hall_structure.glb",
+        "centerBottom": false,
+        "materialMappingMode": "auto",
+        "materialSlotMap": {
+          "roof_purple": "roof",
+          "wall_dalaran": "wall",
+          "trim_stone": "trim",
+          "stone_plinth": "stone",
+          "gold_ornate": "gold",
+          "glass_amber": "glass",
+          "crystal_cyan": "crystal",
+          "wood_dark": "wood",
+          "accent_canopy": "accent"
+        },
+        "autoBoxUV": true,
+        "uvScale": 1
+      }
+    },
+    {
+      "id": "hall_roof",
+      "name": "Фиолетовый купол и шпиль",
+      "category": "structure",
+      "minDetail": 0,
+      "groupId": "main_hall",
+      "position": [
+        -0.1,
+        4.145,
+        1.45
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "roof",
+      "type": "glb_mesh",
+      "params": {
+        "url": "/api/buildings/dalaran-sanctum/assets/hall_roof.glb",
+        "centerBottom": false,
+        "materialMappingMode": "auto",
+        "materialSlotMap": {
+          "roof_purple": "roof",
+          "wall_dalaran": "wall",
+          "trim_stone": "trim",
+          "stone_plinth": "stone",
+          "gold_ornate": "gold",
+          "glass_amber": "glass",
+          "crystal_cyan": "crystal",
+          "wood_dark": "wood",
+          "accent_canopy": "accent"
+        },
+        "autoBoxUV": true,
+        "uvScale": 1
+      }
+    },
+    {
+      "id": "hall_eye_medallion",
+      "name": "Медальон с эмблемой глаза",
+      "category": "trim",
+      "minDetail": 10,
+      "groupId": "main_hall",
+      "position": [
+        -0.1,
+        4.28,
+        3.0925
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "gold",
+      "type": "glb_mesh",
+      "params": {
+        "url": "/api/buildings/dalaran-sanctum/assets/hall_eye_medallion.glb",
+        "centerBottom": false,
+        "materialMappingMode": "auto",
+        "materialSlotMap": {
+          "roof_purple": "roof",
+          "wall_dalaran": "wall",
+          "trim_stone": "trim",
+          "stone_plinth": "stone",
+          "gold_ornate": "gold",
+          "glass_amber": "glass",
+          "crystal_cyan": "crystal",
+          "wood_dark": "wood",
+          "accent_canopy": "accent"
+        },
+        "autoBoxUV": true,
+        "uvScale": 1
+      }
+    },
+    {
+      "id": "hall_dormers",
+      "name": "Слуховые окна на крыше",
+      "category": "opening",
+      "minDetail": 20,
+      "groupId": "main_hall",
+      "position": [
+        -1.66,
+        4.24,
+        1.45
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "gold",
+      "type": "glb_mesh",
+      "params": {
+        "url": "/api/buildings/dalaran-sanctum/assets/hall_dormers.glb",
+        "centerBottom": false,
+        "materialMappingMode": "auto",
+        "materialSlotMap": {
+          "roof_purple": "roof",
+          "wall_dalaran": "wall",
+          "trim_stone": "trim",
+          "stone_plinth": "stone",
+          "gold_ornate": "gold",
+          "glass_amber": "glass",
+          "crystal_cyan": "crystal",
+          "wood_dark": "wood",
+          "accent_canopy": "accent"
+        },
+        "autoBoxUV": true,
+        "uvScale": 1
+      }
+    },
+    {
+      "id": "hall_balconies_front",
+      "name": "Балконы главного зала (передние)",
+      "category": "trim",
+      "minDetail": 15,
+      "groupId": "main_hall",
+      "position": [
+        -0.1,
+        1.16,
+        3.6105
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "trim",
+      "type": "glb_mesh",
+      "params": {
+        "url": "/api/buildings/dalaran-sanctum/assets/hall_balconies_front.glb",
+        "centerBottom": false,
+        "materialMappingMode": "auto",
+        "materialSlotMap": {
+          "roof_purple": "roof",
+          "wall_dalaran": "wall",
+          "trim_stone": "trim",
+          "stone_plinth": "stone",
+          "gold_ornate": "gold",
+          "glass_amber": "glass",
+          "crystal_cyan": "crystal",
+          "wood_dark": "wood",
+          "accent_canopy": "accent"
+        },
+        "autoBoxUV": true,
+        "uvScale": 1
+      }
+    },
+    {
+      "id": "hall_balconies_rear",
+      "name": "Балконы главного зала (задние)",
+      "category": "trim",
+      "minDetail": 15,
+      "groupId": "main_hall",
+      "position": [
+        -0.1,
+        1.16,
+        -0.7105
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "trim",
+      "type": "glb_mesh",
+      "params": {
+        "url": "/api/buildings/dalaran-sanctum/assets/hall_balconies_rear.glb",
+        "centerBottom": false,
+        "materialMappingMode": "auto",
+        "materialSlotMap": {
+          "roof_purple": "roof",
+          "wall_dalaran": "wall",
+          "trim_stone": "trim",
+          "stone_plinth": "stone",
+          "gold_ornate": "gold",
+          "glass_amber": "glass",
+          "crystal_cyan": "crystal",
+          "wood_dark": "wood",
+          "accent_canopy": "accent"
+        },
+        "autoBoxUV": true,
+        "uvScale": 1
+      }
+    },
+    {
+      "id": "hall_balconies_left",
+      "name": "Балконы главного зала (левые)",
+      "category": "trim",
+      "minDetail": 15,
+      "groupId": "main_hall",
+      "position": [
+        -1.9805,
+        2.36,
+        1.74
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "trim",
+      "type": "glb_mesh",
+      "params": {
+        "url": "/api/buildings/dalaran-sanctum/assets/hall_balconies_left.glb",
+        "centerBottom": false,
+        "materialMappingMode": "auto",
+        "materialSlotMap": {
+          "roof_purple": "roof",
+          "wall_dalaran": "wall",
+          "trim_stone": "trim",
+          "stone_plinth": "stone",
+          "gold_ornate": "gold",
+          "glass_amber": "glass",
+          "crystal_cyan": "crystal",
+          "wood_dark": "wood",
+          "accent_canopy": "accent"
+        },
+        "autoBoxUV": true,
+        "uvScale": 1
+      }
+    },
+    {
+      "id": "hall_balconies_right",
+      "name": "Балконы главного зала (правые)",
+      "category": "trim",
+      "minDetail": 15,
+      "groupId": "main_hall",
+      "position": [
+        1.7805,
+        1.16,
+        2.25
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "trim",
+      "type": "glb_mesh",
+      "params": {
+        "url": "/api/buildings/dalaran-sanctum/assets/hall_balconies_right.glb",
+        "centerBottom": false,
+        "materialMappingMode": "auto",
+        "materialSlotMap": {
+          "roof_purple": "roof",
+          "wall_dalaran": "wall",
+          "trim_stone": "trim",
+          "stone_plinth": "stone",
+          "gold_ornate": "gold",
+          "glass_amber": "glass",
+          "crystal_cyan": "crystal",
+          "wood_dark": "wood",
+          "accent_canopy": "accent"
+        },
+        "autoBoxUV": true,
+        "uvScale": 1
+      }
+    },
+    {
+      "id": "hall_crystals",
+      "name": "Кристаллы главного зала",
+      "category": "trim",
+      "minDetail": 20,
+      "groupId": "main_hall",
+      "position": [
+        -0.1,
+        3.15,
+        1.45
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "crystal",
+      "type": "glb_mesh",
+      "params": {
+        "url": "/api/buildings/dalaran-sanctum/assets/hall_crystals.glb",
+        "centerBottom": false,
+        "materialMappingMode": "auto",
+        "materialSlotMap": {
+          "roof_purple": "roof",
+          "wall_dalaran": "wall",
+          "trim_stone": "trim",
+          "stone_plinth": "stone",
+          "gold_ornate": "gold",
+          "glass_amber": "glass",
+          "crystal_cyan": "crystal",
+          "wood_dark": "wood",
+          "accent_canopy": "accent"
+        },
+        "autoBoxUV": true,
+        "uvScale": 1
+      }
+    },
+    {
+      "id": "wing_r_structure",
+      "name": "Корпус правого крыла",
+      "category": "structure",
+      "minDetail": 0,
+      "groupId": "right_wing",
+      "position": [
+        2.52,
+        0.0,
+        -1.315
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "wall",
+      "type": "glb_mesh",
+      "params": {
+        "url": "/api/buildings/dalaran-sanctum/assets/wing_r_structure.glb",
+        "centerBottom": false,
+        "materialMappingMode": "auto",
+        "materialSlotMap": {
+          "roof_purple": "roof",
+          "wall_dalaran": "wall",
+          "trim_stone": "trim",
+          "stone_plinth": "stone",
+          "gold_ornate": "gold",
+          "glass_amber": "glass",
+          "crystal_cyan": "crystal",
+          "wood_dark": "wood",
+          "accent_canopy": "accent"
+        },
+        "autoBoxUV": true,
+        "uvScale": 1
+      }
+    },
+    {
+      "id": "wing_r_roof",
+      "name": "Золото-фиолетовая крыша крыла",
+      "category": "structure",
+      "minDetail": 0,
+      "groupId": "right_wing",
+      "position": [
+        2.52,
+        3.34,
+        -1.45
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "gold",
+      "type": "glb_mesh",
+      "params": {
+        "url": "/api/buildings/dalaran-sanctum/assets/wing_r_roof.glb",
+        "centerBottom": false,
+        "materialMappingMode": "auto",
+        "materialSlotMap": {
+          "roof_purple": "roof",
+          "wall_dalaran": "wall",
+          "trim_stone": "trim",
+          "stone_plinth": "stone",
+          "gold_ornate": "gold",
+          "glass_amber": "glass",
+          "crystal_cyan": "crystal",
+          "wood_dark": "wood",
+          "accent_canopy": "accent"
+        },
+        "autoBoxUV": true,
+        "uvScale": 1
+      }
+    },
+    {
+      "id": "wing_r_chimneys",
+      "name": "Купол и магические трубы",
+      "category": "trim",
+      "minDetail": 15,
+      "groupId": "right_wing",
+      "position": [
+        2.4875,
+        4.46,
+        -1.915
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "gold",
+      "type": "glb_mesh",
+      "params": {
+        "url": "/api/buildings/dalaran-sanctum/assets/wing_r_chimneys.glb",
+        "centerBottom": false,
+        "materialMappingMode": "auto",
+        "materialSlotMap": {
+          "roof_purple": "roof",
+          "wall_dalaran": "wall",
+          "trim_stone": "trim",
+          "stone_plinth": "stone",
+          "gold_ornate": "gold",
+          "glass_amber": "glass",
+          "crystal_cyan": "crystal",
+          "wood_dark": "wood",
+          "accent_canopy": "accent"
+        },
+        "autoBoxUV": true,
+        "uvScale": 1
+      }
+    },
+    {
+      "id": "wing_r_balconies",
+      "name": "Балконы правого крыла",
+      "category": "trim",
+      "minDetail": 15,
+      "groupId": "right_wing",
+      "position": [
+        3.7805,
+        1.84,
+        -1.45
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "trim",
+      "type": "glb_mesh",
+      "params": {
+        "url": "/api/buildings/dalaran-sanctum/assets/wing_r_balconies.glb",
+        "centerBottom": false,
+        "materialMappingMode": "auto",
+        "materialSlotMap": {
+          "roof_purple": "roof",
+          "wall_dalaran": "wall",
+          "trim_stone": "trim",
+          "stone_plinth": "stone",
+          "gold_ornate": "gold",
+          "glass_amber": "glass",
+          "crystal_cyan": "crystal",
+          "wood_dark": "wood",
+          "accent_canopy": "accent"
+        },
+        "autoBoxUV": true,
+        "uvScale": 1
+      }
+    },
+    {
+      "id": "wing_r_crystals",
+      "name": "Кристаллы правого крыла",
+      "category": "trim",
+      "minDetail": 20,
+      "groupId": "right_wing",
+      "position": [
+        2.52,
+        2.5802,
+        -1.45
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "crystal",
+      "type": "glb_mesh",
+      "params": {
+        "url": "/api/buildings/dalaran-sanctum/assets/wing_r_crystals.glb",
+        "centerBottom": false,
+        "materialMappingMode": "auto",
+        "materialSlotMap": {
+          "roof_purple": "roof",
+          "wall_dalaran": "wall",
+          "trim_stone": "trim",
+          "stone_plinth": "stone",
+          "gold_ornate": "gold",
+          "glass_amber": "glass",
+          "crystal_cyan": "crystal",
+          "wood_dark": "wood",
+          "accent_canopy": "accent"
+        },
+        "autoBoxUV": true,
+        "uvScale": 1
+      }
+    },
+    {
+      "id": "tower_purple_tall",
+      "name": "Высокая фиолетовая башня",
+      "category": "structure",
+      "minDetail": 0,
+      "groupId": "towers",
+      "position": [
+        1.56,
+        3.05,
+        -1.3
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "roof",
+      "type": "glb_mesh",
+      "params": {
+        "url": "/api/buildings/dalaran-sanctum/assets/tower_purple_tall.glb",
+        "centerBottom": false,
+        "materialMappingMode": "auto",
+        "materialSlotMap": {
+          "roof_purple": "roof",
+          "wall_dalaran": "wall",
+          "trim_stone": "trim",
+          "stone_plinth": "stone",
+          "gold_ornate": "gold",
+          "glass_amber": "glass",
+          "crystal_cyan": "crystal",
+          "wood_dark": "wood",
+          "accent_canopy": "accent"
+        },
+        "autoBoxUV": true,
+        "uvScale": 1
+      }
+    },
+    {
+      "id": "tower_gold_onion",
+      "name": "Башенка с золотым куполом",
+      "category": "structure",
+      "minDetail": 0,
+      "groupId": "towers",
+      "position": [
+        -2.65,
+        2.85,
+        -0.58
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "gold",
+      "type": "glb_mesh",
+      "params": {
+        "url": "/api/buildings/dalaran-sanctum/assets/tower_gold_onion.glb",
+        "centerBottom": false,
+        "materialMappingMode": "auto",
+        "materialSlotMap": {
+          "roof_purple": "roof",
+          "wall_dalaran": "wall",
+          "trim_stone": "trim",
+          "stone_plinth": "stone",
+          "gold_ornate": "gold",
+          "glass_amber": "glass",
+          "crystal_cyan": "crystal",
+          "wood_dark": "wood",
+          "accent_canopy": "accent"
+        },
+        "autoBoxUV": true,
+        "uvScale": 1
+      }
+    },
+    {
+      "id": "courtyard_walls",
+      "name": "Стены и балюстрады дворика",
+      "category": "structure",
+      "minDetail": 0,
+      "groupId": "courtyard",
+      "position": [
+        -1.14,
+        0.0,
+        -0.925
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "wall",
+      "type": "glb_mesh",
+      "params": {
+        "url": "/api/buildings/dalaran-sanctum/assets/courtyard_walls.glb",
+        "centerBottom": false,
+        "materialMappingMode": "auto",
+        "materialSlotMap": {
+          "roof_purple": "roof",
+          "wall_dalaran": "wall",
+          "trim_stone": "trim",
+          "stone_plinth": "stone",
+          "gold_ornate": "gold",
+          "glass_amber": "glass",
+          "crystal_cyan": "crystal",
+          "wood_dark": "wood",
+          "accent_canopy": "accent"
+        },
+        "autoBoxUV": true,
+        "uvScale": 1
+      }
+    },
+    {
+      "id": "courtyard_eye_gate",
+      "name": "Арка с эмблемой глаза",
+      "category": "opening",
+      "minDetail": 10,
+      "groupId": "courtyard",
+      "position": [
+        -3.62,
+        0.0,
+        -1.65
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "crystal",
+      "type": "glb_mesh",
+      "params": {
+        "url": "/api/buildings/dalaran-sanctum/assets/courtyard_eye_gate.glb",
+        "centerBottom": false,
+        "materialMappingMode": "auto",
+        "materialSlotMap": {
+          "roof_purple": "roof",
+          "wall_dalaran": "wall",
+          "trim_stone": "trim",
+          "stone_plinth": "stone",
+          "gold_ornate": "gold",
+          "glass_amber": "glass",
+          "crystal_cyan": "crystal",
+          "wood_dark": "wood",
+          "accent_canopy": "accent"
+        },
+        "autoBoxUV": true,
+        "uvScale": 1
+      }
+    },
+    {
+      "id": "left_annex",
+      "name": "Левая пристройка с крышей",
+      "category": "structure",
+      "minDetail": 0,
+      "groupId": "courtyard",
+      "position": [
+        -2.49,
+        0.0,
+        -0.56
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "wall",
+      "type": "glb_mesh",
+      "params": {
+        "url": "/api/buildings/dalaran-sanctum/assets/left_annex.glb",
+        "centerBottom": false,
+        "materialMappingMode": "auto",
+        "materialSlotMap": {
+          "roof_purple": "roof",
+          "wall_dalaran": "wall",
+          "trim_stone": "trim",
+          "stone_plinth": "stone",
+          "gold_ornate": "gold",
+          "glass_amber": "glass",
+          "crystal_cyan": "crystal",
+          "wood_dark": "wood",
+          "accent_canopy": "accent"
+        },
+        "autoBoxUV": true,
+        "uvScale": 1
+      }
+    },
+    {
+      "id": "merchant_cart",
+      "name": "Торговая повозка с тентом",
+      "category": "prop",
+      "minDetail": 15,
+      "groupId": "street_props",
+      "position": [
+        0.44,
+        -0.006,
+        3.74
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "accent",
+      "type": "glb_mesh",
+      "params": {
+        "url": "/api/buildings/dalaran-sanctum/assets/merchant_cart.glb",
+        "centerBottom": false,
+        "materialMappingMode": "auto",
+        "materialSlotMap": {
+          "roof_purple": "roof",
+          "wall_dalaran": "wall",
+          "trim_stone": "trim",
+          "stone_plinth": "stone",
+          "gold_ornate": "gold",
+          "glass_amber": "glass",
+          "crystal_cyan": "crystal",
+          "wood_dark": "wood",
+          "accent_canopy": "accent"
+        },
+        "autoBoxUV": true,
+        "uvScale": 1
+      }
+    },
+    {
+      "id": "cypress_front_far_left",
+      "name": "Кипарис (передний левый угол)",
+      "category": "foliage",
+      "minDetail": 15,
+      "groupId": "cypress_trees",
+      "position": [
+        -3.68,
+        0,
+        1.92
+      ],
+      "rotation": [
+        0,
+        0.4,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "foliage",
+      "type": "stylized_tree",
+      "params": {
+        "shape": "cypress",
+        "height": 1.68,
+        "canopyRadius": 0.24,
+        "trunkRadius": 0.055,
+        "lobes": 6,
+        "leafParticles": true,
+        "leafDensity": 1.35,
+        "seed": 11
+      }
+    },
+    {
+      "id": "cypress_front_mid_left",
+      "name": "Кипарис (передний фасад слева)",
+      "category": "foliage",
+      "minDetail": 15,
+      "groupId": "cypress_trees",
+      "position": [
+        -1.92,
+        0,
+        3.4
+      ],
+      "rotation": [
+        0,
+        1.1,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "foliage",
+      "type": "stylized_tree",
+      "params": {
+        "shape": "cypress",
+        "height": 1.84,
+        "canopyRadius": 0.26,
+        "trunkRadius": 0.06,
+        "lobes": 6,
+        "leafParticles": true,
+        "leafDensity": 1.35,
+        "seed": 17
+      }
+    },
+    {
+      "id": "cypress_front_mid_right",
+      "name": "Кипарис (передний фасад справа)",
+      "category": "foliage",
+      "minDetail": 15,
+      "groupId": "cypress_trees",
+      "position": [
+        1.38,
+        0,
+        3.38
+      ],
+      "rotation": [
+        0,
+        2.3,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "foliage",
+      "type": "stylized_tree",
+      "params": {
+        "shape": "cypress",
+        "height": 1.8,
+        "canopyRadius": 0.25,
+        "trunkRadius": 0.058,
+        "lobes": 6,
+        "leafParticles": true,
+        "leafDensity": 1.35,
+        "seed": 23
+      }
+    },
+    {
+      "id": "cypress_gate_front",
+      "name": "Кипарис у центральной арки (передний)",
+      "category": "foliage",
+      "minDetail": 15,
+      "groupId": "cypress_trees",
+      "position": [
+        -3.84,
+        0,
+        -0.82
+      ],
+      "rotation": [
+        0,
+        0.9,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "foliage",
+      "type": "stylized_tree",
+      "params": {
+        "shape": "cypress",
+        "height": 1.66,
+        "canopyRadius": 0.23,
+        "trunkRadius": 0.055,
+        "lobes": 6,
+        "leafParticles": true,
+        "leafDensity": 1.35,
+        "seed": 31
+      }
+    },
+    {
+      "id": "cypress_gate_rear",
+      "name": "Кипарис у центральной арки (задний)",
+      "category": "foliage",
+      "minDetail": 15,
+      "groupId": "cypress_trees",
+      "position": [
+        -3.84,
+        0,
+        -2.52
+      ],
+      "rotation": [
+        0,
+        1.9,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "foliage",
+      "type": "stylized_tree",
+      "params": {
+        "shape": "cypress",
+        "height": 1.66,
+        "canopyRadius": 0.23,
+        "trunkRadius": 0.055,
+        "lobes": 6,
+        "leafParticles": true,
+        "leafDensity": 1.35,
+        "seed": 37
+      }
+    },
+    {
+      "id": "cypress_court_inner_1",
+      "name": "Кипарис дворика (правый)",
+      "category": "foliage",
+      "minDetail": 20,
+      "groupId": "cypress_trees",
+      "position": [
+        -2.12,
+        0.16,
+        1.15
+      ],
+      "rotation": [
+        0,
+        0.5,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "foliage",
+      "type": "stylized_tree",
+      "params": {
+        "shape": "cypress",
+        "height": 2.02,
+        "canopyRadius": 0.25,
+        "trunkRadius": 0.055,
+        "lobes": 6,
+        "leafParticles": true,
+        "leafDensity": 1.3,
+        "seed": 41
+      }
+    },
+    {
+      "id": "cypress_court_inner_2",
+      "name": "Кипарис дворика (левый)",
+      "category": "foliage",
+      "minDetail": 20,
+      "groupId": "cypress_trees",
+      "position": [
+        -3.18,
+        0.16,
+        1.1
+      ],
+      "rotation": [
+        0,
+        2.1,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "foliage",
+      "type": "stylized_tree",
+      "params": {
+        "shape": "cypress",
+        "height": 1.92,
+        "canopyRadius": 0.24,
+        "trunkRadius": 0.052,
+        "lobes": 6,
+        "leafParticles": true,
+        "leafDensity": 1.3,
+        "seed": 47
+      }
+    },
+    {
+      "id": "cypress_court_rear",
+      "name": "Кипарис дворика (задний)",
+      "category": "foliage",
+      "minDetail": 20,
+      "groupId": "cypress_trees",
+      "position": [
+        -2.9,
+        0.16,
+        -3.1
+      ],
+      "rotation": [
+        0,
+        1.4,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "foliage",
+      "type": "stylized_tree",
+      "params": {
+        "shape": "cypress",
+        "height": 1.98,
+        "canopyRadius": 0.25,
+        "trunkRadius": 0.055,
+        "lobes": 6,
+        "leafParticles": true,
+        "leafDensity": 1.3,
+        "seed": 53
+      }
+    },
+    {
+      "id": "wisteria_bal_f_l",
+      "name": "Глициния балкона (передний левый)",
+      "category": "foliage",
+      "minDetail": 20,
+      "groupId": "wisteria_vines",
+      "position": [
+        -0.88,
+        2.52,
+        3.76
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1.3,
+        1.38,
+        0.62
+      ],
+      "materialSlot": "foliage",
+      "type": "stylized_bush",
+      "params": {
+        "radius": 0.32,
+        "heightScale": 0.9,
+        "lobes": 7,
+        "flowers": true,
+        "flowerColor": "#c386f7",
+        "leafParticles": true,
+        "leafDensity": 1.65,
+        "seed": 61
+      }
+    },
+    {
+      "id": "wisteria_bal_f_r",
+      "name": "Глициния балкона (передний правый)",
+      "category": "foliage",
+      "minDetail": 20,
+      "groupId": "wisteria_vines",
+      "position": [
+        0.68,
+        2.52,
+        3.76
+      ],
+      "rotation": [
+        0,
+        0.6,
+        0
+      ],
+      "scale": [
+        1.3,
+        1.35,
+        0.62
+      ],
+      "materialSlot": "foliage",
+      "type": "stylized_bush",
+      "params": {
+        "radius": 0.32,
+        "heightScale": 0.88,
+        "lobes": 7,
+        "flowers": true,
+        "flowerColor": "#b878f0",
+        "leafParticles": true,
+        "leafDensity": 1.65,
+        "seed": 67
+      }
+    },
+    {
+      "id": "wisteria_bal_f_mid",
+      "name": "Глициния балкона (2-й этаж центр)",
+      "category": "foliage",
+      "minDetail": 20,
+      "groupId": "wisteria_vines",
+      "position": [
+        -0.1,
+        1.34,
+        3.76
+      ],
+      "rotation": [
+        0,
+        1.2,
+        0
+      ],
+      "scale": [
+        1.26,
+        1.22,
+        0.6
+      ],
+      "materialSlot": "foliage",
+      "type": "stylized_bush",
+      "params": {
+        "radius": 0.31,
+        "heightScale": 0.84,
+        "lobes": 6,
+        "flowers": true,
+        "flowerColor": "#c58af8",
+        "leafParticles": true,
+        "leafDensity": 1.6,
+        "seed": 73
+      }
+    },
+    {
+      "id": "wisteria_bal_l_1",
+      "name": "Глициния левого балкона (передний)",
+      "category": "foliage",
+      "minDetail": 25,
+      "groupId": "wisteria_vines",
+      "position": [
+        -2.14,
+        2.52,
+        2.52
+      ],
+      "rotation": [
+        0,
+        1.57,
+        0
+      ],
+      "scale": [
+        1.26,
+        1.35,
+        0.6
+      ],
+      "materialSlot": "foliage",
+      "type": "stylized_bush",
+      "params": {
+        "radius": 0.31,
+        "heightScale": 0.88,
+        "lobes": 6,
+        "flowers": true,
+        "flowerColor": "#be7ef4",
+        "leafParticles": true,
+        "leafDensity": 1.6,
+        "seed": 79
+      }
+    },
+    {
+      "id": "wisteria_bal_l_2",
+      "name": "Глициния левого балкона (средний)",
+      "category": "foliage",
+      "minDetail": 25,
+      "groupId": "wisteria_vines",
+      "position": [
+        -2.14,
+        2.52,
+        0.96
+      ],
+      "rotation": [
+        0,
+        1.57,
+        0
+      ],
+      "scale": [
+        1.26,
+        1.32,
+        0.6
+      ],
+      "materialSlot": "foliage",
+      "type": "stylized_bush",
+      "params": {
+        "radius": 0.31,
+        "heightScale": 0.86,
+        "lobes": 6,
+        "flowers": true,
+        "flowerColor": "#c488f6",
+        "leafParticles": true,
+        "leafDensity": 1.6,
+        "seed": 83
+      }
+    },
+    {
+      "id": "wisteria_bal_rt_1",
+      "name": "Глициния правого крыла (передний балкон)",
+      "category": "foliage",
+      "minDetail": 25,
+      "groupId": "wisteria_vines",
+      "position": [
+        3.84,
+        2.02,
+        -0.05
+      ],
+      "rotation": [
+        0,
+        1.57,
+        0
+      ],
+      "scale": [
+        1.18,
+        1.24,
+        0.56
+      ],
+      "materialSlot": "foliage",
+      "type": "stylized_bush",
+      "params": {
+        "radius": 0.3,
+        "heightScale": 0.84,
+        "lobes": 6,
+        "flowers": true,
+        "flowerColor": "#bf82f5",
+        "leafParticles": true,
+        "leafDensity": 1.55,
+        "seed": 89
+      }
+    },
+    {
+      "id": "wisteria_bal_rt_2",
+      "name": "Глициния правого крыла (задний балкон)",
+      "category": "foliage",
+      "minDetail": 25,
+      "groupId": "wisteria_vines",
+      "position": [
+        3.84,
+        2.02,
+        -2.85
+      ],
+      "rotation": [
+        0,
+        1.57,
+        0
+      ],
+      "scale": [
+        1.18,
+        1.2,
+        0.56
+      ],
+      "materialSlot": "foliage",
+      "type": "stylized_bush",
+      "params": {
+        "radius": 0.3,
+        "heightScale": 0.82,
+        "lobes": 6,
+        "flowers": true,
+        "flowerColor": "#b878f0",
+        "leafParticles": true,
+        "leafDensity": 1.55,
+        "seed": 97
+      }
+    },
+    {
+      "id": "wisteria_bal_hall_rt",
+      "name": "Глициния правого балкона главного зала",
+      "category": "foliage",
+      "minDetail": 25,
+      "groupId": "wisteria_vines",
+      "position": [
+        1.94,
+        2.52,
+        2.58
+      ],
+      "rotation": [
+        0,
+        1.57,
+        0
+      ],
+      "scale": [
+        1.18,
+        1.28,
+        0.56
+      ],
+      "materialSlot": "foliage",
+      "type": "stylized_bush",
+      "params": {
+        "radius": 0.3,
+        "heightScale": 0.86,
+        "lobes": 6,
+        "flowers": true,
+        "flowerColor": "#c386f7",
+        "leafParticles": true,
+        "leafDensity": 1.55,
+        "seed": 103
+      }
+    },
+    {
+      "id": "wisteria_bal_hall_rt_low",
+      "name": "Глициния правого балкона главного зала (2-й этаж)",
+      "category": "foliage",
+      "minDetail": 25,
+      "groupId": "wisteria_vines",
+      "position": [
+        1.94,
+        1.34,
+        1.92
+      ],
+      "rotation": [
+        0,
+        1.57,
+        0
+      ],
+      "scale": [
+        1.15,
+        1.2,
+        0.54
+      ],
+      "materialSlot": "foliage",
+      "type": "stylized_bush",
+      "params": {
+        "radius": 0.29,
+        "heightScale": 0.82,
+        "lobes": 6,
+        "flowers": true,
+        "flowerColor": "#c082f6",
+        "leafParticles": true,
+        "leafDensity": 1.55,
+        "seed": 105
+      }
+    },
+    {
+      "id": "wisteria_blossoms_f_l",
+      "name": "Гроздья глицинии (передний левый балкон)",
+      "category": "foliage",
+      "minDetail": 20,
+      "groupId": "wisteria_vines",
+      "position": [
+        -0.88,
+        2.18,
+        3.76
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        0.95,
+        1.55,
+        0.45
+      ],
+      "materialSlot": "accent",
+      "type": "stylized_bush",
+      "params": {
+        "radius": 0.26,
+        "heightScale": 1.15,
+        "color": "#bc7df5",
+        "lobes": 7,
+        "flowers": true,
+        "flowerColor": "#dfb2ff",
+        "leafParticles": true,
+        "leafDensity": 1.65,
+        "seed": 201
+      }
+    },
+    {
+      "id": "wisteria_blossoms_f_r",
+      "name": "Гроздья глицинии (передний правый балкон)",
+      "category": "foliage",
+      "minDetail": 20,
+      "groupId": "wisteria_vines",
+      "position": [
+        0.68,
+        2.18,
+        3.76
+      ],
+      "rotation": [
+        0,
+        0.5,
+        0
+      ],
+      "scale": [
+        0.95,
+        1.5,
+        0.45
+      ],
+      "materialSlot": "accent",
+      "type": "stylized_bush",
+      "params": {
+        "radius": 0.26,
+        "heightScale": 1.12,
+        "color": "#b470ee",
+        "lobes": 7,
+        "flowers": true,
+        "flowerColor": "#d9a6ff",
+        "leafParticles": true,
+        "leafDensity": 1.65,
+        "seed": 207
+      }
+    },
+    {
+      "id": "wisteria_blossoms_f_mid",
+      "name": "Гроздья глицинии (2-й этаж центр)",
+      "category": "foliage",
+      "minDetail": 20,
+      "groupId": "wisteria_vines",
+      "position": [
+        -0.1,
+        1.06,
+        3.76
+      ],
+      "rotation": [
+        0,
+        1.1,
+        0
+      ],
+      "scale": [
+        0.92,
+        1.35,
+        0.42
+      ],
+      "materialSlot": "accent",
+      "type": "stylized_bush",
+      "params": {
+        "radius": 0.24,
+        "heightScale": 1.05,
+        "color": "#c082f6",
+        "lobes": 6,
+        "flowers": true,
+        "flowerColor": "#e2baff",
+        "leafParticles": true,
+        "leafDensity": 1.55,
+        "seed": 211
+      }
+    },
+    {
+      "id": "wisteria_blossoms_court_f",
+      "name": "Гроздья глицинии (передняя стена двора)",
+      "category": "foliage",
+      "minDetail": 20,
+      "groupId": "wisteria_vines",
+      "position": [
+        -2.7,
+        0.96,
+        1.78
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1.85,
+        1.35,
+        0.42
+      ],
+      "materialSlot": "accent",
+      "type": "stylized_bush",
+      "params": {
+        "radius": 0.26,
+        "heightScale": 1.05,
+        "color": "#bd7ef4",
+        "lobes": 8,
+        "flowers": true,
+        "flowerColor": "#dcb0ff",
+        "leafParticles": true,
+        "leafDensity": 1.7,
+        "seed": 223
+      }
+    },
+    {
+      "id": "wisteria_blossoms_l_1",
+      "name": "Гроздья глицинии (левый балкон)",
+      "category": "foliage",
+      "minDetail": 25,
+      "groupId": "wisteria_vines",
+      "position": [
+        -2.14,
+        2.2,
+        2.52
+      ],
+      "rotation": [
+        0,
+        1.57,
+        0
+      ],
+      "scale": [
+        0.92,
+        1.48,
+        0.42
+      ],
+      "materialSlot": "accent",
+      "type": "stylized_bush",
+      "params": {
+        "radius": 0.25,
+        "heightScale": 1.1,
+        "color": "#ba79f2",
+        "lobes": 6,
+        "flowers": true,
+        "flowerColor": "#deb2ff",
+        "leafParticles": true,
+        "leafDensity": 1.6,
+        "seed": 229
+      }
+    },
+    {
+      "id": "wisteria_blossoms_rt_1",
+      "name": "Гроздья глицинии (правое крыло)",
+      "category": "foliage",
+      "minDetail": 25,
+      "groupId": "wisteria_vines",
+      "position": [
+        3.84,
+        1.72,
+        -0.05
+      ],
+      "rotation": [
+        0,
+        1.57,
+        0
+      ],
+      "scale": [
+        0.88,
+        1.38,
+        0.4
+      ],
+      "materialSlot": "accent",
+      "type": "stylized_bush",
+      "params": {
+        "radius": 0.24,
+        "heightScale": 1.08,
+        "color": "#bd7ef4",
+        "lobes": 6,
+        "flowers": true,
+        "flowerColor": "#e0b6ff",
+        "leafParticles": true,
+        "leafDensity": 1.55,
+        "seed": 233
+      }
+    },
+    {
+      "id": "wisteria_blossoms_hall_rt",
+      "name": "Гроздья глицинии (правый балкон главного зала)",
+      "category": "foliage",
+      "minDetail": 25,
+      "groupId": "wisteria_vines",
+      "position": [
+        1.94,
+        2.2,
+        2.58
+      ],
+      "rotation": [
+        0,
+        1.57,
+        0
+      ],
+      "scale": [
+        0.92,
+        1.48,
+        0.42
+      ],
+      "materialSlot": "accent",
+      "type": "stylized_bush",
+      "params": {
+        "radius": 0.25,
+        "heightScale": 1.1,
+        "color": "#be7ef4",
+        "lobes": 6,
+        "flowers": true,
+        "flowerColor": "#e0b4ff",
+        "leafParticles": true,
+        "leafDensity": 1.6,
+        "seed": 239
+      }
+    },
+    {
+      "id": "wisteria_court_front",
+      "name": "Глициния на передней стене двора",
+      "category": "foliage",
+      "minDetail": 20,
+      "groupId": "wisteria_vines",
+      "position": [
+        -2.7,
+        1.24,
+        1.76
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        2.2,
+        1.12,
+        0.52
+      ],
+      "materialSlot": "foliage",
+      "type": "stylized_bush",
+      "params": {
+        "radius": 0.34,
+        "heightScale": 0.8,
+        "lobes": 8,
+        "flowers": true,
+        "flowerColor": "#c284f6",
+        "leafParticles": true,
+        "leafDensity": 1.75,
+        "seed": 109
+      }
+    },
+    {
+      "id": "wisteria_court_left_f",
+      "name": "Глициния на левой стене двора (передняя)",
+      "category": "foliage",
+      "minDetail": 25,
+      "groupId": "wisteria_vines",
+      "position": [
+        -3.74,
+        1.24,
+        0.35
+      ],
+      "rotation": [
+        0,
+        1.57,
+        0
+      ],
+      "scale": [
+        2.4,
+        1.12,
+        0.5
+      ],
+      "materialSlot": "foliage",
+      "type": "stylized_bush",
+      "params": {
+        "radius": 0.33,
+        "heightScale": 0.8,
+        "lobes": 7,
+        "flowers": true,
+        "flowerColor": "#bc7cf3",
+        "leafParticles": true,
+        "leafDensity": 1.65,
+        "seed": 113
+      }
+    },
+    {
+      "id": "wisteria_court_left_r",
+      "name": "Глициния на левой стене двора (задняя)",
+      "category": "foliage",
+      "minDetail": 25,
+      "groupId": "wisteria_vines",
+      "position": [
+        -3.74,
+        1.24,
+        -2.92
+      ],
+      "rotation": [
+        0,
+        1.57,
+        0
+      ],
+      "scale": [
+        1.55,
+        1.1,
+        0.5
+      ],
+      "materialSlot": "foliage",
+      "type": "stylized_bush",
+      "params": {
+        "radius": 0.32,
+        "heightScale": 0.78,
+        "lobes": 7,
+        "flowers": true,
+        "flowerColor": "#c68cf8",
+        "leafParticles": true,
+        "leafDensity": 1.65,
+        "seed": 127
+      }
+    },
+    {
+      "id": "ivy_courtyard_and_balconies",
+      "name": "Вьющиеся лианы на стенах и балконах",
+      "category": "foliage",
+      "minDetail": 30,
+      "groupId": "wisteria_vines",
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "type": "ivy_scatter",
+      "params": {
+        "seed": 509,
+        "targetZones": [
+          "walls",
+          "stone"
+        ],
+        "targetSides": [
+          "front",
+          "left",
+          "right"
+        ],
+        "growthDirection": "down",
+        "strandCount": 26,
+        "climbLength": 1.35,
+        "branchiness": 0.55,
+        "droop": 0.85,
+        "leafDensity": 1.25,
+        "leafSize": 0.13,
+        "stemThickness": 0.012,
+        "surfaceOffset": 0.024,
+        "minHeightFrac": 0.14,
+        "maxHeightFrac": 0.44,
+        "avoidGlass": true,
+        "flowerDensity": 0.55
+      }
+    },
+    {
+      "id": "glow_crystal_front_hero",
+      "name": "Свечение главного кристалла (фасад)",
+      "category": "prop",
+      "minDetail": 25,
+      "groupId": "arcane_vfx",
+      "position": [
+        -0.1,
+        3.44,
+        3.5
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "crystal",
+      "type": "light_glow",
+      "params": {
+        "style": "crystal_aura",
+        "color": "#58ebff",
+        "radius": 0.19,
+        "intensity": 1.08,
+        "haloOpacity": 0.54,
+        "castPointLight": true,
+        "lightIntensity": 1.15,
+        "lightDistance": 2.2
+      }
+    },
+    {
+      "id": "glow_eye_gate_cyan",
+      "name": "Свечение центральной арки",
+      "category": "prop",
+      "minDetail": 25,
+      "groupId": "arcane_vfx",
+      "position": [
+        -3.68,
+        1.8,
+        -1.65
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "crystal",
+      "type": "light_glow",
+      "params": {
+        "style": "crystal_aura",
+        "color": "#58ebff",
+        "radius": 0.24,
+        "intensity": 1.18,
+        "haloOpacity": 0.56,
+        "castPointLight": true,
+        "lightIntensity": 1.3,
+        "lightDistance": 2.6
+      }
+    },
+    {
+      "id": "vfx_arcane_magic_dust",
+      "name": "Магическая пыльца санктуария",
+      "category": "prop",
+      "minDetail": 35,
+      "groupId": "arcane_vfx",
+      "position": [
+        -0.2,
+        2.5,
+        0.2
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "crystal",
+      "type": "particle_vfx",
+      "params": {
+        "style": "magic_dust",
+        "color": "#8be8ff",
+        "secondaryColor": "#d78cff",
+        "count": 38,
+        "areaRadius": 3.8,
+        "areaHeight": 3.8,
+        "particleSize": 0.085,
+        "speed": 0.45,
+        "opacity": 0.72,
+        "seed": 77
+      }
+    }
+  ]
+}

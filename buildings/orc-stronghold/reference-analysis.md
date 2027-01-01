@@ -1,4 +1,4 @@
-# Orc Stronghold (`orc-stronghold`) — Reference Analysis
+# Племенная деревянно-каменная крепость (`orc-stronghold`) — Reference Analysis
 
 Multi-view orthographic turnaround (`6 × 6` grid footprint, `Y = 0.0` grounded, `ppu ≈ 99.5–100.0 px/unit`).
 Sheet layout: `[FRONT, BACK, TOP]` / `[LEFT, RIGHT, KEY DETAILS]`.
@@ -36,6 +36,6 @@ Sheet layout: `[FRONT, BACK, TOP]` / `[LEFT, RIGHT, KEY DETAILS]`.
 | `stone` | `#7e8692` | `rough_stone.png` | Corner boulder horn pillars, gate piers, plinth, iron-rimmed collars |
 | `trim` | `#dfd1b2` | — | Curved ivory horns/tusks, horned skull, rope bands |
 | `accent` | `#444a54` | — | Forged dark-iron chains, collars, rivets, axe blades, portcullis tips |
-| `crystal` | `#52c4ff` | — | Glowing electric-blue arcane clerestory core & lightning shards (Fresnel shader) |
+| `crystal` | `#52c4ff` | — | Glowing electric-blue clerestory core & lightning shards (Fresnel shader) |
 | `banner` | `#c82824` | — | Tattered apex crimson war-banner & bullseye shield accents |
 | `grass` | `#9c7852` | `stylized_turf.png` | Packed dusty earth mound disc beneath the fortress |

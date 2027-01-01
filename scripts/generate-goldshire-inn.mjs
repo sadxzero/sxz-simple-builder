@@ -1,16 +1,16 @@
 #!/usr/bin/env node
 /**
- * Deterministic v0.69 Compiler for "Goldshire Inn" (Таверна Златоземья)
+ * Deterministic v0.69 Compiler for Forest Tavern (`goldshire-inn`)
  * Showcases the full experimental branch feature set:
- *  - Kernelbay chamfer_block (tapered WoW corner pillars + diamond inlays + frames)
- *  - Kernelbay profile_sweep (curved gable bargeboards & arched window surrounds)
- *  - Kernelbay arch_detail (eave corbels, wall lanterns, shutters)
+ *  - chamfer_block (tapered carved corner pillars + diamond inlays + frames)
+ *  - profile_sweep (curved gable bargeboards & arched window surrounds)
+ *  - arch_detail (eave corbels, wall lanterns, shutters)
  *  - organic_timber (hand-hewn wrap beams, diagonal braces, porch posts & fence)
  *  - polygon_mesh (exact gable infill walls & carved door surround)
  *  - pitched_roof with per-element organic swayback sag & upturned eave flare
  *  - 3-Layer independent materials (colorLayer + Auto-PBR pbrLayer + stylizedLayer)
  *  - Artistic Terminator Lighting + Selective Bloom + calibrated light_glow
- *  - Single-draw-call GPU particle_vfx (chimney_smoke + Elwynn fireflies)
+ *  - Single-draw-call GPU particle_vfx (chimney_smoke + forest fireflies)
  *  - Elliptical/circular procedural foliage_scatter (zero rectangular cutout!)
  *  - Subtle GPU building silhouette deform + semantic groupId hierarchy
  */
@@ -402,7 +402,7 @@ function buildLatticeWindowElements(prefix, cx, cy, cz, yawRad, opts = {}) {
   return els;
 }
 
-/** Builds an iconic WoW tapered carved corner buttress pillar with vertical recessed diamond inlays. */
+/** Builds a stylized tapered carved corner buttress pillar with vertical recessed diamond inlays. */
 function buildCarvedButtressPillar(id, label, x, z, height = 2.34, faceYaw = 0, addSideDiamonds = false) {
   const els = [];
   els.push({
@@ -748,7 +748,7 @@ function buildGoldshireInnBlueprint() {
   );
 
   // =========================================================================
-  // 3. ICONIC WOW CARVED TAPERED CORNER BUTTRESS PILLARS (6 pillars!)
+  // 3. CARVED TAPERED CORNER BUTTRESS PILLARS (6 pillars!)
   // =========================================================================
   elements.push(
     ...buildCarvedButtressPillar('pillar_fl', 'Резной угловой столб (перед-лев)', -2.46, 1.40, 2.42, 0, true),
@@ -857,7 +857,7 @@ function buildGoldshireInnBlueprint() {
     },
   );
 
-  // Heavy WoW protruding wooden eave corbel brackets tucked cleanly under the Y=2.36 eaves!
+  // Heavy protruding wooden eave corbel brackets tucked cleanly under the Y=2.36 eaves!
   const corbelSpecs = [
     { id: 'corbel_f1', x: -1.86, y: 1.94, z: 1.48, yaw: 0 },
     { id: 'corbel_f2', x: -0.34, y: 1.94, z: 1.48, yaw: 0 },
@@ -988,7 +988,7 @@ function buildGoldshireInnBlueprint() {
   );
 
   // =========================================================================
-  // 6. PROJECTING ENTRY PORCH + INN DOOR + STORMWIND MAILBOX
+  // 6. PROJECTING ENTRY PORCH + INN DOOR + FRONT MAILBOX
   // =========================================================================
   elements.push(
     // Porch side plaster walls (low wainscoting + plaster upper)
@@ -1117,7 +1117,7 @@ function buildGoldshireInnBlueprint() {
       position: [-0.82, 0.68, 1.64],
       params: { width: 0.09, height: 0.11, depth: 0.05, bevelSize: 0.02, bevelStyle: 'smooth' },
     },
-    // Iconic Stormwind / Goldshire Inn Mailbox beside left porch post!
+    // Stylized Wooden Mailbox beside left porch post!
     {
       id: 'mailbox_pedestal',
       name: 'Почтовый ящик (постамент)',
@@ -1236,13 +1236,13 @@ function buildGoldshireInnBlueprint() {
   );
 
   // =========================================================================
-  // 8. PROPS & COZY WARM LANTERN LIGHTING (Elwynn lantern post, fence, barrels)
+  // 8. PROPS & COZY WARM LANTERN LIGHTING (lantern post, fence, barrels)
   // =========================================================================
   elements.push(
-    // Iconic Elwynn Wooden Lantern Post on the right-front corner (seen in WoW screenshots!)
+    // Stylized Wooden Lantern Post on the right-front corner
     {
       id: 'lantern_post_pole',
-      name: 'Фонарный столб Элвинна',
+      name: 'Фонарный столб у крыльца',
       type: 'chamfer_block',
       category: 'prop',
       groupId: 'props_and_lighting',
@@ -1318,7 +1318,7 @@ function buildGoldshireInnBlueprint() {
         lightDistance: 3.4,
       },
     },
-    // Tavern barrels & rustic fence by the front yard (matching WoW screenshots!)
+    // Tavern barrels & rustic fence by the front yard
     {
       id: 'tavern_barrel_1',
       name: 'Бочка у таверны (1)',
@@ -1356,7 +1356,7 @@ function buildGoldshireInnBlueprint() {
   );
 
   // =========================================================================
-  // 9. GPU PARTICLES (Chimney smoke + Warm Elwynn forest fireflies)
+  // 9. GPU PARTICLES (Chimney smoke + Warm forest fireflies)
   // =========================================================================
   elements.push(
     {
@@ -1384,7 +1384,7 @@ function buildGoldshireInnBlueprint() {
     },
     {
       id: 'vfx_elwynn_fireflies',
-      name: 'Светлячки Элвинна',
+      name: 'Лесные светлячки',
       type: 'particle_vfx',
       category: 'prop',
       groupId: 'vfx',
@@ -1413,7 +1413,7 @@ function buildGoldshireInnBlueprint() {
   elements.push(
     {
       id: 'elwynn_foliage_scatter',
-      name: 'Авто-озеленение (Элвиннский лес)',
+      name: 'Авто-озеленение (лесная поляна)',
       type: 'foliage_scatter',
       category: 'foliage',
       groupId: 'foliage',
@@ -1439,10 +1439,10 @@ function buildGoldshireInnBlueprint() {
         groundY: 0,
       },
     },
-    // Hero procedural Elwynn Forest oaks framing the rear corners (driven uniformly by Layer 3 foliageHueRange!)
+    // Hero procedural forest oaks framing the rear corners (driven uniformly by Layer 3 foliageHueRange!)
     {
       id: 'elwynn_oak_rear_left',
-      name: 'Дуб Элвиннского леса (лев-зад)',
+      name: 'Раскидистый дуб (лев-зад)',
       type: 'stylized_tree',
       category: 'foliage',
       groupId: 'foliage',
@@ -1463,7 +1463,7 @@ function buildGoldshireInnBlueprint() {
     },
     {
       id: 'elwynn_oak_rear_right',
-      name: 'Дуб Элвиннского леса (прав-зад)',
+      name: 'Раскидистый дуб (прав-зад)',
       type: 'stylized_tree',
       category: 'foliage',
       groupId: 'foliage',
@@ -1487,9 +1487,9 @@ function buildGoldshireInnBlueprint() {
   return {
     schemaVersion: 1,
     slug: SLUG,
-    name: 'Таверна Златоземья (Goldshire Inn)',
+    name: 'Лесная таверна',
     description:
-      'Стилизованная двухэтажная таверна в духе Элвиннского леса (World of Warcraft) с изогнутой синей черепичной крышей, резными угловыми столбами, кирпичной трубой с дымом, тёплыми светящимися окнами, фонарным столбом и процедурным овальным озеленением.',
+      'Стилизованная двухэтажная фахверковая таверна с изогнутой синей черепичной крышей, резными угловыми столбами, кирпичной трубой с дымом, тёплыми светящимися окнами, фонарным столбом и процедурным овальным озеленением.',
     footprint: { width: 6, depth: 5 },
     defaultDetailLevel: 100,
     palette: {
@@ -1513,8 +1513,8 @@ function buildGoldshireInnBlueprint() {
       wood: 'Тёмный дуб',
       glass: 'Тёплый свет окон',
       gold: 'Кованое железо',
-      foliage: 'Листва Элвинна',
-      grass: 'Трава Элвинна',
+      foliage: 'Листва дубравы',
+      grass: 'Трава поляны',
       accent: 'Кирпич трубы',
     },
     defaultMaterialOverrides: {

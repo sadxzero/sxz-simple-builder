@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "slug": "orc-stronghold",
-  "name": "Крепость Орков",
-  "description": "Племенная деревянно-каменная крепость орков с полосатыми коническими крышами, светящимся синим магическим ядром, гигантскими рогами на угловых каменных башнях, цепями, воротами с черепом и кольцевым частоколом.",
+  "name": "Племенная деревянно-каменная крепость",
+  "description": "Укреплённая деревянно-каменная крепость с полосатыми коническими крышами, светящимся синим магическим ядром, гигантскими рогами на угловых каменных башнях, цепями, воротами и кольцевым частоколом.",
   "footprint": {
     "width": 6,
     "depth": 6
@@ -2326,7 +2326,7 @@
     },
     {
       "id": "arcane-core-drum",
-      "name": "Arcane Energy Core",
+      "name": "Энергетическое ядро",
       "type": "custom_lathe",
       "category": "structure",
       "minDetail": 0,
@@ -2373,7 +2373,7 @@
     },
     {
       "id": "arcane-crystal-cluster",
-      "name": "Arcane Crystal Shards",
+      "name": "Магические кристаллы",
       "type": "ornate_crown",
       "category": "structure",
       "minDetail": 15,
@@ -2411,7 +2411,7 @@
     },
     {
       "id": "arcane-lightning-ring",
-      "name": "Arcane Lightning Ring VFX",
+      "name": "Кольцо электрических разрядов",
       "type": "energy_vfx",
       "category": "trim",
       "minDetail": 15,

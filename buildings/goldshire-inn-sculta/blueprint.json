@@ -1,0 +1,544 @@
+{
+  "schemaVersion": 1,
+  "slug": "goldshire-inn-sculta",
+  "name": "Лесная таверна",
+  "description": "Smooth watertight Sculta 0.6.0 GLB geometry bound directly to sxz 3-layer hand-painted PBR materials, seam-free curved-roof UVs, Terminator lighting, and Selective Bloom.",
+  "footprint": {
+    "width": 6,
+    "depth": 4
+  },
+  "palette": {
+    "wall": "#ecdec4",
+    "roof": "#4f88d6",
+    "trim": "#c49a68",
+    "stone": "#9c968e",
+    "wood": "#7d5434",
+    "glass": "#ffea8a",
+    "crystal": "#7be0ff",
+    "gold": "#667080",
+    "foliage": "#5d983c",
+    "grass": "#689e3c",
+    "accent": "#c95c3e"
+  },
+  "defaultDetailLevel": 100,
+  "defaultLighting": {
+    "sunColor": "#ffe09a",
+    "sunIntensity": 2.9,
+    "sunAzimuth": -48,
+    "sunElevation": 36,
+    "shadowSoftness": 4.5,
+    "shadowOpacity": 0.22,
+    "shadowTint": "#585b86",
+    "hemiSkyColor": "#a8cbff",
+    "hemiGroundColor": "#c99056",
+    "hemiIntensity": 0.58,
+    "fillColor": "#6f82cc",
+    "fillIntensity": 0.30,
+    "aoEnabled": true,
+    "aoIntensity": 2.35,
+    "aoRadius": 0.66,
+    "aoDistanceFalloff": 0.72,
+    "aoTint": "#2b2f61",
+    "exposure": 1.06,
+    "handPaintStrength": 0.72,
+    "handPaintStyle": "combo",
+    "envIntensity": 0.24,
+    "painterlyLighting": 0.62,
+    "painterlyBands": 0.34,
+    "painterlyShadowColor": "#33448a",
+    "kuwaharaStrength": 0.26,
+    "kuwaharaRadius": 3,
+    "oilRampStrength": 0.44,
+    "oilRampBounceColor": "#4a58a6",
+    "backlightHalo": 0.24,
+    "brushEdgeBreakup": 0.14,
+    "inkOutlineStrength": 0.58,
+    "inkOutlineColor": "#241b36",
+    "localLightIntensity": 1.35,
+    "ssgiBounceStrength": 0.58,
+    "atmosphereStrength": 0.16,
+    "atmosphereColor": "#6d89bd",
+    "foliageTranslucency": 0.62,
+    "terminatorSharpness": 0.68,
+    "terminatorShift": 0.04,
+    "terminatorWarmth": 0.70,
+    "terminatorColor": "#ec762c",
+    "rimIntensity": 0.68,
+    "bloomEnabled": true,
+    "bloomStrength": 0.56,
+    "bloomThreshold": 0.86,
+    "bloomRadius": 0.85
+  },
+  "defaultMaterialOverrides": {
+    "roof": {
+      "colorLayer": {
+        "enabled": true,
+        "color": "#3d74c8",
+        "fillMode": "vertical_gradient",
+        "gradientTopColor": "#6099ed",
+        "gradientBottomColor": "#244c8e",
+        "gradientBias": 0.08,
+        "gradientContrast": 1.2,
+        "roughness": 0.68
+      },
+      "pbrLayer": {
+        "enabled": true,
+        "blendMode": "multiply",
+        "tintStrength": 0.88,
+        "texture": {
+          "url": "/api/buildings/goldshire-inn-sculta/textures/roof_shingles_blue.png",
+          "repeat": [
+            1.5,
+            1.5
+          ],
+          "offset": [
+            0,
+            0
+          ],
+          "rotation": 0,
+          "normalStrength": 1.9,
+          "normalInvertY": false,
+          "roughnessLevel": 0.72,
+          "roughnessContrast": 1.15,
+          "aoStrength": 1.25,
+          "bumpScale": 0.036,
+          "tint": "#ffffff"
+        }
+      },
+      "stylizedLayer": {
+        "enabled": true,
+        "handPaintStrength": 0.56,
+        "handPaintStyle": "combo",
+        "edgeWear": 0.34,
+        "paintedSpecular": 0.45,
+        "chromaticSplash": 0.22,
+        "macroWash": 0.42,
+        "topCover": 0,
+        "topCoverColor": "#5c8f3d",
+        "heightGradient": 0.14
+      }
+    },
+    "wall": {
+      "colorLayer": {
+        "enabled": true,
+        "color": "#ecdec4",
+        "roughness": 0.88
+      },
+      "pbrLayer": {
+        "enabled": true,
+        "blendMode": "multiply",
+        "tintStrength": 0.68,
+        "texture": {
+          "url": "/api/buildings/goldshire-inn-sculta/textures/warm_plaster.png",
+          "repeat": [
+            1.8,
+            1.8
+          ],
+          "offset": [
+            0,
+            0
+          ],
+          "rotation": 0,
+          "normalStrength": 1,
+          "normalInvertY": false,
+          "roughnessLevel": 0.88,
+          "roughnessContrast": 0.9,
+          "aoStrength": 0.8,
+          "bumpScale": 0.014,
+          "tint": "#ffffff"
+        }
+      },
+      "stylizedLayer": {
+        "enabled": true,
+        "handPaintStrength": 0.52,
+        "handPaintStyle": "brush",
+        "proceduralSurface": "plaster_stucco",
+        "surfaceScale": 1.25,
+        "surfaceStrength": 0.34,
+        "groundDampness": 0.22,
+        "grimeDrips": 0.24,
+        "macroWash": 0.38,
+        "heightGradient": 0.22
+      }
+    },
+    "wood": {
+      "colorLayer": {
+        "enabled": true,
+        "color": "#7d5434",
+        "roughness": 0.8
+      },
+      "pbrLayer": {
+        "enabled": true,
+        "blendMode": "multiply",
+        "tintStrength": 0.68,
+        "texture": {
+          "url": "/api/buildings/goldshire-inn-sculta/textures/oak_timber.png",
+          "repeat": [
+            1.6,
+            1.6
+          ],
+          "offset": [
+            0,
+            0
+          ],
+          "rotation": 0,
+          "normalStrength": 1.65,
+          "normalInvertY": false,
+          "roughnessLevel": 0.8,
+          "roughnessContrast": 1.1,
+          "aoStrength": 1.1,
+          "bumpScale": 0.025,
+          "tint": "#ffffff"
+        }
+      },
+      "stylizedLayer": {
+        "enabled": true,
+        "handPaintStrength": 0.58,
+        "handPaintStyle": "combo",
+        "edgeWear": 0.36,
+        "paintedSpecular": 0.32,
+        "chiselSculpt": 0.26,
+        "chippedPaint": 0.18,
+        "chippedUndercoatColor": "#d9b482",
+        "macroWash": 0.28,
+        "heightGradient": 0.16
+      }
+    },
+    "trim": {
+      "colorLayer": {
+        "enabled": true,
+        "color": "#c49a68",
+        "roughness": 0.78
+      },
+      "pbrLayer": {
+        "enabled": true,
+        "blendMode": "multiply",
+        "tintStrength": 0.68,
+        "texture": {
+          "url": "/api/buildings/goldshire-inn-sculta/textures/oak_timber.png",
+          "repeat": [
+            1.4,
+            2
+          ],
+          "offset": [
+            0,
+            0
+          ],
+          "rotation": 0,
+          "normalStrength": 1.45,
+          "normalInvertY": false,
+          "roughnessLevel": 0.78,
+          "roughnessContrast": 1.05,
+          "aoStrength": 1.05,
+          "bumpScale": 0.022,
+          "tint": "#ffffff"
+        }
+      },
+      "stylizedLayer": {
+        "enabled": true,
+        "handPaintStrength": 0.56,
+        "handPaintStyle": "combo",
+        "edgeWear": 0.4,
+        "heightGradient": 0.2
+      }
+    },
+    "stone": {
+      "colorLayer": {
+        "enabled": true,
+        "color": "#9c968e",
+        "roughness": 0.86
+      },
+      "pbrLayer": {
+        "enabled": true,
+        "blendMode": "multiply",
+        "tintStrength": 0.66,
+        "texture": {
+          "url": "/api/buildings/goldshire-inn-sculta/textures/cobble_stone.png",
+          "repeat": [
+            2.4,
+            1.2
+          ],
+          "offset": [
+            0,
+            0
+          ],
+          "rotation": 0,
+          "normalStrength": 1.9,
+          "normalInvertY": false,
+          "roughnessLevel": 0.86,
+          "roughnessContrast": 1.1,
+          "aoStrength": 1.25,
+          "bumpScale": 0.03,
+          "tint": "#ffffff"
+        }
+      },
+      "stylizedLayer": {
+        "enabled": true,
+        "handPaintStrength": 0.54,
+        "handPaintStyle": "combo",
+        "edgeWear": 0.32,
+        "groundDampness": 0.58,
+        "macroWash": 0.35,
+        "topCover": 0.14,
+        "topCoverColor": "#5e8c3a"
+      }
+    },
+    "accent": {
+      "colorLayer": {
+        "enabled": true,
+        "color": "#c95c3e",
+        "roughness": 0.84
+      },
+      "pbrLayer": {
+        "enabled": true,
+        "blendMode": "multiply",
+        "tintStrength": 0.68,
+        "texture": {
+          "url": "/api/buildings/goldshire-inn-sculta/textures/chimney_brick.png",
+          "repeat": [
+            1.4,
+            2.2
+          ],
+          "offset": [
+            0,
+            0
+          ],
+          "rotation": 0,
+          "normalStrength": 1.9,
+          "normalInvertY": false,
+          "roughnessLevel": 0.84,
+          "roughnessContrast": 1.1,
+          "aoStrength": 1.25,
+          "bumpScale": 0.03,
+          "tint": "#ffffff"
+        }
+      },
+      "stylizedLayer": {
+        "enabled": true,
+        "handPaintStrength": 0.56,
+        "handPaintStyle": "combo",
+        "edgeWear": 0.3,
+        "groundDampness": 0.22,
+        "grimeDrips": 0.30,
+        "macroWash": 0.36,
+        "heightGradient": 0.18
+      }
+    },
+    "glass": {
+      "colorLayer": {
+        "enabled": true,
+        "color": "#ffea8a",
+        "roughness": 0.22,
+        "metalness": 0.05
+      },
+      "stylizedLayer": {
+        "enabled": true,
+        "handPaintStrength": 0.2,
+        "emissiveGlowIntensity": 2.35,
+        "emissiveGlowColor": "#ffd257"
+      }
+    },
+    "gold": {
+      "colorLayer": {
+        "enabled": true,
+        "color": "#667080",
+        "roughness": 0.48,
+        "metalness": 0.42
+      },
+      "stylizedLayer": {
+        "enabled": true,
+        "handPaintStrength": 0.45,
+        "paintedSpecular": 0.72,
+        "edgeWear": 0.42
+      }
+    },
+    "foliage": {
+      "colorLayer": {
+        "enabled": true,
+        "color": "#5d983c",
+        "roughness": 0.86
+      },
+      "stylizedLayer": {
+        "enabled": true,
+        "handPaintStrength": 0.52,
+        "handPaintStyle": "brush",
+        "translucency": 0.65,
+        "foliageHueRange": 0.11,
+        "foliageSatRange": 0.22,
+        "foliageValRange": 0.28,
+        "foliageCrownGradient": 0.56
+      }
+    },
+    "grass": {
+      "colorLayer": {
+        "enabled": true,
+        "color": "#689e3c",
+        "roughness": 0.88
+      },
+      "stylizedLayer": {
+        "enabled": true,
+        "handPaintStrength": 0.45,
+        "handPaintStyle": "brush",
+        "translucency": 0.55,
+        "foliageHueRange": 0.1,
+        "foliageSatRange": 0.2,
+        "foliageValRange": 0.26,
+        "foliageCrownGradient": 0.42
+      }
+    }
+  },
+  "defaultMaterialLabels": {
+    "wall": "Тёплая штукатурка",
+    "roof": "Синяя черепица",
+    "trim": "Резные столбы",
+    "stone": "Булыжный фундамент",
+    "wood": "Тёмный дуб",
+    "glass": "Тёплый свет окон",
+    "gold": "Кованое железо",
+    "foliage": "Листва дубравы",
+    "grass": "Трава поляны",
+    "accent": "Кирпич трубы"
+  },
+  "elements": [
+    {
+      "id": "sculta_inn_hybrid_glb",
+      "name": "Корпус лесной таверны",
+      "category": "structure",
+      "minDetail": 0,
+      "groupId": "sculta_architecture",
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "wall",
+      "type": "glb_mesh",
+      "params": {
+        "url": "/api/buildings/goldshire-inn-sculta/assets/goldshire-inn-hybrid.glb",
+        "centerBottom": true,
+        "materialMappingMode": "auto",
+        "materialSlotMap": {
+          "roof_*": "roof",
+          "plaster": "wall",
+          "timber_*": "wood",
+          "pillar_oak": "trim",
+          "stone_*": "stone",
+          "brick_*": "accent",
+          "window_glow": "glass",
+          "iron_dark": "gold",
+          "soot_dark": "wood"
+        },
+        "autoBoxUV": true,
+        "uvScale": 1
+      }
+    },
+    {
+      "id": "ivy-roof",
+      "name": "Плющ на крыше",
+      "category": "foliage",
+      "minDetail": 25,
+      "groupId": "ivy",
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "type": "ivy_scatter",
+      "params": {
+        "seed": 731,
+        "targetZones": [
+          "roof"
+        ],
+        "targetSides": [
+          "front",
+          "right",
+          "left",
+          "rear",
+          "top"
+        ],
+        "growthDirection": "down",
+        "strandCount": 28,
+        "climbLength": 2.2,
+        "branchiness": 0.5,
+        "droop": 0.65,
+        "leafDensity": 1.3,
+        "leafSize": 0.16,
+        "stemThickness": 0.015,
+        "surfaceOffset": 0.022,
+        "minHeightFrac": 0.45,
+        "maxHeightFrac": 1,
+        "avoidGlass": true,
+        "flowerDensity": 0.14
+      }
+    },
+    {
+      "id": "ivy-walls",
+      "name": "Плющ на стенах",
+      "category": "foliage",
+      "minDetail": 25,
+      "groupId": "ivy",
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "type": "ivy_scatter",
+      "params": {
+        "seed": 412,
+        "targetZones": [
+          "walls",
+          "stone"
+        ],
+        "targetSides": [
+          "front",
+          "right",
+          "left",
+          "rear"
+        ],
+        "growthDirection": "up",
+        "strandCount": 26,
+        "climbLength": 2.3,
+        "branchiness": 0.52,
+        "droop": 0.25,
+        "leafDensity": 1.25,
+        "leafSize": 0.15,
+        "stemThickness": 0.015,
+        "surfaceOffset": 0.022,
+        "minHeightFrac": 0,
+        "maxHeightFrac": 0.92,
+        "avoidGlass": true,
+        "flowerDensity": 0.16
+      }
+    }
+  ]
+}

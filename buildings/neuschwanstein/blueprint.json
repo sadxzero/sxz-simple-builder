@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "slug": "neuschwanstein",
-  "name": "Neuschwanstein Castle",
+  "name": "Альпийский сказочный замок",
   "description": "Stylized casual mobile-game fairy-tale castle benchmark on a 6x4 grid locked to 25°/50° trimetric projection, featuring warm ivory plaster, layered cobalt shingled roofs, real 3D recessed arched windows, multi-tiered watchtowers, crow-stepped gatehouse, and autumn foliage.",
   "footprint": {
     "width": 6,

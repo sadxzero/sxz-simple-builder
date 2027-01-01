@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * High-Precision Architectural Compiler for `orc-stronghold`
- * ("Крепость Орков" — Tribal Horned War-Citadel)
+ * ("Племенная деревянно-каменная крепость" — Tribal Horned War-Citadel)
  *
  * Driven directly from the 6-view turnaround reference sheet (`buildings/orc-stronghold/reference.jpg`)
  * and metric ruler grids (`buildings/orc-stronghold/reference-views/`).
@@ -1227,7 +1227,7 @@ function makeDetailedBattleAxe(idPrefix, label, headPos, side, rollZ, opts = {})
     ),
   );
 
-  // 5. Wicked curved twin-pointed back-fluke / rear crescent spur (classic orc war-axe silhouette!)
+  // 5. Sharp curved twin-pointed back-fluke / rear crescent spur (classic war-axe silhouette!)
   const backFlukePts = [
     [dir * -0.03, 0.052],
     [dir * -0.11, 0.078],
@@ -1468,7 +1468,7 @@ export function buildOrcStrongholdBlueprint() {
   }
 
   // ============================================================================
-  // STAGE 2: Tiered Conical Striped War-Roofs, Glowing Arcane Core & Apex Flag
+  // STAGE 2: Tiered Conical Striped War-Roofs, Glowing Energy Core & Apex Flag
   // ============================================================================
   // Lower conical war-roof (pure sloped profile for crisp radial plank & concentric stripe UVs!)
   elements.push(
@@ -1583,11 +1583,11 @@ export function buildOrcStrongholdBlueprint() {
     ),
   );
 
-  // HERO: Glowing Electric-Blue Arcane Clerestory Core (Fresnel `crystal` shader!)
+  // HERO: Glowing Electric-Blue Clerestory Core (Fresnel `crystal` shader!)
   elements.push(
     makeLathe(
       'arcane-core-drum',
-      'Arcane Energy Core',
+      'Энергетическое ядро',
       [0, 2.44, 0],
       [
         [0.78, 0.0],
@@ -1602,7 +1602,7 @@ export function buildOrcStrongholdBlueprint() {
   // Faceted obelisk crystal cluster inside clerestory for rich icy facets & sparkles
   elements.push({
     id: 'arcane-crystal-cluster',
-    name: 'Arcane Crystal Shards',
+    name: 'Магические кристаллы',
     type: 'ornate_crown',
     category: 'structure',
     minDetail: 15,
@@ -1630,7 +1630,7 @@ export function buildOrcStrongholdBlueprint() {
   // Procedural Electric-Blue Lightning & Plasma Aura VFX under the upper roof!
   elements.push({
     id: 'arcane-lightning-ring',
-    name: 'Arcane Lightning Ring VFX',
+    name: 'Кольцо электрических разрядов',
     type: 'energy_vfx',
     category: 'trim',
     minDetail: 15,
@@ -2343,8 +2343,8 @@ export function buildOrcStrongholdBlueprint() {
   return {
     schemaVersion: 1,
     slug: 'orc-stronghold',
-    name: 'Крепость Орков',
-    description: 'Племенная деревянно-каменная крепость орков с полосатыми коническими крышами, светящимся синим магическим ядром, гигантскими рогами на угловых каменных башнях, цепями, воротами с черепом и кольцевым частоколом.',
+    name: 'Племенная деревянно-каменная крепость',
+    description: 'Укреплённая деревянно-каменная крепость с полосатыми коническими крышами, светящимся синим магическим ядром, гигантскими рогами на угловых каменных башнях, цепями, воротами и кольцевым частоколом.',
     footprint: { width: 6, depth: 6 },
     defaultDetailLevel: 100,
     defaultLighting: {

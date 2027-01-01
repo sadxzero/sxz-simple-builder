@@ -1,15 +1,15 @@
 #!/usr/bin/env node
 /**
- * Deterministic v0.69 Polygon-First Compiler for "Goldshire Inn (Polygon Silhouette v2)"
+ * Deterministic v0.69 Polygon-First Compiler for Forest Tavern (`goldshire-inn-poly`)
  * Slug: `goldshire-inn-poly`
  *
  * Showcases the upgraded Polygon-First Silhouette pipeline:
- *  - Curved WoW swaybacked + convex-arched + flared-ear roof shells built with
+ *  - Curved swaybacked + convex-arched + flared-ear roof shells built with
  *    watertight `polygon_mesh` + explicit seamless shingle `uvs` (`uvMode: 'explicit'`)
  *  - Curved gable infill walls computed from the EXACT same roof surface functions
  *  - Curved oak gable bargeboards (`profile_sweep`) hugging the roof underside cleanly
  *  - 100% mathematically terminated half-timbering studs & braces — ZERO floating/short beams!
- *  - All v0.69 features: Kernelbay chamfer_block/profile_sweep/arch_detail, organic_timber,
+ *  - All v0.69 features: chamfer_block/profile_sweep/arch_detail, organic_timber,
  *    3-layer independent materials + Auto-PBR textures, Terminator lighting + Selective Bloom,
  *    light_glow, GPU particle_vfx (chimney_smoke + fireflies), elliptical foliage_scatter + hero oaks.
  */
@@ -70,7 +70,7 @@ const WALL_X_HALF = 2.48;
 const CROSS_X_CENTER = 1.15;
 
 /**
- * Bowed WoW convex-arch gable height profile for normalized transverse coord s in [-1, 1]:
+ * Bowed convex-arch gable height profile for normalized transverse coord s in [-1, 1]:
  *  - s = 0 -> 1.0 (ridge peak)
  *  - |s| = 1 -> 0.0 (eave tip)
  *  - Convex bell arch (|s|^1.46) bows smoothly outward above upper arched windows,
@@ -143,7 +143,7 @@ const CROSS_ROOF_CFG = {
   ridgeEndKick: 0.26,    // front/rear peaks sweep UP to Y = 3.94!
   eaveEndKick: 0.05,
   halfLenAtEave: 1.84,   // Z span at eave (±1.84 around WALL_Z_MID -> Z in [-1.99, +1.69])
-  halfLenAtRidge: 2.16,  // Wide WoW flared trapezoid "ears" on Left/Right views!
+  halfLenAtRidge: 2.16,  // Wide flared trapezoid "ears" on Left/Right views!
   halfSpanX: 1.56,       // X eave span around CROSS_X_CENTER (1.15 ± 1.56 -> [-0.41, +2.71])
   thickness: 0.16,
 };
@@ -795,7 +795,7 @@ function buildLatticeWindowElements(prefix, cx, cy, cz, yawRad, opts = {}) {
   return els;
 }
 
-/** Builds an iconic WoW tapered carved corner buttress pillar with vertical recessed diamond inlays. */
+/** Builds a stylized tapered carved corner buttress pillar with vertical recessed diamond inlays. */
 function buildCarvedButtressPillar(id, label, x, z, height = 2.38, faceYaw = 0, addSideDiamonds = false) {
   const els = [];
   els.push({
@@ -1174,7 +1174,7 @@ function buildGoldshireInnPolyBlueprint() {
     },
   );
 
-  // Heavy WoW wooden eave corbel brackets tucked cleanly under the front-left & rear-left eaves!
+  // Heavy wooden eave corbel brackets tucked cleanly under the front-left & rear-left eaves!
   const corbelSpecs = [
     { id: 'corbel_f1', x: -1.84, y: 1.84, z: 1.50, yaw: 0 },
     { id: 'corbel_f2', x: -0.44, y: 1.84, z: 1.50, yaw: 0 },
@@ -1472,7 +1472,7 @@ function buildGoldshireInnPolyBlueprint() {
   }
 
   // =========================================================================
-  // 4. ICONIC WOW CARVED TAPERED CORNER BUTTRESS PILLARS (6 pillars!)
+  // 4. CARVED TAPERED CORNER BUTTRESS PILLARS (6 pillars!)
   // =========================================================================
   elements.push(
     ...buildCarvedButtressPillar('pillar_fl', 'Резной угловой столб (перед-лев)', -2.46, 1.40, 2.34, 0, true),
@@ -1851,7 +1851,7 @@ function buildGoldshireInnPolyBlueprint() {
   elements.push(
     {
       id: 'lantern_post_pole',
-      name: 'Фонарный столб Элвинна',
+      name: 'Фонарный столб у крыльца',
       type: 'chamfer_block',
       category: 'prop',
       groupId: 'props_and_lighting',
@@ -1963,7 +1963,7 @@ function buildGoldshireInnPolyBlueprint() {
   );
 
   // =========================================================================
-  // 9. GPU PARTICLES (Chimney smoke + Warm Elwynn forest fireflies)
+  // 9. GPU PARTICLES (Chimney smoke + Warm forest fireflies)
   // =========================================================================
   elements.push(
     {
@@ -1991,7 +1991,7 @@ function buildGoldshireInnPolyBlueprint() {
     },
     {
       id: 'vfx_elwynn_fireflies',
-      name: 'Светлячки Элвинна',
+      name: 'Лесные светлячки',
       type: 'particle_vfx',
       category: 'prop',
       groupId: 'vfx',
@@ -2015,12 +2015,12 @@ function buildGoldshireInnPolyBlueprint() {
   );
 
   // =========================================================================
-  // 10. PROCEDURAL ELLIPTICAL LANDSCAPING + HERO ELWYNN OAKS
+  // 10. PROCEDURAL ELLIPTICAL LANDSCAPING + HERO FOREST OAKS
   // =========================================================================
   elements.push(
     {
       id: 'elwynn_foliage_scatter',
-      name: 'Авто-озеленение (Элвиннский лес)',
+      name: 'Авто-озеленение (лесная поляна)',
       type: 'foliage_scatter',
       category: 'foliage',
       groupId: 'foliage',
@@ -2048,7 +2048,7 @@ function buildGoldshireInnPolyBlueprint() {
     },
     {
       id: 'elwynn_oak_rear_left',
-      name: 'Дуб Элвиннского леса (лев-зад)',
+      name: 'Раскидистый дуб (лев-зад)',
       type: 'stylized_tree',
       category: 'foliage',
       groupId: 'foliage',
@@ -2069,7 +2069,7 @@ function buildGoldshireInnPolyBlueprint() {
     },
     {
       id: 'elwynn_oak_rear_right',
-      name: 'Дуб Элвиннского леса (прав-зад)',
+      name: 'Раскидистый дуб (прав-зад)',
       type: 'stylized_tree',
       category: 'foliage',
       groupId: 'foliage',
@@ -2093,9 +2093,9 @@ function buildGoldshireInnPolyBlueprint() {
   return {
     schemaVersion: 1,
     slug: SLUG,
-    name: 'Таверна Златоземья — Полигоны (v2)',
+    name: 'Лесная таверна (полигональная)',
     description:
-      'Экспериментальная версия таверны Златоземья по пайплайну «Polygon-First Silhouette»: криволинейная синяя крыша с выпуклыми дугами скатов, трапециевидными вылетами-«ушами» и бесшовной UV-развёрткой черепицы (polygon_mesh + explicit UVs), изогнутые фронтоны и точная математическая стыковка всех балок фахверка до ската крыши.',
+      'Двухэтажная фахверковая таверна с изогнутой синей черепичной кровлей и полигональным силуэтом.',
     footprint: { width: 6, depth: 5 },
     defaultDetailLevel: 100,
     palette: {
@@ -2119,8 +2119,8 @@ function buildGoldshireInnPolyBlueprint() {
       wood: 'Тёмный дуб',
       glass: 'Тёплый свет окон',
       gold: 'Кованое железо',
-      foliage: 'Листва Элвинна',
-      grass: 'Трава Элвинна',
+      foliage: 'Листва дубравы',
+      grass: 'Трава поляны',
       accent: 'Кирпич трубы',
     },
     defaultMaterialOverrides: {

@@ -1,0 +1,1475 @@
+{
+  "schemaVersion": 1,
+  "slug": "icecrown-citadel",
+  "name": "Северная ледяная цитадель",
+  "description": "Модульная диорама ледяной цитадели (21 деталь) из тёмного базальта, ледника и снежного наста со световыми эффектами.",
+  "footprint": {
+    "width": 8,
+    "depth": 8
+  },
+  "palette": {
+    "wall": "#30485e",
+    "roof": "#1d2d3f",
+    "gold": "#6385a3",
+    "stone": "#3b5d78",
+    "trim": "#d4eefb",
+    "accent": "#62b4db",
+    "crystal": "#54ecff",
+    "glass": "#2fd0ec",
+    "wood": "#141e2b",
+    "foliage": "#4b7e76",
+    "grass": "#5a9488"
+  },
+  "defaultDetailLevel": 100,
+  "defaultLighting": {
+    "sunColor": "#d2f5ff",
+    "sunIntensity": 2.55,
+    "sunAzimuth": 34,
+    "sunElevation": 40,
+    "shadowSoftness": 6,
+    "shadowOpacity": 0.24,
+    "shadowTint": "#254266",
+    "hemiSkyColor": "#8ce0de",
+    "hemiGroundColor": "#1f3652",
+    "hemiIntensity": 0.98,
+    "fillColor": "#58cbbd",
+    "fillIntensity": 0.64,
+    "aoEnabled": true,
+    "aoIntensity": 1.25,
+    "aoRadius": 0.72,
+    "aoDistanceFalloff": 0.72,
+    "aoTint": "#0d1b33",
+    "exposure": 1.12,
+    "handPaintStrength": 0.56,
+    "handPaintStyle": "combo",
+    "envIntensity": 0.38,
+    "painterlyLighting": 0.34,
+    "painterlyBands": 0.16,
+    "painterlyShadowColor": "#16294a",
+    "kuwaharaStrength": 0,
+    "kuwaharaRadius": 3,
+    "foliageTranslucency": 0.55,
+    "terminatorSharpness": 0.64,
+    "terminatorShift": 0.04,
+    "terminatorWarmth": 0.26,
+    "terminatorColor": "#162d52",
+    "rimIntensity": 0.64,
+    "bloomEnabled": true,
+    "bloomStrength": 0.64,
+    "bloomThreshold": 0.8,
+    "bloomRadius": 0.7
+  },
+  "defaultMaterialOverrides": {
+    "wall": {
+      "colorLayer": {
+        "enabled": true,
+        "color": "#30485e",
+        "fillMode": "vertical_gradient",
+        "gradientTopColor": "#456682",
+        "gradientBottomColor": "#1d2d3e",
+        "gradientBias": 0.05,
+        "gradientContrast": 1.15,
+        "roughness": 0.48,
+        "metalness": 0.46
+      },
+      "pbrLayer": {
+        "enabled": true,
+        "blendMode": "multiply",
+        "tintStrength": 0.78,
+        "texture": {
+          "url": "/api/buildings/icecrown-citadel/textures/saronite_armor.png",
+          "repeat": [
+            2.0,
+            2.0
+          ],
+          "offset": [
+            0,
+            0
+          ],
+          "rotation": 0,
+          "normalStrength": 1.8,
+          "normalInvertY": false,
+          "roughnessLevel": 0.48,
+          "roughnessContrast": 1.15,
+          "aoStrength": 1.15,
+          "bumpScale": 0.028,
+          "tint": "#ffffff"
+        }
+      },
+      "stylizedLayer": {
+        "enabled": true,
+        "handPaintStrength": 0.5,
+        "handPaintStyle": "combo",
+        "edgeWear": 0.48,
+        "topCover": 0.22,
+        "topCoverColor": "#d0eefc",
+        "heightGradient": 0.18
+      }
+    },
+    "roof": {
+      "colorLayer": {
+        "enabled": true,
+        "color": "#1d2d3f",
+        "fillMode": "vertical_gradient",
+        "gradientTopColor": "#304a66",
+        "gradientBottomColor": "#111b28",
+        "gradientBias": 0.06,
+        "gradientContrast": 1.18,
+        "roughness": 0.36,
+        "metalness": 0.58
+      },
+      "pbrLayer": {
+        "enabled": true,
+        "blendMode": "multiply",
+        "tintStrength": 0.76,
+        "texture": {
+          "url": "/api/buildings/icecrown-citadel/textures/saronite_armor.png",
+          "repeat": [
+            2.2,
+            2.2
+          ],
+          "offset": [
+            0,
+            0
+          ],
+          "rotation": 0,
+          "normalStrength": 1.65,
+          "normalInvertY": false,
+          "roughnessLevel": 0.38,
+          "roughnessContrast": 1.12,
+          "aoStrength": 1.1,
+          "bumpScale": 0.024,
+          "tint": "#ffffff"
+        }
+      },
+      "stylizedLayer": {
+        "enabled": true,
+        "handPaintStrength": 0.46,
+        "handPaintStyle": "combo",
+        "edgeWear": 0.58,
+        "topCover": 0.14,
+        "topCoverColor": "#bce6fa",
+        "heightGradient": 0.2
+      }
+    },
+    "gold": {
+      "colorLayer": {
+        "enabled": true,
+        "color": "#6385a3",
+        "roughness": 0.34,
+        "metalness": 0.62
+      },
+      "pbrLayer": {
+        "enabled": true,
+        "blendMode": "multiply",
+        "tintStrength": 0.72,
+        "texture": {
+          "url": "/api/buildings/icecrown-citadel/textures/saronite_trim.png",
+          "repeat": [
+            1.8,
+            1.8
+          ],
+          "offset": [
+            0,
+            0
+          ],
+          "rotation": 0,
+          "normalStrength": 1.55,
+          "normalInvertY": false,
+          "roughnessLevel": 0.34,
+          "roughnessContrast": 1.12,
+          "aoStrength": 1.05,
+          "bumpScale": 0.022,
+          "tint": "#ffffff"
+        }
+      },
+      "stylizedLayer": {
+        "enabled": true,
+        "handPaintStrength": 0.46,
+        "handPaintStyle": "combo",
+        "edgeWear": 0.56,
+        "topCover": 0.16,
+        "topCoverColor": "#d8f2ff"
+      }
+    },
+    "stone": {
+      "colorLayer": {
+        "enabled": true,
+        "color": "#3b5d78",
+        "fillMode": "vertical_gradient",
+        "gradientTopColor": "#7cb8d6",
+        "gradientBottomColor": "#21384d",
+        "gradientBias": 0.1,
+        "gradientContrast": 1.2,
+        "roughness": 0.74
+      },
+      "pbrLayer": {
+        "enabled": true,
+        "blendMode": "multiply",
+        "tintStrength": 0.74,
+        "texture": {
+          "url": "/api/buildings/icecrown-citadel/textures/frozen_stone.png",
+          "repeat": [
+            1.8,
+            1.4
+          ],
+          "offset": [
+            0,
+            0
+          ],
+          "rotation": 0,
+          "normalStrength": 1.85,
+          "normalInvertY": false,
+          "roughnessLevel": 0.76,
+          "roughnessContrast": 1.12,
+          "aoStrength": 1.15,
+          "bumpScale": 0.032,
+          "tint": "#ffffff"
+        }
+      },
+      "stylizedLayer": {
+        "enabled": true,
+        "handPaintStrength": 0.52,
+        "handPaintStyle": "combo",
+        "edgeWear": 0.4,
+        "topCover": 0.34,
+        "topCoverColor": "#dcf4ff"
+      }
+    },
+    "trim": {
+      "colorLayer": {
+        "enabled": true,
+        "color": "#d4eefb",
+        "fillMode": "vertical_gradient",
+        "gradientTopColor": "#f0faff",
+        "gradientBottomColor": "#8ec4e0",
+        "gradientBias": 0.08,
+        "gradientContrast": 1.1,
+        "roughness": 0.68
+      },
+      "pbrLayer": {
+        "enabled": true,
+        "blendMode": "multiply",
+        "tintStrength": 0.48,
+        "texture": {
+          "url": "/api/buildings/icecrown-citadel/textures/northrend_snow.png",
+          "repeat": [
+            1.6,
+            1.6
+          ],
+          "offset": [
+            0,
+            0
+          ],
+          "rotation": 0,
+          "normalStrength": 1.05,
+          "normalInvertY": false,
+          "roughnessLevel": 0.68,
+          "roughnessContrast": 0.95,
+          "aoStrength": 0.72,
+          "bumpScale": 0.016,
+          "tint": "#ffffff"
+        }
+      },
+      "stylizedLayer": {
+        "enabled": true,
+        "handPaintStrength": 0.42,
+        "handPaintStyle": "brush",
+        "edgeWear": 0.25
+      }
+    },
+    "accent": {
+      "colorLayer": {
+        "enabled": true,
+        "color": "#58b8e8",
+        "fillMode": "vertical_gradient",
+        "gradientTopColor": "#ccf4ff",
+        "gradientBottomColor": "#1f648e",
+        "gradientBias": 0.06,
+        "gradientContrast": 1.28,
+        "roughness": 0.24,
+        "metalness": 0.14
+      },
+      "pbrLayer": {
+        "enabled": true,
+        "blendMode": "multiply",
+        "tintStrength": 0.72,
+        "texture": {
+          "url": "/api/buildings/icecrown-citadel/textures/glacial_ice.png",
+          "repeat": [
+            1.5,
+            1.5
+          ],
+          "offset": [
+            0,
+            0
+          ],
+          "rotation": 0,
+          "normalStrength": 1.6,
+          "normalInvertY": false,
+          "roughnessLevel": 0.28,
+          "roughnessContrast": 1.15,
+          "aoStrength": 0.95,
+          "bumpScale": 0.026,
+          "tint": "#ffffff"
+        }
+      },
+      "stylizedLayer": {
+        "enabled": true,
+        "handPaintStrength": 0.44,
+        "handPaintStyle": "combo",
+        "edgeWear": 0.6,
+        "topCover": 0.18,
+        "topCoverColor": "#e4f8ff"
+      }
+    },
+    "crystal": {
+      "colorLayer": {
+        "enabled": true,
+        "color": "#54ecff",
+        "roughness": 0.14,
+        "metalness": 0.08
+      },
+      "stylizedLayer": {
+        "enabled": true,
+        "handPaintStrength": 0.14,
+        "emissiveGlowIntensity": 2.55,
+        "emissiveGlowColor": "#3ce6ff"
+      }
+    },
+    "glass": {
+      "colorLayer": {
+        "enabled": true,
+        "color": "#2fd0ec",
+        "roughness": 0.18,
+        "metalness": 0.08
+      },
+      "stylizedLayer": {
+        "enabled": true,
+        "handPaintStrength": 0.18,
+        "emissiveGlowIntensity": 1.85,
+        "emissiveGlowColor": "#24d4f5"
+      }
+    },
+    "wood": {
+      "colorLayer": {
+        "enabled": true,
+        "color": "#141e2b",
+        "roughness": 0.76,
+        "metalness": 0.22
+      },
+      "stylizedLayer": {
+        "enabled": true,
+        "handPaintStrength": 0.36
+      }
+    }
+  },
+  "defaultMaterialLabels": {
+    "wall": "Тёмный базальт",
+    "roof": "Обсидиановые шпили",
+    "gold": "Рунная сталь и рога",
+    "stone": "Мёрзлая скала",
+    "trim": "Снежные заносы и мост",
+    "accent": "Ледяные пики",
+    "crystal": "Огни ледяного шпиля",
+    "glass": "Разлом врат и бойницы",
+    "wood": "Глубина портала"
+  },
+  "elements": [
+    {
+      "id": "glacial_cliff",
+      "name": "Ледяная скала основания",
+      "category": "structure",
+      "minDetail": 0,
+      "groupId": "glacial_terrain",
+      "position": [
+        0.1092,
+        0.0,
+        0.0383
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "stone",
+      "type": "glb_mesh",
+      "params": {
+        "url": "/api/buildings/icecrown-citadel/assets/glacial_cliff.glb",
+        "centerBottom": false,
+        "materialMappingMode": "auto",
+        "materialSlotMap": {
+          "saronite_armor": "wall",
+          "saronite_spire": "roof",
+          "saronite_trim": "gold",
+          "glacial_rock": "stone",
+          "northrend_snow": "trim",
+          "glacial_ice": "accent",
+          "frost_crystal": "crystal",
+          "portal_void": "glass",
+          "dark_iron": "wood"
+        },
+        "autoBoxUV": true,
+        "uvScale": 1
+      }
+    },
+    {
+      "id": "ice_bridge",
+      "name": "Восходящий снежный мост",
+      "category": "structure",
+      "minDetail": 0,
+      "groupId": "glacial_terrain",
+      "position": [
+        0.0,
+        0.0,
+        2.72
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "trim",
+      "type": "glb_mesh",
+      "params": {
+        "url": "/api/buildings/icecrown-citadel/assets/ice_bridge.glb",
+        "centerBottom": false,
+        "materialMappingMode": "auto",
+        "materialSlotMap": {
+          "saronite_armor": "wall",
+          "saronite_spire": "roof",
+          "saronite_trim": "gold",
+          "glacial_rock": "stone",
+          "northrend_snow": "trim",
+          "glacial_ice": "accent",
+          "frost_crystal": "crystal",
+          "portal_void": "glass",
+          "dark_iron": "wood"
+        },
+        "autoBoxUV": true,
+        "uvScale": 1
+      }
+    },
+    {
+      "id": "crag_left",
+      "name": "Ледяные скалы (левый фланг)",
+      "category": "structure",
+      "minDetail": 10,
+      "groupId": "glacial_crags",
+      "position": [
+        -3.27,
+        0.0,
+        0.02
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "accent",
+      "type": "glb_mesh",
+      "params": {
+        "url": "/api/buildings/icecrown-citadel/assets/crag_left.glb",
+        "centerBottom": false,
+        "materialMappingMode": "auto",
+        "materialSlotMap": {
+          "saronite_armor": "wall",
+          "saronite_spire": "roof",
+          "saronite_trim": "gold",
+          "glacial_rock": "stone",
+          "northrend_snow": "trim",
+          "glacial_ice": "accent",
+          "frost_crystal": "crystal",
+          "portal_void": "glass",
+          "dark_iron": "wood"
+        },
+        "autoBoxUV": true,
+        "uvScale": 1
+      }
+    },
+    {
+      "id": "crag_right",
+      "name": "Ледяные скалы (правый фланг)",
+      "category": "structure",
+      "minDetail": 10,
+      "groupId": "glacial_crags",
+      "position": [
+        3.265,
+        0.0,
+        -0.0304
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "accent",
+      "type": "glb_mesh",
+      "params": {
+        "url": "/api/buildings/icecrown-citadel/assets/crag_right.glb",
+        "centerBottom": false,
+        "materialMappingMode": "auto",
+        "materialSlotMap": {
+          "saronite_armor": "wall",
+          "saronite_spire": "roof",
+          "saronite_trim": "gold",
+          "glacial_rock": "stone",
+          "northrend_snow": "trim",
+          "glacial_ice": "accent",
+          "frost_crystal": "crystal",
+          "portal_void": "glass",
+          "dark_iron": "wood"
+        },
+        "autoBoxUV": true,
+        "uvScale": 1
+      }
+    },
+    {
+      "id": "crag_rear",
+      "name": "Ледяные скалы (тыл)",
+      "category": "structure",
+      "minDetail": 10,
+      "groupId": "glacial_crags",
+      "position": [
+        0.015,
+        0.0,
+        -2.9032
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "accent",
+      "type": "glb_mesh",
+      "params": {
+        "url": "/api/buildings/icecrown-citadel/assets/crag_rear.glb",
+        "centerBottom": false,
+        "materialMappingMode": "auto",
+        "materialSlotMap": {
+          "saronite_armor": "wall",
+          "saronite_spire": "roof",
+          "saronite_trim": "gold",
+          "glacial_rock": "stone",
+          "northrend_snow": "trim",
+          "glacial_ice": "accent",
+          "frost_crystal": "crystal",
+          "portal_void": "glass",
+          "dark_iron": "wood"
+        },
+        "autoBoxUV": true,
+        "uvScale": 1
+      }
+    },
+    {
+      "id": "pylon_fl_1",
+      "name": "Обелиск с огнём (передний левый)",
+      "category": "prop",
+      "minDetail": 15,
+      "groupId": "frost_pylons",
+      "position": [
+        -1.08,
+        0.04,
+        3.52
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "crystal",
+      "type": "glb_mesh",
+      "params": {
+        "url": "/api/buildings/icecrown-citadel/assets/pylon_fl_1.glb",
+        "centerBottom": false,
+        "materialMappingMode": "auto",
+        "materialSlotMap": {
+          "saronite_armor": "wall",
+          "saronite_spire": "roof",
+          "saronite_trim": "gold",
+          "glacial_rock": "stone",
+          "northrend_snow": "trim",
+          "glacial_ice": "accent",
+          "frost_crystal": "crystal",
+          "portal_void": "glass",
+          "dark_iron": "wood"
+        },
+        "autoBoxUV": true,
+        "uvScale": 1
+      }
+    },
+    {
+      "id": "pylon_fr_1",
+      "name": "Обелиск с огнём (передний правый)",
+      "category": "prop",
+      "minDetail": 15,
+      "groupId": "frost_pylons",
+      "position": [
+        1.08,
+        0.04,
+        3.52
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "crystal",
+      "type": "glb_mesh",
+      "params": {
+        "url": "/api/buildings/icecrown-citadel/assets/pylon_fr_1.glb",
+        "centerBottom": false,
+        "materialMappingMode": "auto",
+        "materialSlotMap": {
+          "saronite_armor": "wall",
+          "saronite_spire": "roof",
+          "saronite_trim": "gold",
+          "glacial_rock": "stone",
+          "northrend_snow": "trim",
+          "glacial_ice": "accent",
+          "frost_crystal": "crystal",
+          "portal_void": "glass",
+          "dark_iron": "wood"
+        },
+        "autoBoxUV": true,
+        "uvScale": 1
+      }
+    },
+    {
+      "id": "pylon_fl_2",
+      "name": "Обелиск с огнём (средний левый)",
+      "category": "prop",
+      "minDetail": 15,
+      "groupId": "frost_pylons",
+      "position": [
+        -0.98,
+        0.56,
+        2.76
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "crystal",
+      "type": "glb_mesh",
+      "params": {
+        "url": "/api/buildings/icecrown-citadel/assets/pylon_fl_2.glb",
+        "centerBottom": false,
+        "materialMappingMode": "auto",
+        "materialSlotMap": {
+          "saronite_armor": "wall",
+          "saronite_spire": "roof",
+          "saronite_trim": "gold",
+          "glacial_rock": "stone",
+          "northrend_snow": "trim",
+          "glacial_ice": "accent",
+          "frost_crystal": "crystal",
+          "portal_void": "glass",
+          "dark_iron": "wood"
+        },
+        "autoBoxUV": true,
+        "uvScale": 1
+      }
+    },
+    {
+      "id": "pylon_fr_2",
+      "name": "Обелиск с огнём (средний правый)",
+      "category": "prop",
+      "minDetail": 15,
+      "groupId": "frost_pylons",
+      "position": [
+        0.98,
+        0.56,
+        2.76
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "crystal",
+      "type": "glb_mesh",
+      "params": {
+        "url": "/api/buildings/icecrown-citadel/assets/pylon_fr_2.glb",
+        "centerBottom": false,
+        "materialMappingMode": "auto",
+        "materialSlotMap": {
+          "saronite_armor": "wall",
+          "saronite_spire": "roof",
+          "saronite_trim": "gold",
+          "glacial_rock": "stone",
+          "northrend_snow": "trim",
+          "glacial_ice": "accent",
+          "frost_crystal": "crystal",
+          "portal_void": "glass",
+          "dark_iron": "wood"
+        },
+        "autoBoxUV": true,
+        "uvScale": 1
+      }
+    },
+    {
+      "id": "pylon_fl_3",
+      "name": "Обелиск с огнём (верхний левый)",
+      "category": "prop",
+      "minDetail": 15,
+      "groupId": "frost_pylons",
+      "position": [
+        -1.26,
+        0.9,
+        2.14
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "crystal",
+      "type": "glb_mesh",
+      "params": {
+        "url": "/api/buildings/icecrown-citadel/assets/pylon_fl_3.glb",
+        "centerBottom": false,
+        "materialMappingMode": "auto",
+        "materialSlotMap": {
+          "saronite_armor": "wall",
+          "saronite_spire": "roof",
+          "saronite_trim": "gold",
+          "glacial_rock": "stone",
+          "northrend_snow": "trim",
+          "glacial_ice": "accent",
+          "frost_crystal": "crystal",
+          "portal_void": "glass",
+          "dark_iron": "wood"
+        },
+        "autoBoxUV": true,
+        "uvScale": 1
+      }
+    },
+    {
+      "id": "pylon_fr_3",
+      "name": "Обелиск с огнём (верхний правый)",
+      "category": "prop",
+      "minDetail": 15,
+      "groupId": "frost_pylons",
+      "position": [
+        1.26,
+        0.9,
+        2.14
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "crystal",
+      "type": "glb_mesh",
+      "params": {
+        "url": "/api/buildings/icecrown-citadel/assets/pylon_fr_3.glb",
+        "centerBottom": false,
+        "materialMappingMode": "auto",
+        "materialSlotMap": {
+          "saronite_armor": "wall",
+          "saronite_spire": "roof",
+          "saronite_trim": "gold",
+          "glacial_rock": "stone",
+          "northrend_snow": "trim",
+          "glacial_ice": "accent",
+          "frost_crystal": "crystal",
+          "portal_void": "glass",
+          "dark_iron": "wood"
+        },
+        "autoBoxUV": true,
+        "uvScale": 1
+      }
+    },
+    {
+      "id": "bastion_drum",
+      "name": "Нижний каменный бастион",
+      "category": "structure",
+      "minDetail": 0,
+      "groupId": "citadel_lower",
+      "position": [
+        0.0,
+        1.18,
+        -0.25
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "wall",
+      "type": "glb_mesh",
+      "params": {
+        "url": "/api/buildings/icecrown-citadel/assets/bastion_drum.glb",
+        "centerBottom": false,
+        "materialMappingMode": "auto",
+        "materialSlotMap": {
+          "saronite_armor": "wall",
+          "saronite_spire": "roof",
+          "saronite_trim": "gold",
+          "glacial_rock": "stone",
+          "northrend_snow": "trim",
+          "glacial_ice": "accent",
+          "frost_crystal": "crystal",
+          "portal_void": "glass",
+          "dark_iron": "wood"
+        },
+        "autoBoxUV": true,
+        "uvScale": 1
+      }
+    },
+    {
+      "id": "bastion_spikes",
+      "name": "Шипы нижнего парапета",
+      "category": "trim",
+      "minDetail": 15,
+      "groupId": "citadel_lower",
+      "position": [
+        0.0,
+        2.515,
+        -0.4617
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "gold",
+      "type": "glb_mesh",
+      "params": {
+        "url": "/api/buildings/icecrown-citadel/assets/bastion_spikes.glb",
+        "centerBottom": false,
+        "materialMappingMode": "auto",
+        "materialSlotMap": {
+          "saronite_armor": "wall",
+          "saronite_spire": "roof",
+          "saronite_trim": "gold",
+          "glacial_rock": "stone",
+          "northrend_snow": "trim",
+          "glacial_ice": "accent",
+          "frost_crystal": "crystal",
+          "portal_void": "glass",
+          "dark_iron": "wood"
+        },
+        "autoBoxUV": true,
+        "uvScale": 1
+      }
+    },
+    {
+      "id": "bastion_wings",
+      "name": "Бронированные крылья бастиона",
+      "category": "structure",
+      "minDetail": 10,
+      "groupId": "citadel_lower",
+      "position": [
+        0.0,
+        1.24,
+        0.1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "wall",
+      "type": "glb_mesh",
+      "params": {
+        "url": "/api/buildings/icecrown-citadel/assets/bastion_wings.glb",
+        "centerBottom": false,
+        "materialMappingMode": "auto",
+        "materialSlotMap": {
+          "saronite_armor": "wall",
+          "saronite_spire": "roof",
+          "saronite_trim": "gold",
+          "glacial_rock": "stone",
+          "northrend_snow": "trim",
+          "glacial_ice": "accent",
+          "frost_crystal": "crystal",
+          "portal_void": "glass",
+          "dark_iron": "wood"
+        },
+        "autoBoxUV": true,
+        "uvScale": 1
+      }
+    },
+    {
+      "id": "gatehouse_portal",
+      "name": "Рогатые врата и зубчатый хребет",
+      "category": "opening",
+      "minDetail": 0,
+      "groupId": "citadel_lower",
+      "position": [
+        0.0,
+        1.16,
+        1.6358
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "gold",
+      "type": "glb_mesh",
+      "params": {
+        "url": "/api/buildings/icecrown-citadel/assets/gatehouse_portal.glb",
+        "centerBottom": false,
+        "materialMappingMode": "auto",
+        "materialSlotMap": {
+          "saronite_armor": "wall",
+          "saronite_spire": "roof",
+          "saronite_trim": "gold",
+          "glacial_rock": "stone",
+          "northrend_snow": "trim",
+          "glacial_ice": "accent",
+          "frost_crystal": "crystal",
+          "portal_void": "glass",
+          "dark_iron": "wood"
+        },
+        "autoBoxUV": true,
+        "uvScale": 1
+      }
+    },
+    {
+      "id": "mid_keep",
+      "name": "Средний ярус цитадели",
+      "category": "structure",
+      "minDetail": 0,
+      "groupId": "citadel_upper",
+      "position": [
+        0.0,
+        2.75,
+        -0.25
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "wall",
+      "type": "glb_mesh",
+      "params": {
+        "url": "/api/buildings/icecrown-citadel/assets/mid_keep.glb",
+        "centerBottom": false,
+        "materialMappingMode": "auto",
+        "materialSlotMap": {
+          "saronite_armor": "wall",
+          "saronite_spire": "roof",
+          "saronite_trim": "gold",
+          "glacial_rock": "stone",
+          "northrend_snow": "trim",
+          "glacial_ice": "accent",
+          "frost_crystal": "crystal",
+          "portal_void": "glass",
+          "dark_iron": "wood"
+        },
+        "autoBoxUV": true,
+        "uvScale": 1
+      }
+    },
+    {
+      "id": "upper_drum",
+      "name": "Верхний барабан и кольцевая галерея",
+      "category": "structure",
+      "minDetail": 0,
+      "groupId": "citadel_upper",
+      "position": [
+        0.0,
+        4.5,
+        -0.25
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "wall",
+      "type": "glb_mesh",
+      "params": {
+        "url": "/api/buildings/icecrown-citadel/assets/upper_drum.glb",
+        "centerBottom": false,
+        "materialMappingMode": "auto",
+        "materialSlotMap": {
+          "saronite_armor": "wall",
+          "saronite_spire": "roof",
+          "saronite_trim": "gold",
+          "glacial_rock": "stone",
+          "northrend_snow": "trim",
+          "glacial_ice": "accent",
+          "frost_crystal": "crystal",
+          "portal_void": "glass",
+          "dark_iron": "wood"
+        },
+        "autoBoxUV": true,
+        "uvScale": 1
+      }
+    },
+    {
+      "id": "crown_spires",
+      "name": "Корона игольчатых шпилей",
+      "category": "trim",
+      "minDetail": 10,
+      "groupId": "citadel_upper",
+      "position": [
+        0.02,
+        4.35,
+        -0.7029
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "roof",
+      "type": "glb_mesh",
+      "params": {
+        "url": "/api/buildings/icecrown-citadel/assets/crown_spires.glb",
+        "centerBottom": false,
+        "materialMappingMode": "auto",
+        "materialSlotMap": {
+          "saronite_armor": "wall",
+          "saronite_spire": "roof",
+          "saronite_trim": "gold",
+          "glacial_rock": "stone",
+          "northrend_snow": "trim",
+          "glacial_ice": "accent",
+          "frost_crystal": "crystal",
+          "portal_void": "glass",
+          "dark_iron": "wood"
+        },
+        "autoBoxUV": true,
+        "uvScale": 1
+      }
+    },
+    {
+      "id": "central_needle",
+      "name": "Центральный ледяной шпиль",
+      "category": "structure",
+      "minDetail": 0,
+      "groupId": "spire",
+      "position": [
+        0.0,
+        6.32,
+        -0.25
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "roof",
+      "type": "glb_mesh",
+      "params": {
+        "url": "/api/buildings/icecrown-citadel/assets/central_needle.glb",
+        "centerBottom": false,
+        "materialMappingMode": "auto",
+        "materialSlotMap": {
+          "saronite_armor": "wall",
+          "saronite_spire": "roof",
+          "saronite_trim": "gold",
+          "glacial_rock": "stone",
+          "northrend_snow": "trim",
+          "glacial_ice": "accent",
+          "frost_crystal": "crystal",
+          "portal_void": "glass",
+          "dark_iron": "wood"
+        },
+        "autoBoxUV": true,
+        "uvScale": 1
+      }
+    },
+    {
+      "id": "spire_blade_fins",
+      "name": "Клинки короны шпиля",
+      "category": "trim",
+      "minDetail": 5,
+      "groupId": "spire",
+      "position": [
+        0.0,
+        6.15,
+        -0.3603
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "gold",
+      "type": "glb_mesh",
+      "params": {
+        "url": "/api/buildings/icecrown-citadel/assets/spire_blade_fins.glb",
+        "centerBottom": false,
+        "materialMappingMode": "auto",
+        "materialSlotMap": {
+          "saronite_armor": "wall",
+          "saronite_spire": "roof",
+          "saronite_trim": "gold",
+          "glacial_rock": "stone",
+          "northrend_snow": "trim",
+          "glacial_ice": "accent",
+          "frost_crystal": "crystal",
+          "portal_void": "glass",
+          "dark_iron": "wood"
+        },
+        "autoBoxUV": true,
+        "uvScale": 1
+      }
+    },
+    {
+      "id": "summit_beacon",
+      "name": "Энергетический маяк вершины",
+      "category": "prop",
+      "minDetail": 0,
+      "groupId": "spire",
+      "position": [
+        0.0,
+        7.84,
+        0.09
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "crystal",
+      "type": "glb_mesh",
+      "params": {
+        "url": "/api/buildings/icecrown-citadel/assets/summit_beacon.glb",
+        "centerBottom": false,
+        "materialMappingMode": "auto",
+        "materialSlotMap": {
+          "saronite_armor": "wall",
+          "saronite_spire": "roof",
+          "saronite_trim": "gold",
+          "glacial_rock": "stone",
+          "northrend_snow": "trim",
+          "glacial_ice": "accent",
+          "frost_crystal": "crystal",
+          "portal_void": "glass",
+          "dark_iron": "wood"
+        },
+        "autoBoxUV": true,
+        "uvScale": 1
+      }
+    },
+    {
+      "id": "glow_summit_beacon",
+      "name": "Сияние маяка вершины",
+      "category": "prop",
+      "minDetail": 15,
+      "groupId": "northrend_vfx",
+      "position": [
+        0.0,
+        8.32,
+        0.14
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "crystal",
+      "type": "light_glow",
+      "params": {
+        "style": "crystal_aura",
+        "color": "#4ceeff",
+        "radius": 0.3,
+        "intensity": 1.38,
+        "haloOpacity": 0.68,
+        "castPointLight": true,
+        "lightIntensity": 1.75,
+        "lightDistance": 3.4
+      }
+    },
+    {
+      "id": "glow_main_portal",
+      "name": "Морозный свет главных врат",
+      "category": "prop",
+      "minDetail": 15,
+      "groupId": "northrend_vfx",
+      "position": [
+        0.0,
+        2.55,
+        2.38
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "crystal",
+      "type": "light_glow",
+      "params": {
+        "style": "crystal_aura",
+        "color": "#3ee4ff",
+        "radius": 0.28,
+        "intensity": 1.28,
+        "haloOpacity": 0.62,
+        "castPointLight": true,
+        "lightIntensity": 1.6,
+        "lightDistance": 3.0
+      }
+    },
+    {
+      "id": "glow_pylon_fl_1",
+      "name": "Огонь обелиска (передний левый)",
+      "category": "prop",
+      "minDetail": 25,
+      "groupId": "northrend_vfx",
+      "position": [
+        -1.01,
+        1.08,
+        3.45
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "crystal",
+      "type": "light_glow",
+      "params": {
+        "style": "crystal_aura",
+        "color": "#52eeff",
+        "radius": 0.22,
+        "intensity": 1.18,
+        "haloOpacity": 0.58,
+        "castPointLight": true,
+        "lightIntensity": 1.1,
+        "lightDistance": 2.0
+      }
+    },
+    {
+      "id": "glow_pylon_fr_1",
+      "name": "Огонь обелиска (передний правый)",
+      "category": "prop",
+      "minDetail": 25,
+      "groupId": "northrend_vfx",
+      "position": [
+        1.01,
+        1.08,
+        3.45
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "crystal",
+      "type": "light_glow",
+      "params": {
+        "style": "crystal_aura",
+        "color": "#52eeff",
+        "radius": 0.22,
+        "intensity": 1.18,
+        "haloOpacity": 0.58,
+        "castPointLight": true,
+        "lightIntensity": 1.1,
+        "lightDistance": 2.0
+      }
+    },
+    {
+      "id": "vfx_spire_lightning",
+      "name": "Ледяные разряды вокруг шпиля",
+      "category": "prop",
+      "minDetail": 30,
+      "groupId": "northrend_vfx",
+      "position": [
+        0.0,
+        8.28,
+        -0.22
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "crystal",
+      "type": "energy_vfx",
+      "params": {
+        "style": "lightning_ring",
+        "radius": 0.62,
+        "outerRadius": 0.96,
+        "height": 0.58,
+        "boltCount": 6,
+        "branches": 2,
+        "thickness": 0.018,
+        "color": "#42e2ff",
+        "coreColor": "#eaffff",
+        "glowOpacity": 0.54,
+        "lightIntensity": 1.6,
+        "lightDistance": 3.4,
+        "sparkCount": 14,
+        "animate": true,
+        "seed": 42
+      }
+    },
+    {
+      "id": "vfx_northrend_frost_motes",
+      "name": "Снежная пыльца и северный иней",
+      "category": "prop",
+      "minDetail": 25,
+      "groupId": "northrend_vfx",
+      "position": [
+        0.0,
+        4.4,
+        0.2
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "crystal",
+      "type": "particle_vfx",
+      "params": {
+        "style": "magic_dust",
+        "color": "#9cf0ff",
+        "secondaryColor": "#68e0cc",
+        "count": 54,
+        "areaRadius": 4.1,
+        "areaHeight": 5.8,
+        "particleSize": 0.09,
+        "speed": 0.55,
+        "opacity": 0.76,
+        "seed": 108
+      }
+    }
+  ]
+}

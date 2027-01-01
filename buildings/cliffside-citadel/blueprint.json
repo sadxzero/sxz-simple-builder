@@ -1,0 +1,2322 @@
+{
+  "schemaVersion": 1,
+  "slug": "cliffside-citadel",
+  "name": "Cliffside Citadel (Утёсная Цитадель)",
+  "description": "Full panoramic Gothic cliffside citadel diorama authored via Sculta -> Node GLB Pipeline -> sxz (19 watertight pivot-centered modular GLBs with native QEM LOD1/LOD2, 193 -> 49 draw calls (-74.6%), 26,576 tris, 0 floating modules, 0 Python), with 3D fBM sculpted rock crags, 6 coastal talus boulder clusters, fractured granite/limestone/slate PBR textures, misty bay water_surface, strictly grounded hillside foliage & tight cliff ivy.",
+  "footprint": {
+    "width": 14,
+    "depth": 8
+  },
+  "palette": {
+    "wall": "#ecd6a6",
+    "roof": "#4b5d76",
+    "trim": "#f5e2b8",
+    "stone": "#363730",
+    "wood": "#2b241f",
+    "glass": "#f6c260",
+    "crystal": "#6ce2ff",
+    "gold": "#7b7870",
+    "foliage": "#4c6b30",
+    "grass": "#638038",
+    "accent": "#b55036"
+  },
+  "defaultDetailLevel": 100,
+  "defaultLighting": {
+    "sunColor": "#ffcf82",
+    "sunIntensity": 3.25,
+    "sunAzimuth": -54,
+    "sunElevation": 26,
+    "shadowSoftness": 4.5,
+    "shadowOpacity": 0.24,
+    "shadowTint": "#4a5a78",
+    "hemiSkyColor": "#8db0d4",
+    "hemiGroundColor": "#7a5e44",
+    "hemiIntensity": 0.62,
+    "fillColor": "#53759e",
+    "fillIntensity": 0.34,
+    "aoEnabled": true,
+    "aoIntensity": 2.15,
+    "aoRadius": 0.72,
+    "aoDistanceFalloff": 0.76,
+    "aoTint": "#1d2b45",
+    "exposure": 1.12,
+    "handPaintStrength": 0.62,
+    "handPaintStyle": "combo",
+    "envIntensity": 0.24,
+    "painterlyLighting": 0.56,
+    "painterlyBands": 0.28,
+    "painterlyShadowColor": "#274166",
+    "kuwaharaStrength": 0.24,
+    "kuwaharaRadius": 3,
+    "oilRampStrength": 0.46,
+    "oilRampBounceColor": "#38487a",
+    "backlightHalo": 0.44,
+    "brushEdgeBreakup": 0.22,
+    "inkOutlineStrength": 0.6,
+    "inkOutlineColor": "#1b1c30",
+    "localLightIntensity": 1.45,
+    "ssgiBounceStrength": 0.66,
+    "atmosphereStrength": 0.34,
+    "atmosphereColor": "#58739c",
+    "foliageTranslucency": 0.62,
+    "terminatorSharpness": 0.72,
+    "terminatorShift": 0.04,
+    "terminatorWarmth": 0.72,
+    "terminatorColor": "#e36d2d",
+    "rimIntensity": 0.78,
+    "bloomEnabled": true,
+    "bloomStrength": 0.52,
+    "bloomThreshold": 0.86,
+    "bloomRadius": 0.92
+  },
+  "defaultMaterialOverrides": {
+    "wall": {
+      "colorLayer": {
+        "enabled": true,
+        "color": "#ecd6a6",
+        "fillMode": "vertical_gradient",
+        "gradientTopColor": "#f8e5ba",
+        "gradientBottomColor": "#c9ad7c",
+        "gradientBias": 0.06,
+        "gradientContrast": 1.1,
+        "roughness": 0.82
+      },
+      "pbrLayer": {
+        "enabled": true,
+        "blendMode": "multiply",
+        "tintStrength": 0.3,
+        "texture": {
+          "url": "/api/buildings/cliffside-citadel/textures/limestone_ashlar.png",
+          "repeat": [
+            1.65,
+            1.65
+          ],
+          "offset": [
+            0,
+            0
+          ],
+          "rotation": 0,
+          "normalStrength": 0.9,
+          "normalInvertY": false,
+          "roughnessLevel": 0.82,
+          "roughnessContrast": 0.96,
+          "aoStrength": 0.64,
+          "bumpScale": 0.013,
+          "tint": "#ffffff"
+        }
+      },
+      "stylizedLayer": {
+        "enabled": true,
+        "handPaintStrength": 0.44,
+        "handPaintStyle": "combo",
+        "proceduralSurface": "plaster_stucco",
+        "surfaceScale": 1.2,
+        "surfaceStrength": 0.16,
+        "edgeWear": 0.24,
+        "groundDampness": 0.28,
+        "grimeDrips": 0.34,
+        "macroWash": 0.44,
+        "heightGradient": 0.18
+      }
+    },
+    "trim": {
+      "colorLayer": {
+        "enabled": true,
+        "color": "#f5e2b8",
+        "roughness": 0.76
+      },
+      "pbrLayer": {
+        "enabled": true,
+        "blendMode": "multiply",
+        "tintStrength": 0.26,
+        "texture": {
+          "url": "/api/buildings/cliffside-citadel/textures/carved_trim_stone.png",
+          "repeat": [
+            1.8,
+            1.8
+          ],
+          "offset": [
+            0,
+            0
+          ],
+          "rotation": 0,
+          "normalStrength": 0.95,
+          "normalInvertY": false,
+          "roughnessLevel": 0.76,
+          "roughnessContrast": 0.98,
+          "aoStrength": 0.62,
+          "bumpScale": 0.013,
+          "tint": "#ffffff"
+        }
+      },
+      "stylizedLayer": {
+        "enabled": true,
+        "handPaintStrength": 0.42,
+        "handPaintStyle": "combo",
+        "edgeWear": 0.32,
+        "heightGradient": 0.14
+      }
+    },
+    "roof": {
+      "colorLayer": {
+        "enabled": true,
+        "color": "#4b5d76",
+        "fillMode": "vertical_gradient",
+        "gradientTopColor": "#6b809d",
+        "gradientBottomColor": "#2a3648",
+        "gradientBias": 0.06,
+        "gradientContrast": 1.2,
+        "roughness": 0.66
+      },
+      "pbrLayer": {
+        "enabled": true,
+        "blendMode": "multiply",
+        "tintStrength": 0.8,
+        "texture": {
+          "url": "/api/buildings/cliffside-citadel/textures/slate_shingles.png",
+          "repeat": [
+            2.5,
+            2.5
+          ],
+          "offset": [
+            0,
+            0
+          ],
+          "rotation": 0,
+          "normalStrength": 1.75,
+          "normalInvertY": false,
+          "roughnessLevel": 0.66,
+          "roughnessContrast": 1.1,
+          "aoStrength": 1.06,
+          "bumpScale": 0.026,
+          "tint": "#ffffff"
+        }
+      },
+      "stylizedLayer": {
+        "enabled": true,
+        "handPaintStrength": 0.5,
+        "handPaintStyle": "combo",
+        "edgeWear": 0.34,
+        "paintedSpecular": 0.48,
+        "chromaticSplash": 0.18,
+        "macroWash": 0.45,
+        "topCover": 0.08,
+        "topCoverColor": "#587435",
+        "heightGradient": 0.18
+      }
+    },
+    "stone": {
+      "colorLayer": {
+        "enabled": true,
+        "color": "#353730",
+        "fillMode": "vertical_gradient",
+        "gradientTopColor": "#4f4d40",
+        "gradientBottomColor": "#1b1e1d",
+        "gradientBias": 0.02,
+        "gradientContrast": 1.2,
+        "roughness": 0.92
+      },
+      "pbrLayer": {
+        "enabled": true,
+        "blendMode": "multiply",
+        "tintStrength": 0.82,
+        "texture": {
+          "url": "/api/buildings/cliffside-citadel/textures/cliff_crag_rock.png",
+          "repeat": [
+            0.95,
+            0.95
+          ],
+          "offset": [
+            0,
+            0
+          ],
+          "rotation": 0,
+          "normalStrength": 2.15,
+          "normalInvertY": false,
+          "roughnessLevel": 0.92,
+          "roughnessContrast": 1.16,
+          "aoStrength": 1.32,
+          "bumpScale": 0.04,
+          "tint": "#ffffff"
+        }
+      },
+      "stylizedLayer": {
+        "enabled": true,
+        "handPaintStrength": 0.54,
+        "handPaintStyle": "combo",
+        "proceduralSurface": "stone_moss",
+        "surfaceScale": 1,
+        "surfaceStrength": 0.26,
+        "edgeWear": 0.42,
+        "groundDampness": 0.65,
+        "macroWash": 0.52,
+        "topCover": 0.42,
+        "topCoverColor": "#668438"
+      }
+    },
+    "gold": {
+      "colorLayer": {
+        "enabled": true,
+        "color": "#7b7870",
+        "fillMode": "vertical_gradient",
+        "gradientTopColor": "#969186",
+        "gradientBottomColor": "#52524e",
+        "gradientBias": 0.04,
+        "gradientContrast": 1.12,
+        "roughness": 0.88,
+        "metalness": 0.02
+      },
+      "pbrLayer": {
+        "enabled": true,
+        "blendMode": "multiply",
+        "tintStrength": 0.68,
+        "texture": {
+          "url": "/api/buildings/cliffside-citadel/textures/viaduct_weathered_stone.png",
+          "repeat": [
+            1.75,
+            1.5
+          ],
+          "offset": [
+            0,
+            0
+          ],
+          "rotation": 0,
+          "normalStrength": 1.55,
+          "normalInvertY": false,
+          "roughnessLevel": 0.88,
+          "roughnessContrast": 1.08,
+          "aoStrength": 1.04,
+          "bumpScale": 0.024,
+          "tint": "#ffffff"
+        }
+      },
+      "stylizedLayer": {
+        "enabled": true,
+        "handPaintStrength": 0.48,
+        "handPaintStyle": "combo",
+        "edgeWear": 0.32,
+        "groundDampness": 0.54,
+        "grimeDrips": 0.28,
+        "macroWash": 0.38,
+        "topCover": 0.12,
+        "topCoverColor": "#587435"
+      }
+    },
+    "accent": {
+      "colorLayer": {
+        "enabled": true,
+        "color": "#b55036",
+        "fillMode": "vertical_gradient",
+        "gradientTopColor": "#cf6446",
+        "gradientBottomColor": "#863422",
+        "gradientBias": 0.06,
+        "gradientContrast": 1.14,
+        "roughness": 0.76
+      },
+      "pbrLayer": {
+        "enabled": true,
+        "blendMode": "multiply",
+        "tintStrength": 0.76,
+        "texture": {
+          "url": "/api/buildings/cliffside-citadel/textures/terracotta_tiles.png",
+          "repeat": [
+            3.2,
+            3.2
+          ],
+          "offset": [
+            0,
+            0
+          ],
+          "rotation": 0,
+          "normalStrength": 1.45,
+          "normalInvertY": false,
+          "roughnessLevel": 0.76,
+          "roughnessContrast": 1.06,
+          "aoStrength": 0.92,
+          "bumpScale": 0.022,
+          "tint": "#ffffff"
+        }
+      },
+      "stylizedLayer": {
+        "enabled": true,
+        "handPaintStrength": 0.48,
+        "handPaintStyle": "brush",
+        "chromaticSplash": 0.16,
+        "macroWash": 0.36,
+        "edgeWear": 0.28
+      }
+    },
+    "wood": {
+      "colorLayer": {
+        "enabled": true,
+        "color": "#2b241f",
+        "roughness": 0.88
+      },
+      "pbrLayer": {
+        "enabled": true,
+        "blendMode": "multiply",
+        "tintStrength": 0.74,
+        "texture": {
+          "url": "/api/buildings/cliffside-citadel/textures/weathered_timber.png",
+          "repeat": [
+            2,
+            2
+          ],
+          "offset": [
+            0,
+            0
+          ],
+          "rotation": 0,
+          "normalStrength": 1.35,
+          "normalInvertY": false,
+          "roughnessLevel": 0.88,
+          "roughnessContrast": 1.06,
+          "aoStrength": 1.04,
+          "bumpScale": 0.02,
+          "tint": "#ffffff"
+        }
+      },
+      "stylizedLayer": {
+        "enabled": true,
+        "handPaintStrength": 0.5,
+        "handPaintStyle": "combo",
+        "proceduralSurface": "wood_grain",
+        "surfaceScale": 1.4,
+        "surfaceStrength": 0.2,
+        "edgeWear": 0.24
+      }
+    },
+    "grass": {
+      "colorLayer": {
+        "enabled": true,
+        "color": "#617e39",
+        "fillMode": "vertical_gradient",
+        "gradientTopColor": "#7a9b47",
+        "gradientBottomColor": "#435b28",
+        "gradientBias": 0.06,
+        "gradientContrast": 1.12,
+        "roughness": 0.88
+      },
+      "pbrLayer": {
+        "enabled": true,
+        "blendMode": "multiply",
+        "tintStrength": 0.56,
+        "texture": {
+          "url": "/api/buildings/cliffside-citadel/textures/mossy_meadow_turf.png",
+          "repeat": [
+            1.8,
+            1.8
+          ],
+          "offset": [
+            0,
+            0
+          ],
+          "rotation": 0,
+          "normalStrength": 0.95,
+          "normalInvertY": false,
+          "roughnessLevel": 0.88,
+          "roughnessContrast": 0.96,
+          "aoStrength": 0.7,
+          "bumpScale": 0.015,
+          "tint": "#ffffff"
+        }
+      },
+      "stylizedLayer": {
+        "enabled": true,
+        "handPaintStrength": 0.54,
+        "handPaintStyle": "brush",
+        "translucency": 0.45,
+        "foliageHueRange": 0.12,
+        "foliageSatRange": 0.2,
+        "foliageValRange": 0.26,
+        "foliageCrownGradient": 0.45
+      }
+    },
+    "foliage": {
+      "colorLayer": {
+        "enabled": true,
+        "color": "#4f6e33",
+        "roughness": 0.84
+      },
+      "stylizedLayer": {
+        "enabled": true,
+        "handPaintStrength": 0.54,
+        "handPaintStyle": "brush",
+        "translucency": 0.62,
+        "foliageHueRange": 0.14,
+        "foliageSatRange": 0.24,
+        "foliageValRange": 0.3,
+        "foliageCrownGradient": 0.56
+      }
+    },
+    "glass": {
+      "colorLayer": {
+        "enabled": true,
+        "color": "#f6c260",
+        "roughness": 0.24,
+        "metalness": 0.04
+      },
+      "pbrLayer": {
+        "enabled": true,
+        "blendMode": "multiply",
+        "tintStrength": 0.74,
+        "texture": {
+          "url": "/api/buildings/cliffside-citadel/textures/amber_lancet_glass.png",
+          "repeat": [
+            1.6,
+            2
+          ],
+          "offset": [
+            0,
+            0
+          ],
+          "rotation": 0,
+          "normalStrength": 0.85,
+          "normalInvertY": false,
+          "roughnessLevel": 0.24,
+          "roughnessContrast": 1,
+          "aoStrength": 0.72,
+          "bumpScale": 0.012,
+          "tint": "#ffffff"
+        }
+      },
+      "stylizedLayer": {
+        "enabled": true,
+        "handPaintStrength": 0.18,
+        "emissiveGlowIntensity": 1.05,
+        "emissiveGlowColor": "#ffaa38"
+      }
+    }
+  },
+  "defaultMaterialLabels": {
+    "wall": "Тёплый известняк цитадели",
+    "trim": "Резной песчаник и бартизаны",
+    "roof": "Синий шифер шпилей и крыш",
+    "stone": "Тёмные скалы утёсов со мхом",
+    "gold": "Выветренный камень виадуков и мостов",
+    "accent": "Терракотовая черепица деревеньки",
+    "wood": "Тёмное дерево лесов и ворот",
+    "grass": "Мшистые террасы и луговой склон",
+    "foliage": "Кустарники, деревья и плющ",
+    "glass": "Тёплые витражи и окна"
+  },
+  "elements": [
+    {
+      "id": "cliff_central",
+      "name": "Главный утёс цитадели и террасы",
+      "category": "structure",
+      "minDetail": 0,
+      "groupId": "cliffs_terrain",
+      "position": [
+        1.1234,
+        0,
+        0.0031
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "stone",
+      "type": "glb_mesh",
+      "params": {
+        "url": "/api/buildings/cliffside-citadel/assets/cliff_central.glb",
+        "lods": [
+          {
+            "maxDetail": 65,
+            "url": "/api/buildings/cliffside-citadel/assets/cliff_central_lod1.glb"
+          },
+          {
+            "maxDetail": 30,
+            "url": "/api/buildings/cliffside-citadel/assets/cliff_central_lod2.glb"
+          }
+        ],
+        "centerBottom": false,
+        "materialMappingMode": "auto",
+        "materialSlotMap": {
+          "wall_*": "wall",
+          "trim_*": "trim",
+          "roof_*": "roof",
+          "stone_*": "stone",
+          "gold_*": "gold",
+          "wood_*": "wood",
+          "accent_*": "accent",
+          "grass_*": "grass",
+          "glass_*": "glass"
+        },
+        "autoBoxUV": true,
+        "uvScale": 1
+      }
+    },
+    {
+      "id": "cliff_west_crag",
+      "name": "Западный скальный утёс",
+      "category": "structure",
+      "minDetail": 0,
+      "groupId": "cliffs_terrain",
+      "position": [
+        -3.4117,
+        0,
+        0.0166
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "stone",
+      "type": "glb_mesh",
+      "params": {
+        "url": "/api/buildings/cliffside-citadel/assets/cliff_west_crag.glb",
+        "lods": [
+          {
+            "maxDetail": 65,
+            "url": "/api/buildings/cliffside-citadel/assets/cliff_west_crag_lod1.glb"
+          },
+          {
+            "maxDetail": 30,
+            "url": "/api/buildings/cliffside-citadel/assets/cliff_west_crag_lod2.glb"
+          }
+        ],
+        "centerBottom": false,
+        "materialMappingMode": "auto",
+        "materialSlotMap": {
+          "wall_*": "wall",
+          "trim_*": "trim",
+          "roof_*": "roof",
+          "stone_*": "stone",
+          "gold_*": "gold",
+          "wood_*": "wood",
+          "accent_*": "accent",
+          "grass_*": "grass",
+          "glass_*": "glass"
+        },
+        "autoBoxUV": true,
+        "uvScale": 1
+      }
+    },
+    {
+      "id": "cliff_foreground_hill",
+      "name": "Передний травяной склон и подпорная стена",
+      "category": "structure",
+      "minDetail": 0,
+      "groupId": "cliffs_terrain",
+      "position": [
+        -2.6523,
+        0,
+        2.2925
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "grass",
+      "type": "glb_mesh",
+      "params": {
+        "url": "/api/buildings/cliffside-citadel/assets/cliff_foreground_hill.glb",
+        "lods": [
+          {
+            "maxDetail": 65,
+            "url": "/api/buildings/cliffside-citadel/assets/cliff_foreground_hill_lod1.glb"
+          },
+          {
+            "maxDetail": 30,
+            "url": "/api/buildings/cliffside-citadel/assets/cliff_foreground_hill_lod2.glb"
+          }
+        ],
+        "centerBottom": false,
+        "materialMappingMode": "auto",
+        "materialSlotMap": {
+          "wall_*": "wall",
+          "trim_*": "trim",
+          "roof_*": "roof",
+          "stone_*": "stone",
+          "gold_*": "gold",
+          "wood_*": "wood",
+          "accent_*": "accent",
+          "grass_*": "grass",
+          "glass_*": "glass"
+        },
+        "autoBoxUV": true,
+        "uvScale": 1
+      }
+    },
+    {
+      "id": "cliff_sea_stack",
+      "name": "Морской утёс-кекур и скальная арка",
+      "category": "structure",
+      "minDetail": 0,
+      "groupId": "east_viaduct",
+      "position": [
+        4.3594,
+        0,
+        -0.1016
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "stone",
+      "type": "glb_mesh",
+      "params": {
+        "url": "/api/buildings/cliffside-citadel/assets/cliff_sea_stack.glb",
+        "lods": [
+          {
+            "maxDetail": 65,
+            "url": "/api/buildings/cliffside-citadel/assets/cliff_sea_stack_lod1.glb"
+          },
+          {
+            "maxDetail": 30,
+            "url": "/api/buildings/cliffside-citadel/assets/cliff_sea_stack_lod2.glb"
+          }
+        ],
+        "centerBottom": false,
+        "materialMappingMode": "auto",
+        "materialSlotMap": {
+          "wall_*": "wall",
+          "trim_*": "trim",
+          "roof_*": "roof",
+          "stone_*": "stone",
+          "gold_*": "gold",
+          "wood_*": "wood",
+          "accent_*": "accent",
+          "grass_*": "grass",
+          "glass_*": "glass"
+        },
+        "autoBoxUV": true,
+        "uvScale": 1
+      }
+    },
+    {
+      "id": "hero_keep_body",
+      "name": "Главный донжон и монументальный портал",
+      "category": "structure",
+      "minDetail": 0,
+      "groupId": "central_citadel",
+      "position": [
+        -0.695,
+        4.22,
+        0.07
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "wall",
+      "type": "glb_mesh",
+      "params": {
+        "url": "/api/buildings/cliffside-citadel/assets/hero_keep_body.glb",
+        "lods": [
+          {
+            "maxDetail": 65,
+            "url": "/api/buildings/cliffside-citadel/assets/hero_keep_body_lod1.glb"
+          },
+          {
+            "maxDetail": 30,
+            "url": "/api/buildings/cliffside-citadel/assets/hero_keep_body_lod2.glb"
+          }
+        ],
+        "centerBottom": false,
+        "materialMappingMode": "auto",
+        "materialSlotMap": {
+          "wall_*": "wall",
+          "trim_*": "trim",
+          "roof_*": "roof",
+          "stone_*": "stone",
+          "gold_*": "gold",
+          "wood_*": "wood",
+          "accent_*": "accent",
+          "grass_*": "grass",
+          "glass_*": "glass"
+        },
+        "autoBoxUV": true,
+        "uvScale": 1
+      }
+    },
+    {
+      "id": "hero_keep_turrets",
+      "name": "Башенки-бартизаны и западный эркер донжона",
+      "category": "trim",
+      "minDetail": 10,
+      "groupId": "central_citadel",
+      "position": [
+        -0.7175,
+        4.22,
+        0.05
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "trim",
+      "type": "glb_mesh",
+      "params": {
+        "url": "/api/buildings/cliffside-citadel/assets/hero_keep_turrets.glb",
+        "lods": [
+          {
+            "maxDetail": 65,
+            "url": "/api/buildings/cliffside-citadel/assets/hero_keep_turrets_lod1.glb"
+          },
+          {
+            "maxDetail": 30,
+            "url": "/api/buildings/cliffside-citadel/assets/hero_keep_turrets_lod2.glb"
+          }
+        ],
+        "centerBottom": false,
+        "materialMappingMode": "auto",
+        "materialSlotMap": {
+          "wall_*": "wall",
+          "trim_*": "trim",
+          "roof_*": "roof",
+          "stone_*": "stone",
+          "gold_*": "gold",
+          "wood_*": "wood",
+          "accent_*": "accent",
+          "grass_*": "grass",
+          "glass_*": "glass"
+        },
+        "autoBoxUV": true,
+        "uvScale": 1
+      }
+    },
+    {
+      "id": "hero_keep_spires",
+      "name": "Главный шпиль и крыша зала с люкарнами",
+      "category": "structure",
+      "minDetail": 0,
+      "groupId": "central_citadel",
+      "position": [
+        -0.5,
+        7.61,
+        0.04
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "roof",
+      "type": "glb_mesh",
+      "params": {
+        "url": "/api/buildings/cliffside-citadel/assets/hero_keep_spires.glb",
+        "lods": [
+          {
+            "maxDetail": 65,
+            "url": "/api/buildings/cliffside-citadel/assets/hero_keep_spires_lod1.glb"
+          },
+          {
+            "maxDetail": 30,
+            "url": "/api/buildings/cliffside-citadel/assets/hero_keep_spires_lod2.glb"
+          }
+        ],
+        "centerBottom": false,
+        "materialMappingMode": "auto",
+        "materialSlotMap": {
+          "wall_*": "wall",
+          "trim_*": "trim",
+          "roof_*": "roof",
+          "stone_*": "stone",
+          "gold_*": "gold",
+          "wood_*": "wood",
+          "accent_*": "accent",
+          "grass_*": "grass",
+          "glass_*": "glass"
+        },
+        "autoBoxUV": true,
+        "uvScale": 1
+      }
+    },
+    {
+      "id": "sky_bridge",
+      "name": "Высокий воздушный мост",
+      "category": "trim",
+      "minDetail": 5,
+      "groupId": "central_citadel",
+      "position": [
+        0.5,
+        7.45,
+        0.32
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "trim",
+      "type": "glb_mesh",
+      "params": {
+        "url": "/api/buildings/cliffside-citadel/assets/sky_bridge.glb",
+        "lods": [
+          {
+            "maxDetail": 65,
+            "url": "/api/buildings/cliffside-citadel/assets/sky_bridge_lod1.glb"
+          },
+          {
+            "maxDetail": 30,
+            "url": "/api/buildings/cliffside-citadel/assets/sky_bridge_lod2.glb"
+          }
+        ],
+        "centerBottom": false,
+        "materialMappingMode": "auto",
+        "materialSlotMap": {
+          "wall_*": "wall",
+          "trim_*": "trim",
+          "roof_*": "roof",
+          "stone_*": "stone",
+          "gold_*": "gold",
+          "wood_*": "wood",
+          "accent_*": "accent",
+          "grass_*": "grass",
+          "glass_*": "glass"
+        },
+        "autoBoxUV": true,
+        "uvScale": 1
+      }
+    },
+    {
+      "id": "east_keep_tower",
+      "name": "Восточная башня с двумя шпилями и бастионом",
+      "category": "structure",
+      "minDetail": 0,
+      "groupId": "east_citadel",
+      "position": [
+        0.953,
+        4.22,
+        0.21
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "wall",
+      "type": "glb_mesh",
+      "params": {
+        "url": "/api/buildings/cliffside-citadel/assets/east_keep_tower.glb",
+        "lods": [
+          {
+            "maxDetail": 65,
+            "url": "/api/buildings/cliffside-citadel/assets/east_keep_tower_lod1.glb"
+          },
+          {
+            "maxDetail": 30,
+            "url": "/api/buildings/cliffside-citadel/assets/east_keep_tower_lod2.glb"
+          }
+        ],
+        "centerBottom": false,
+        "materialMappingMode": "auto",
+        "materialSlotMap": {
+          "wall_*": "wall",
+          "trim_*": "trim",
+          "roof_*": "roof",
+          "stone_*": "stone",
+          "gold_*": "gold",
+          "wood_*": "wood",
+          "accent_*": "accent",
+          "grass_*": "grass",
+          "glass_*": "glass"
+        },
+        "autoBoxUV": true,
+        "uvScale": 1
+      }
+    },
+    {
+      "id": "east_manor_terrace",
+      "name": "Каскадные усадьбы, круглая башня и клуатр",
+      "category": "structure",
+      "minDetail": 0,
+      "groupId": "east_citadel",
+      "position": [
+        2.405,
+        2.88,
+        0.085
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "wall",
+      "type": "glb_mesh",
+      "params": {
+        "url": "/api/buildings/cliffside-citadel/assets/east_manor_terrace.glb",
+        "lods": [
+          {
+            "maxDetail": 65,
+            "url": "/api/buildings/cliffside-citadel/assets/east_manor_terrace_lod1.glb"
+          },
+          {
+            "maxDetail": 30,
+            "url": "/api/buildings/cliffside-citadel/assets/east_manor_terrace_lod2.glb"
+          }
+        ],
+        "centerBottom": false,
+        "materialMappingMode": "auto",
+        "materialSlotMap": {
+          "wall_*": "wall",
+          "trim_*": "trim",
+          "roof_*": "roof",
+          "stone_*": "stone",
+          "gold_*": "gold",
+          "wood_*": "wood",
+          "accent_*": "accent",
+          "grass_*": "grass",
+          "glass_*": "glass"
+        },
+        "autoBoxUV": true,
+        "uvScale": 1
+      }
+    },
+    {
+      "id": "east_curtain_walls",
+      "name": "Ступенчатые крепостные стены утёса",
+      "category": "structure",
+      "minDetail": 5,
+      "groupId": "east_citadel",
+      "position": [
+        2.2797,
+        2.08,
+        0.79
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "wall",
+      "type": "glb_mesh",
+      "params": {
+        "url": "/api/buildings/cliffside-citadel/assets/east_curtain_walls.glb",
+        "lods": [
+          {
+            "maxDetail": 65,
+            "url": "/api/buildings/cliffside-citadel/assets/east_curtain_walls_lod1.glb"
+          },
+          {
+            "maxDetail": 30,
+            "url": "/api/buildings/cliffside-citadel/assets/east_curtain_walls_lod2.glb"
+          }
+        ],
+        "centerBottom": false,
+        "materialMappingMode": "auto",
+        "materialSlotMap": {
+          "wall_*": "wall",
+          "trim_*": "trim",
+          "roof_*": "roof",
+          "stone_*": "stone",
+          "gold_*": "gold",
+          "wood_*": "wood",
+          "accent_*": "accent",
+          "grass_*": "grass",
+          "glass_*": "glass"
+        },
+        "autoBoxUV": true,
+        "uvScale": 1
+      }
+    },
+    {
+      "id": "west_outpost_keep",
+      "name": "Западный бастион и консольная башенка",
+      "category": "structure",
+      "minDetail": 0,
+      "groupId": "west_bastion",
+      "position": [
+        -3.35,
+        2.585,
+        -0.135
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "wall",
+      "type": "glb_mesh",
+      "params": {
+        "url": "/api/buildings/cliffside-citadel/assets/west_outpost_keep.glb",
+        "lods": [
+          {
+            "maxDetail": 65,
+            "url": "/api/buildings/cliffside-citadel/assets/west_outpost_keep_lod1.glb"
+          },
+          {
+            "maxDetail": 30,
+            "url": "/api/buildings/cliffside-citadel/assets/west_outpost_keep_lod2.glb"
+          }
+        ],
+        "centerBottom": false,
+        "materialMappingMode": "auto",
+        "materialSlotMap": {
+          "wall_*": "wall",
+          "trim_*": "trim",
+          "roof_*": "roof",
+          "stone_*": "stone",
+          "gold_*": "gold",
+          "wood_*": "wood",
+          "accent_*": "accent",
+          "grass_*": "grass",
+          "glass_*": "glass"
+        },
+        "autoBoxUV": true,
+        "uvScale": 1
+      }
+    },
+    {
+      "id": "chasm_upper_bridge",
+      "name": "Верхний арочный мост над ущельем",
+      "category": "structure",
+      "minDetail": 0,
+      "groupId": "chasm_bridges",
+      "position": [
+        -2.095,
+        2.7,
+        0.265
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "gold",
+      "type": "glb_mesh",
+      "params": {
+        "url": "/api/buildings/cliffside-citadel/assets/chasm_upper_bridge.glb",
+        "lods": [
+          {
+            "maxDetail": 65,
+            "url": "/api/buildings/cliffside-citadel/assets/chasm_upper_bridge_lod1.glb"
+          },
+          {
+            "maxDetail": 30,
+            "url": "/api/buildings/cliffside-citadel/assets/chasm_upper_bridge_lod2.glb"
+          }
+        ],
+        "centerBottom": false,
+        "materialMappingMode": "auto",
+        "materialSlotMap": {
+          "wall_*": "wall",
+          "trim_*": "trim",
+          "roof_*": "roof",
+          "stone_*": "stone",
+          "gold_*": "gold",
+          "wood_*": "wood",
+          "accent_*": "accent",
+          "grass_*": "grass",
+          "glass_*": "glass"
+        },
+        "autoBoxUV": true,
+        "uvScale": 1
+      }
+    },
+    {
+      "id": "chasm_scaffolding",
+      "name": "Деревянные строительные леса под мостом",
+      "category": "trim",
+      "minDetail": 15,
+      "groupId": "chasm_bridges",
+      "position": [
+        -2.0152,
+        1.56,
+        0.29
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "wood",
+      "type": "glb_mesh",
+      "params": {
+        "url": "/api/buildings/cliffside-citadel/assets/chasm_scaffolding.glb",
+        "centerBottom": false,
+        "materialMappingMode": "auto",
+        "materialSlotMap": {
+          "wall_*": "wall",
+          "trim_*": "trim",
+          "roof_*": "roof",
+          "stone_*": "stone",
+          "gold_*": "gold",
+          "wood_*": "wood",
+          "accent_*": "accent",
+          "grass_*": "grass",
+          "glass_*": "glass"
+        },
+        "autoBoxUV": true,
+        "uvScale": 1
+      }
+    },
+    {
+      "id": "chasm_lower_bridge",
+      "name": "Нижний арочный мост-ворота",
+      "category": "structure",
+      "minDetail": 0,
+      "groupId": "chasm_bridges",
+      "position": [
+        -2.14,
+        0,
+        0.725
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "gold",
+      "type": "glb_mesh",
+      "params": {
+        "url": "/api/buildings/cliffside-citadel/assets/chasm_lower_bridge.glb",
+        "lods": [
+          {
+            "maxDetail": 65,
+            "url": "/api/buildings/cliffside-citadel/assets/chasm_lower_bridge_lod1.glb"
+          },
+          {
+            "maxDetail": 30,
+            "url": "/api/buildings/cliffside-citadel/assets/chasm_lower_bridge_lod2.glb"
+          }
+        ],
+        "centerBottom": false,
+        "materialMappingMode": "auto",
+        "materialSlotMap": {
+          "wall_*": "wall",
+          "trim_*": "trim",
+          "roof_*": "roof",
+          "stone_*": "stone",
+          "gold_*": "gold",
+          "wood_*": "wood",
+          "accent_*": "accent",
+          "grass_*": "grass",
+          "glass_*": "glass"
+        },
+        "autoBoxUV": true,
+        "uvScale": 1
+      }
+    },
+    {
+      "id": "west_bell_tower",
+      "name": "Западная готическая колокольня со шпилем",
+      "category": "structure",
+      "minDetail": 0,
+      "groupId": "west_viaduct",
+      "position": [
+        -6.22,
+        0,
+        -0.24
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "gold",
+      "type": "glb_mesh",
+      "params": {
+        "url": "/api/buildings/cliffside-citadel/assets/west_bell_tower.glb",
+        "lods": [
+          {
+            "maxDetail": 65,
+            "url": "/api/buildings/cliffside-citadel/assets/west_bell_tower_lod1.glb"
+          },
+          {
+            "maxDetail": 30,
+            "url": "/api/buildings/cliffside-citadel/assets/west_bell_tower_lod2.glb"
+          }
+        ],
+        "centerBottom": false,
+        "materialMappingMode": "auto",
+        "materialSlotMap": {
+          "wall_*": "wall",
+          "trim_*": "trim",
+          "roof_*": "roof",
+          "stone_*": "stone",
+          "gold_*": "gold",
+          "wood_*": "wood",
+          "accent_*": "accent",
+          "grass_*": "grass",
+          "glass_*": "glass"
+        },
+        "autoBoxUV": true,
+        "uvScale": 1
+      }
+    },
+    {
+      "id": "west_five_arch_viaduct",
+      "name": "Левый пятиарочный готический виадук",
+      "category": "structure",
+      "minDetail": 0,
+      "groupId": "west_viaduct",
+      "position": [
+        -4.88,
+        0,
+        -0.24
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "gold",
+      "type": "glb_mesh",
+      "params": {
+        "url": "/api/buildings/cliffside-citadel/assets/west_five_arch_viaduct.glb",
+        "lods": [
+          {
+            "maxDetail": 65,
+            "url": "/api/buildings/cliffside-citadel/assets/west_five_arch_viaduct_lod1.glb"
+          },
+          {
+            "maxDetail": 30,
+            "url": "/api/buildings/cliffside-citadel/assets/west_five_arch_viaduct_lod2.glb"
+          }
+        ],
+        "centerBottom": false,
+        "materialMappingMode": "auto",
+        "materialSlotMap": {
+          "wall_*": "wall",
+          "trim_*": "trim",
+          "roof_*": "roof",
+          "stone_*": "stone",
+          "gold_*": "gold",
+          "wood_*": "wood",
+          "accent_*": "accent",
+          "grass_*": "grass",
+          "glass_*": "glass"
+        },
+        "autoBoxUV": true,
+        "uvScale": 1
+      }
+    },
+    {
+      "id": "east_ruined_viaduct",
+      "name": "Разрушенный трёхарочный виадук в воде",
+      "category": "structure",
+      "minDetail": 0,
+      "groupId": "east_viaduct",
+      "position": [
+        6.1,
+        0,
+        -0.14
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "gold",
+      "type": "glb_mesh",
+      "params": {
+        "url": "/api/buildings/cliffside-citadel/assets/east_ruined_viaduct.glb",
+        "lods": [
+          {
+            "maxDetail": 65,
+            "url": "/api/buildings/cliffside-citadel/assets/east_ruined_viaduct_lod1.glb"
+          },
+          {
+            "maxDetail": 30,
+            "url": "/api/buildings/cliffside-citadel/assets/east_ruined_viaduct_lod2.glb"
+          }
+        ],
+        "centerBottom": false,
+        "materialMappingMode": "auto",
+        "materialSlotMap": {
+          "wall_*": "wall",
+          "trim_*": "trim",
+          "roof_*": "roof",
+          "stone_*": "stone",
+          "gold_*": "gold",
+          "wood_*": "wood",
+          "accent_*": "accent",
+          "grass_*": "grass",
+          "glass_*": "glass"
+        },
+        "autoBoxUV": true,
+        "uvScale": 1
+      }
+    },
+    {
+      "id": "hamlet_cottages",
+      "name": "Деревенька с терракотовыми крышами",
+      "category": "structure",
+      "minDetail": 5,
+      "groupId": "valley_hamlet",
+      "position": [
+        -1.9612,
+        0.02,
+        1.8086
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "accent",
+      "type": "glb_mesh",
+      "params": {
+        "url": "/api/buildings/cliffside-citadel/assets/hamlet_cottages.glb",
+        "lods": [
+          {
+            "maxDetail": 65,
+            "url": "/api/buildings/cliffside-citadel/assets/hamlet_cottages_lod1.glb"
+          },
+          {
+            "maxDetail": 30,
+            "url": "/api/buildings/cliffside-citadel/assets/hamlet_cottages_lod2.glb"
+          }
+        ],
+        "centerBottom": false,
+        "materialMappingMode": "auto",
+        "materialSlotMap": {
+          "wall_*": "wall",
+          "trim_*": "trim",
+          "roof_*": "roof",
+          "stone_*": "stone",
+          "gold_*": "gold",
+          "wood_*": "wood",
+          "accent_*": "accent",
+          "grass_*": "grass",
+          "glass_*": "glass"
+        },
+        "autoBoxUV": true,
+        "uvScale": 1
+      }
+    },
+    {
+      "id": "water_bay_west",
+      "name": "Туманная бухта у западного виадука",
+      "category": "structure",
+      "minDetail": 0,
+      "groupId": "bay_water",
+      "position": [
+        -4.92,
+        0.06,
+        -0.55
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "type": "water_surface",
+      "params": {
+        "shape": "pond",
+        "width": 3.8,
+        "depth": 3.9,
+        "height": 1.4,
+        "radius": 0.9,
+        "shallowColor": "#567580",
+        "deepColor": "#223642",
+        "foamColor": "#9cb2b8",
+        "opacity": 0.88,
+        "foamWidth": 0.14,
+        "waveScale": 2.2,
+        "waveSpeed": 0.6,
+        "causticsStrength": 0.26,
+        "sparkleStrength": 0.32,
+        "segments": 32,
+        "seed": 11
+      }
+    },
+    {
+      "id": "water_bay_east",
+      "name": "Туманная бухта у разрушенного виадука",
+      "category": "structure",
+      "minDetail": 0,
+      "groupId": "bay_water",
+      "position": [
+        5.08,
+        0.06,
+        0.32
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "type": "water_surface",
+      "params": {
+        "shape": "pond",
+        "width": 3.9,
+        "depth": 5.4,
+        "height": 1.4,
+        "radius": 0.9,
+        "shallowColor": "#54737e",
+        "deepColor": "#203440",
+        "foamColor": "#9cb2b8",
+        "opacity": 0.88,
+        "foamWidth": 0.15,
+        "waveScale": 2.1,
+        "waveSpeed": 0.62,
+        "causticsStrength": 0.28,
+        "sparkleStrength": 0.34,
+        "segments": 32,
+        "seed": 23
+      }
+    },
+    {
+      "id": "water_bay_rear",
+      "name": "Пролив за утёсами и ущельем",
+      "category": "structure",
+      "minDetail": 10,
+      "groupId": "bay_water",
+      "position": [
+        0.05,
+        0.055,
+        -1.92
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "type": "water_surface",
+      "params": {
+        "shape": "pond",
+        "width": 9.8,
+        "depth": 3.4,
+        "height": 1.4,
+        "radius": 0.9,
+        "shallowColor": "#4e6c78",
+        "deepColor": "#1e323e",
+        "foamColor": "#92a8ae",
+        "opacity": 0.87,
+        "foamWidth": 0.13,
+        "waveScale": 2.4,
+        "waveSpeed": 0.55,
+        "causticsStrength": 0.22,
+        "sparkleStrength": 0.28,
+        "segments": 32,
+        "seed": 37
+      }
+    },
+    {
+      "id": "rock_talus_center_foot",
+      "name": "Прибрежные валуны у подножия центрального утёса",
+      "category": "structure",
+      "minDetail": 10,
+      "groupId": "cliffs_terrain",
+      "position": [
+        0.68,
+        0,
+        1.88
+      ],
+      "rotation": [
+        0,
+        0.25,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "stone",
+      "type": "layered_rock",
+      "params": {
+        "variant": "cluster",
+        "width": 1.85,
+        "depth": 1.15,
+        "height": 0.78,
+        "layers": 3,
+        "rockCount": 6,
+        "cragginess": 0.52,
+        "mossCap": false,
+        "grassTufts": false,
+        "seed": 301
+      }
+    },
+    {
+      "id": "rock_talus_east_foot",
+      "name": "Скальная осыпь у восточного подножия",
+      "category": "structure",
+      "minDetail": 10,
+      "groupId": "cliffs_terrain",
+      "position": [
+        2.42,
+        0,
+        1.62
+      ],
+      "rotation": [
+        0,
+        -0.35,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "stone",
+      "type": "layered_rock",
+      "params": {
+        "variant": "cluster",
+        "width": 1.75,
+        "depth": 1.12,
+        "height": 0.85,
+        "layers": 3,
+        "rockCount": 6,
+        "cragginess": 0.54,
+        "mossCap": false,
+        "grassTufts": false,
+        "seed": 307
+      }
+    },
+    {
+      "id": "rock_talus_east_water",
+      "name": "Прибрежные рифы под восточной аркой",
+      "category": "structure",
+      "minDetail": 10,
+      "groupId": "cliffs_terrain",
+      "position": [
+        3.68,
+        0,
+        0.52
+      ],
+      "rotation": [
+        0,
+        -0.78,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "stone",
+      "type": "layered_rock",
+      "params": {
+        "variant": "cluster",
+        "width": 1.48,
+        "depth": 1.42,
+        "height": 0.88,
+        "layers": 3,
+        "rockCount": 5,
+        "cragginess": 0.56,
+        "mossCap": false,
+        "grassTufts": false,
+        "seed": 359
+      }
+    },
+    {
+      "id": "rock_talus_sea_stack",
+      "name": "Скальное подножие морского кекура",
+      "category": "structure",
+      "minDetail": 10,
+      "groupId": "east_viaduct",
+      "position": [
+        4.68,
+        0,
+        0.04
+      ],
+      "rotation": [
+        0,
+        0.55,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "stone",
+      "type": "layered_rock",
+      "params": {
+        "variant": "cluster",
+        "width": 1.32,
+        "depth": 1.38,
+        "height": 0.82,
+        "layers": 3,
+        "rockCount": 5,
+        "cragginess": 0.56,
+        "mossCap": false,
+        "grassTufts": false,
+        "seed": 367
+      }
+    },
+    {
+      "id": "rock_talus_west_shore",
+      "name": "Западные береговые скалы у виадука",
+      "category": "structure",
+      "minDetail": 10,
+      "groupId": "cliffs_terrain",
+      "position": [
+        -4.18,
+        0,
+        0.42
+      ],
+      "rotation": [
+        0,
+        0.95,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "stone",
+      "type": "layered_rock",
+      "params": {
+        "variant": "cluster",
+        "width": 1.38,
+        "depth": 1.48,
+        "height": 0.8,
+        "layers": 3,
+        "rockCount": 5,
+        "cragginess": 0.52,
+        "mossCap": false,
+        "grassTufts": false,
+        "seed": 353
+      }
+    },
+    {
+      "id": "rock_talus_rear_foot",
+      "name": "Тыловая скальная осыпь у пролива",
+      "category": "structure",
+      "minDetail": 15,
+      "groupId": "cliffs_terrain",
+      "position": [
+        0.65,
+        0,
+        -1.78
+      ],
+      "rotation": [
+        0,
+        3.05,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "stone",
+      "type": "layered_rock",
+      "params": {
+        "variant": "cluster",
+        "width": 2.25,
+        "depth": 1.25,
+        "height": 0.95,
+        "layers": 3,
+        "rockCount": 6,
+        "cragginess": 0.54,
+        "mossCap": false,
+        "grassTufts": false,
+        "seed": 373
+      }
+    },
+    {
+      "id": "bush_east_terrace_1",
+      "name": "Кустарник на восточной террасе усадеб",
+      "category": "foliage",
+      "minDetail": 20,
+      "groupId": "cliff_foliage",
+      "position": [
+        2.46,
+        3.84,
+        0.64
+      ],
+      "rotation": [
+        0,
+        0.8,
+        0
+      ],
+      "scale": [
+        1.05,
+        0.62,
+        0.9
+      ],
+      "materialSlot": "foliage",
+      "type": "stylized_bush",
+      "params": {
+        "radius": 0.2,
+        "heightScale": 0.58,
+        "lobes": 5,
+        "flowers": false,
+        "leafParticles": true,
+        "leafDensity": 1.35,
+        "grassTufts": false,
+        "seed": 113
+      }
+    },
+    {
+      "id": "bush_east_terrace_2",
+      "name": "Мшистый куст на восточном уступе",
+      "category": "foliage",
+      "minDetail": 20,
+      "groupId": "cliff_foliage",
+      "position": [
+        3.2,
+        3.12,
+        0.54
+      ],
+      "rotation": [
+        0,
+        0.3,
+        0
+      ],
+      "scale": [
+        1,
+        0.58,
+        0.88
+      ],
+      "materialSlot": "foliage",
+      "type": "stylized_bush",
+      "params": {
+        "radius": 0.19,
+        "heightScale": 0.56,
+        "lobes": 5,
+        "flowers": false,
+        "leafParticles": true,
+        "leafDensity": 1.3,
+        "grassTufts": false,
+        "seed": 119
+      }
+    },
+    {
+      "id": "bush_west_crag_ledge",
+      "name": "Мшистый куст на западном утёсе",
+      "category": "foliage",
+      "minDetail": 15,
+      "groupId": "cliff_foliage",
+      "position": [
+        -3.66,
+        2.94,
+        0.5
+      ],
+      "rotation": [
+        0,
+        1.1,
+        0
+      ],
+      "scale": [
+        1.05,
+        0.6,
+        0.88
+      ],
+      "materialSlot": "foliage",
+      "type": "stylized_bush",
+      "params": {
+        "radius": 0.21,
+        "heightScale": 0.58,
+        "lobes": 6,
+        "flowers": false,
+        "leafParticles": true,
+        "leafDensity": 1.35,
+        "grassTufts": false,
+        "seed": 131
+      }
+    },
+    {
+      "id": "bush_summit_rear",
+      "name": "Кусты на задней террасе цитадели",
+      "category": "foliage",
+      "minDetail": 25,
+      "groupId": "cliff_foliage",
+      "position": [
+        0.55,
+        4.3,
+        -0.96
+      ],
+      "rotation": [
+        0,
+        0.2,
+        0
+      ],
+      "scale": [
+        1.18,
+        0.7,
+        1
+      ],
+      "materialSlot": "foliage",
+      "type": "stylized_bush",
+      "params": {
+        "radius": 0.24,
+        "heightScale": 0.65,
+        "lobes": 6,
+        "flowers": false,
+        "leafParticles": true,
+        "leafDensity": 1.35,
+        "grassTufts": false,
+        "seed": 139
+      }
+    },
+    {
+      "id": "tree_summit_cypress",
+      "name": "Кипарис во дворике цитадели",
+      "category": "foliage",
+      "minDetail": 20,
+      "groupId": "cliff_foliage",
+      "position": [
+        1.04,
+        4.28,
+        -1.02
+      ],
+      "rotation": [
+        0,
+        0.35,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "foliage",
+      "type": "stylized_tree",
+      "params": {
+        "height": 1.08,
+        "canopyRadius": 0.25,
+        "trunkRadius": 0.048,
+        "lobes": 6,
+        "shape": "cypress",
+        "leafParticles": true,
+        "leafDensity": 1.4,
+        "grassTufts": false,
+        "seed": 201
+      }
+    },
+    {
+      "id": "tree_hill_west_1",
+      "name": "Ветреное дерево на западном склоне",
+      "category": "foliage",
+      "minDetail": 15,
+      "groupId": "hill_foliage",
+      "position": [
+        -4.45,
+        0.16,
+        2.18
+      ],
+      "rotation": [
+        0,
+        0.6,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "foliage",
+      "type": "stylized_tree",
+      "params": {
+        "height": 0.96,
+        "canopyRadius": 0.33,
+        "trunkRadius": 0.055,
+        "lobes": 6,
+        "shape": "layered",
+        "leafParticles": true,
+        "leafDensity": 1.45,
+        "grassTufts": false,
+        "seed": 211
+      }
+    },
+    {
+      "id": "tree_hill_west_2",
+      "name": "Прибрежное дерево у тропы к деревне",
+      "category": "foliage",
+      "minDetail": 20,
+      "groupId": "hill_foliage",
+      "position": [
+        -3.72,
+        0.24,
+        2.38
+      ],
+      "rotation": [
+        0,
+        -0.8,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "foliage",
+      "type": "stylized_tree",
+      "params": {
+        "height": 0.78,
+        "canopyRadius": 0.28,
+        "trunkRadius": 0.046,
+        "lobes": 5,
+        "shape": "round",
+        "leafParticles": true,
+        "leafDensity": 1.4,
+        "grassTufts": false,
+        "seed": 223
+      }
+    },
+    {
+      "id": "bush_hill_west_low",
+      "name": "Кустарник на пологом западном склоне",
+      "category": "foliage",
+      "minDetail": 20,
+      "groupId": "hill_foliage",
+      "position": [
+        -5.08,
+        0.06,
+        2.24
+      ],
+      "rotation": [
+        0,
+        0.3,
+        0
+      ],
+      "scale": [
+        1.35,
+        0.62,
+        1.05
+      ],
+      "materialSlot": "foliage",
+      "type": "stylized_bush",
+      "params": {
+        "radius": 0.24,
+        "heightScale": 0.58,
+        "lobes": 6,
+        "flowers": false,
+        "leafParticles": true,
+        "leafDensity": 1.4,
+        "grassTufts": false,
+        "seed": 227
+      }
+    },
+    {
+      "id": "bush_hill_retaining_1",
+      "name": "Кустарник у изогнутой подпорной стены",
+      "category": "foliage",
+      "minDetail": 15,
+      "groupId": "hill_foliage",
+      "position": [
+        -0.88,
+        0.22,
+        2.48
+      ],
+      "rotation": [
+        0,
+        0.4,
+        0
+      ],
+      "scale": [
+        1.25,
+        0.65,
+        1
+      ],
+      "materialSlot": "foliage",
+      "type": "stylized_bush",
+      "params": {
+        "radius": 0.25,
+        "heightScale": 0.62,
+        "lobes": 6,
+        "flowers": false,
+        "leafParticles": true,
+        "leafDensity": 1.45,
+        "grassTufts": false,
+        "seed": 229
+      }
+    },
+    {
+      "id": "bush_hill_hamlet_edge",
+      "name": "Кусты на склоне перед деревенькой",
+      "category": "foliage",
+      "minDetail": 15,
+      "groupId": "hill_foliage",
+      "position": [
+        -3.06,
+        0.28,
+        2.24
+      ],
+      "rotation": [
+        0,
+        -0.5,
+        0
+      ],
+      "scale": [
+        1.32,
+        0.64,
+        0.98
+      ],
+      "materialSlot": "foliage",
+      "type": "stylized_bush",
+      "params": {
+        "radius": 0.25,
+        "heightScale": 0.6,
+        "lobes": 6,
+        "flowers": false,
+        "leafParticles": true,
+        "leafDensity": 1.45,
+        "grassTufts": false,
+        "seed": 233
+      }
+    },
+    {
+      "id": "bush_hill_mid_slope",
+      "name": "Низкий куст на луговом холме",
+      "category": "foliage",
+      "minDetail": 20,
+      "groupId": "hill_foliage",
+      "position": [
+        -2.28,
+        0.26,
+        2.5
+      ],
+      "rotation": [
+        0,
+        0.9,
+        0
+      ],
+      "scale": [
+        1.38,
+        0.56,
+        1.02
+      ],
+      "materialSlot": "foliage",
+      "type": "stylized_bush",
+      "params": {
+        "radius": 0.23,
+        "heightScale": 0.54,
+        "lobes": 6,
+        "flowers": false,
+        "leafParticles": true,
+        "leafDensity": 1.4,
+        "grassTufts": false,
+        "seed": 239
+      }
+    },
+    {
+      "id": "ivy_cliff_and_walls",
+      "name": "Вьющийся мох и плющ по скальным трещинам",
+      "category": "foliage",
+      "minDetail": 25,
+      "groupId": "cliff_foliage",
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "foliage",
+      "type": "ivy_scatter",
+      "params": {
+        "seed": 419,
+        "targetZones": [
+          "stone"
+        ],
+        "targetSides": [
+          "front",
+          "right",
+          "left"
+        ],
+        "growthDirection": "down",
+        "strandCount": 24,
+        "climbLength": 0.72,
+        "branchiness": 0.44,
+        "droop": 0.14,
+        "leafDensity": 1.2,
+        "leafSize": 0.1,
+        "stemThickness": 0.011,
+        "surfaceOffset": 0.014,
+        "minHeightFrac": 0.08,
+        "maxHeightFrac": 0.34,
+        "avoidGlass": true,
+        "flowerDensity": 0
+      }
+    },
+    {
+      "id": "glow_hamlet_hearth",
+      "name": "Уютные огни деревеньки в долине",
+      "category": "prop",
+      "minDetail": 25,
+      "groupId": "citadel_vfx",
+      "position": [
+        -1.78,
+        0.78,
+        1.84
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "materialSlot": "glass",
+      "type": "light_glow",
+      "params": {
+        "style": "lantern_halo",
+        "color": "#ffb448",
+        "coreColor": "#ffebc2",
+        "radius": 0.12,
+        "intensity": 0.92,
+        "haloOpacity": 0.28,
+        "pulseSpeed": 1.1,
+        "pulseAmount": 0.1,
+        "castPointLight": true,
+        "lightIntensity": 1.45,
+        "lightDistance": 2.8
+      }
+    },
+    {
+      "id": "vfx_hamlet_smoke_main",
+      "name": "Дым из печных труб деревеньки",
+      "category": "prop",
+      "minDetail": 30,
+      "groupId": "citadel_vfx",
+      "position": [
+        -1.42,
+        1.18,
+        1.62
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "type": "particle_vfx",
+      "params": {
+        "style": "chimney_smoke",
+        "count": 14,
+        "areaRadius": 0.22,
+        "areaHeight": 0.85,
+        "size": 0.09,
+        "speed": 0.55,
+        "color": "#bcc7ce",
+        "secondaryColor": "#8d9ca6",
+        "opacity": 0.26,
+        "windX": 0.24,
+        "windZ": -0.04,
+        "seed": 51
+      }
+    }
+  ],
+  "referenceImage": "/api/buildings/cliffside-citadel/reference.jpg"
+}
