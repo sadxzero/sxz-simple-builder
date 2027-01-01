@@ -339,6 +339,15 @@ export class BuildingStorage {
     string,
     { mtimeMs: number; stateMtimeMs: number; summary: BuildingSummary }
   >();
+  private readonly buildingDataCache = new Map<
+    string,
+    {
+      mtimeMs: number;
+      stateMtimeMs: number;
+      blueprint: BuildingBlueprint;
+      studioState: StudioState;
+    }
+  >();
 
   constructor(rootDir: string = process.cwd(), options: BuildingStorageOptions = {}) {
     this.rootDir = path.resolve(rootDir);
@@ -350,8 +359,10 @@ export class BuildingStorage {
   public invalidateSummaryCache(slug?: string): void {
     if (slug) {
       this.summaryCache.delete(slug);
+      this.buildingDataCache.delete(slug);
     } else {
       this.summaryCache.clear();
+      this.buildingDataCache.clear();
     }
   }
 
@@ -551,19 +562,67 @@ export class BuildingStorage {
   public async getBuilding(slug: string): Promise<LoadedBuilding> {
     const safeSlug = assertValidSlug(slug);
     const bpPath = this.getBlueprintPath(safeSlug);
+    const statePath = this.getStudioStatePath(safeSlug);
 
-    let rawBp: string;
+    let bpMtimeMs = 0;
     try {
-      rawBp = await fs.readFile(bpPath, 'utf8');
+      const bpStat = await fs.stat(bpPath);
+      bpMtimeMs = bpStat.mtimeMs;
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
+        this.buildingDataCache.delete(safeSlug);
         throw new StorageError(`Building "${safeSlug}" not found`, 404);
       }
       throw err;
     }
 
-    const blueprint = BuildingBlueprintSchema.parse(JSON.parse(rawBp));
-    const studioState = await this.readStudioStateOrDefault(safeSlug, blueprint);
+    let stateMtimeMs = 0;
+    try {
+      const stateStat = await fs.stat(statePath);
+      stateMtimeMs = stateStat.mtimeMs;
+    } catch {
+      // studio-state.json may not exist yet
+    }
+
+    let blueprint: BuildingBlueprint;
+    let studioState: StudioState;
+    const cached = this.buildingDataCache.get(safeSlug);
+
+    if (cached && cached.mtimeMs === bpMtimeMs && cached.stateMtimeMs === stateMtimeMs) {
+      // Refresh LRU position and return isolated clones so caller mutations never corrupt cache
+      this.buildingDataCache.delete(safeSlug);
+      this.buildingDataCache.set(safeSlug, cached);
+      blueprint = structuredClone(cached.blueprint);
+      studioState = structuredClone(cached.studioState);
+    } else {
+      let rawBp: string;
+      try {
+        rawBp = await fs.readFile(bpPath, 'utf8');
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
+          this.buildingDataCache.delete(safeSlug);
+          throw new StorageError(`Building "${safeSlug}" not found`, 404);
+        }
+        throw err;
+      }
+
+      blueprint = BuildingBlueprintSchema.parse(JSON.parse(rawBp));
+      studioState = await this.readStudioStateOrDefault(safeSlug, blueprint);
+
+      if (this.buildingDataCache.size >= 64) {
+        const oldestKey = this.buildingDataCache.keys().next().value;
+        if (oldestKey !== undefined) {
+          this.buildingDataCache.delete(oldestKey);
+        }
+      }
+      this.buildingDataCache.set(safeSlug, {
+        mtimeMs: bpMtimeMs,
+        stateMtimeMs,
+        blueprint: structuredClone(blueprint),
+        studioState: structuredClone(studioState),
+      });
+    }
+
     const [textures, assets, refPath] = await Promise.all([
       listDirectoryFiles(this.getTexturesDir(safeSlug), ALLOWED_TEXTURE_EXTS),
       listDirectoryFiles(this.getAssetsDir(safeSlug), ALLOWED_ASSET_EXTS),

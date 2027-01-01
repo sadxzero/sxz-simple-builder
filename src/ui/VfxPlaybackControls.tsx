@@ -21,37 +21,32 @@ export const VfxPlaybackControls: React.FC<{ compact?: boolean }> = React.memo(
     return (
       <div className={compact ? 'space-y-2' : 'space-y-2.5'}>
         <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5 min-w-0">
-            <span className="text-[11px] font-medium text-[#c5c9d4] truncate">
-              Анимация VFX
-            </span>
-            <span className="px-1.5 py-0.5 rounded bg-[#111215] border border-white/[0.08] text-[9.5px] font-mono text-[#7c8496]">
-              24 FPS
-            </span>
-          </div>
+          <span className="text-[13px] font-medium text-[#f3f5f8] truncate">
+            Анимация эффектов
+          </span>
 
           <button
             type="button"
             onClick={() => setVfxPaused(!vfxPaused)}
-            className={`h-6 px-2 rounded-md border flex items-center gap-1 text-[11px] font-medium transition-colors cursor-pointer ${
+            className={`h-7 px-2.5 rounded-md border flex items-center gap-1.5 text-[13px] font-medium transition-colors duration-150 cursor-pointer ${
               vfxPaused
-                ? 'bg-[#262932] border-[#5b8ef0]/40 text-[#f2f3f5]'
-                : 'bg-[#1d1f25] border-white/[0.08] text-[#9ea2ad] hover:text-[#f2f3f5]'
+                ? 'bg-[#272c36] border-[#4d88ff]/45 text-[#f3f5f8]'
+                : 'bg-[#1f232b] border-white/[0.08] text-[#9aa3b2] hover:text-[#f3f5f8]'
             }`}
             title={
               vfxPaused
-                ? 'Возобновить анимацию 24 FPS (Space)'
+                ? 'Возобновить анимацию (Space)'
                 : 'Поставить анимацию на паузу (Space)'
             }
           >
             {vfxPaused ? (
               <>
-                <Play className="w-3 h-3 text-[#5b8ef0]" strokeWidth={1.8} />
+                <Play className="w-3.5 h-3.5 text-[#4d88ff]" strokeWidth={1.8} />
                 <span>Старт</span>
               </>
             ) : (
               <>
-                <Pause className="w-3 h-3" strokeWidth={1.8} />
+                <Pause className="w-3.5 h-3.5" strokeWidth={1.8} />
                 <span>Пауза</span>
               </>
             )}
@@ -59,8 +54,8 @@ export const VfxPlaybackControls: React.FC<{ compact?: boolean }> = React.memo(
         </div>
 
         <div className="space-y-1.5">
-          <div className="flex items-center justify-between text-[11px]">
-            <span className="text-[#9ea2ad]">Кадр для рендера</span>
+          <div className="flex items-center justify-between text-[13px]">
+            <span className="text-[#9aa3b2]">Кадр для рендера</span>
             <div className="flex items-center gap-1">
               <EditableNumber
                 value={vfxFrame}
@@ -71,9 +66,9 @@ export const VfxPlaybackControls: React.FC<{ compact?: boolean }> = React.memo(
                 prefix="#"
                 onChange={(v) => setVfxFrame(Math.round(v))}
                 ariaLabel="Кадр для рендера"
-                widthClass="w-10"
+                widthClass="w-11"
               />
-              <span className="font-mono tabular-nums text-[#686c77] text-[10.5px]">
+              <span className="tabular-nums text-[#9aa3b2] text-[13px]">
                 {timeLabel}
               </span>
               <ParamResetButton
@@ -90,11 +85,11 @@ export const VfxPlaybackControls: React.FC<{ compact?: boolean }> = React.memo(
             <button
               type="button"
               onClick={() => setVfxFrame((vfxFrame + VFX_MAX_FRAME) % (VFX_MAX_FRAME + 1))}
-              className="h-6 w-6 rounded-md bg-[#111215] border border-white/[0.08] hover:border-white/[0.16] flex items-center justify-center text-[#9ea2ad] hover:text-[#f2f3f5] transition-colors cursor-pointer shrink-0"
+              className="h-7 w-7 rounded-md bg-[#111317] border border-white/[0.08] hover:border-white/[0.16] flex items-center justify-center text-[#9aa3b2] hover:text-[#f3f5f8] transition-colors duration-150 cursor-pointer shrink-0"
               title="Предыдущий кадр"
-              aria-label="Предыдущий кадр VFX"
+              aria-label="Предыдущий кадр эффектов"
             >
-              <ChevronLeft className="w-3.5 h-3.5" strokeWidth={1.6} />
+              <ChevronLeft className="w-4 h-4" strokeWidth={1.6} />
             </button>
 
             <input
@@ -106,17 +101,17 @@ export const VfxPlaybackControls: React.FC<{ compact?: boolean }> = React.memo(
               style={{ '--slider-pct': `${pct}%` } as React.CSSProperties}
               onChange={(e) => setVfxFrame(parseInt(e.target.value, 10))}
               className="studio-slider flex-1"
-              aria-label="Кадр анимации VFX для рендера"
+              aria-label="Кадр анимации эффектов для рендера"
             />
 
             <button
               type="button"
               onClick={() => setVfxFrame((vfxFrame + 1) % (VFX_MAX_FRAME + 1))}
-              className="h-6 w-6 rounded-md bg-[#111215] border border-white/[0.08] hover:border-white/[0.16] flex items-center justify-center text-[#9ea2ad] hover:text-[#f2f3f5] transition-colors cursor-pointer shrink-0"
+              className="h-7 w-7 rounded-md bg-[#111317] border border-white/[0.08] hover:border-white/[0.16] flex items-center justify-center text-[#9aa3b2] hover:text-[#f3f5f8] transition-colors duration-150 cursor-pointer shrink-0"
               title="Следующий кадр"
-              aria-label="Следующий кадр VFX"
+              aria-label="Следующий кадр эффектов"
             >
-              <ChevronRight className="w-3.5 h-3.5" strokeWidth={1.6} />
+              <ChevronRight className="w-4 h-4" strokeWidth={1.6} />
             </button>
           </div>
         </div>

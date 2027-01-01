@@ -6,6 +6,7 @@ import {
   DEFAULT_PALETTE,
   FoliageScatterParamsSchema,
   HAND_PAINT_STYLES,
+  IvyScatterParamsSchema,
   LightGlowParamsSchema,
   MATERIAL_SLOT_LABELS,
   MATERIAL_SLOT_NAMES,
@@ -41,7 +42,11 @@ import { getPrimaryMaterialSlot, normalizeAngleDeg, useStudioStore } from '../st
 import { resolveMaterialSelectionTarget } from './MaterialsTab';
 import { EditableHexColor, EditableNumber } from './EditableNumber';
 import { ParamResetButton, isParamModified } from './ParamResetButton';
-import { searchParameters, type SearchableParameter } from './paramSearch';
+import {
+  searchParameters,
+  type ParameterGateContext,
+  type SearchableParameter,
+} from './paramSearch';
 
 const RAD_TO_DEG = 180 / Math.PI;
 
@@ -74,22 +79,12 @@ const PROCEDURAL_SURFACE_LABELS: Record<ProceduralSurfaceType, string> = {
 
 type ParamGroupTag =
   | 'Сцена'
-  | 'Слой 1'
-  | 'Слой 2'
-  | 'Слой 3'
+  | 'Цвет'
+  | 'Текстура'
+  | 'Эффекты'
   | 'Свет'
   | 'Силуэт'
   | 'Элемент';
-
-const GROUP_TAG_STYLES: Record<ParamGroupTag, string> = {
-  Сцена: 'bg-white/[0.06] text-[#c5c9d4]',
-  'Слой 1': 'bg-[#5b8ef0]/15 text-[#93b8ff]',
-  'Слой 2': 'bg-[#a78bfa]/15 text-[#c4b5fd]',
-  'Слой 3': 'bg-[#fbbf24]/15 text-[#fcd34d]',
-  Свет: 'bg-[#f59e0b]/15 text-[#fbbf24]',
-  Силуэт: 'bg-[#34d399]/15 text-[#6ee7b7]',
-  Элемент: 'bg-[#38bdf8]/15 text-[#7dd3fc]',
-};
 
 interface SliderParamControl {
   kind: 'slider';
@@ -159,7 +154,7 @@ const HighlightedLabel: React.FC<{ text: string; indices: readonly number[] }> =
         const chunk = text.slice(runStart, i);
         parts.push(
           runHighlighted ? (
-            <span key={runStart} className="text-[#fbbf24] font-semibold">
+            <span key={runStart} className="text-[#4d88ff] font-semibold">
               {chunk}
             </span>
           ) : (
@@ -204,10 +199,10 @@ export const ParamSearchBar: React.FC<ParamSearchBarProps> = React.memo(
     }, []);
 
     return (
-      <div className="px-2.5 py-2 border-b border-white/[0.08] bg-[#141519] shrink-0">
+      <div className="px-3 py-2.5 border-b border-white/[0.08] bg-[#181b21] shrink-0">
         <div className="relative flex items-center">
           <Search
-            className="w-3.5 h-3.5 text-[#686c77] absolute left-2.5 pointer-events-none"
+            className="w-4 h-4 text-[#9aa3b2] absolute left-2.5 pointer-events-none"
             strokeWidth={1.7}
           />
           <input
@@ -222,9 +217,9 @@ export const ParamSearchBar: React.FC<ParamSearchBarProps> = React.memo(
                 e.currentTarget.blur();
               }
             }}
-            placeholder="Поиск параметра... (Ctrl+K)"
+            placeholder="Поиск параметра (Ctrl+K)"
             aria-label="Поиск параметра по названию"
-            className="w-full h-8 pl-8 pr-7 rounded-lg bg-[#111215] border border-white/[0.08] focus:border-[#5b8ef0] text-[12px] text-[#f2f3f5] placeholder:text-[#686c77] outline-none transition-colors"
+            className="w-full h-9 pl-8.5 pr-8 rounded-lg bg-[#111317] border border-white/[0.08] focus:border-[#4d88ff] text-[13px] text-[#f3f5f8] placeholder:text-[#9aa3b2]/70 outline-none transition-colors duration-150"
           />
           {query && (
             <button
@@ -234,7 +229,7 @@ export const ParamSearchBar: React.FC<ParamSearchBarProps> = React.memo(
                 inputRef.current?.focus();
               }}
               aria-label="Очистить поиск параметра"
-              className="absolute right-1.5 w-5 h-5 rounded flex items-center justify-center text-[#9ea2ad] hover:text-[#f2f3f5] hover:bg-white/[0.08] transition-colors cursor-pointer"
+              className="absolute right-1.5 w-6 h-6 rounded flex items-center justify-center text-[#9aa3b2] hover:text-[#f3f5f8] hover:bg-[#1f232b] transition-colors duration-150 cursor-pointer"
             >
               <X className="w-3.5 h-3.5" strokeWidth={1.8} />
             </button>
@@ -758,7 +753,7 @@ export const ParamSearchResults: React.FC<ParamSearchResultsProps> = React.memo(
           id: 'colorLayer.enabled',
           label: 'Вкл цвет и градиент',
           aliases: ['слой 1', 'включить цвет', 'color layer'],
-          group: 'Слой 1',
+          group: 'Цвет',
           control: {
             kind: 'toggle',
             value: colorLayer.enabled,
@@ -771,7 +766,7 @@ export const ParamSearchResults: React.FC<ParamSearchResultsProps> = React.memo(
           id: 'colorLayer.color',
           label: 'Базовый цвет',
           aliases: ['цвет материала', 'color', 'albedo', 'основной цвет'],
-          group: 'Слой 1',
+          group: 'Цвет',
           control: {
             kind: 'color',
             value: colorLayer.color ?? matContext.inheritedColorFallback,
@@ -785,7 +780,7 @@ export const ParamSearchResults: React.FC<ParamSearchResultsProps> = React.memo(
           id: 'colorLayer.fillMode',
           label: 'Режим заливки',
           aliases: ['градиент заливка', 'fill mode'],
-          group: 'Слой 1',
+          group: 'Цвет',
           control: {
             kind: 'select',
             value: colorLayer.fillMode,
@@ -799,7 +794,7 @@ export const ParamSearchResults: React.FC<ParamSearchResultsProps> = React.memo(
           id: 'colorLayer.roughness',
           label: 'Шероховатость',
           aliases: ['roughness', 'матовость', 'глянец'],
-          group: 'Слой 1',
+          group: 'Цвет',
           control: {
             kind: 'slider',
             value: curRoughness,
@@ -817,7 +812,7 @@ export const ParamSearchResults: React.FC<ParamSearchResultsProps> = React.memo(
           id: 'colorLayer.metalness',
           label: 'Металличность',
           aliases: ['metalness', 'металл'],
-          group: 'Слой 1',
+          group: 'Цвет',
           control: {
             kind: 'slider',
             value: curMetalness,
@@ -835,7 +830,7 @@ export const ParamSearchResults: React.FC<ParamSearchResultsProps> = React.memo(
           id: 'colorLayer.gradientBias',
           label: 'Смещение градиента',
           aliases: ['gradient bias', 'сдвиг градиента'],
-          group: 'Слой 1',
+          group: 'Цвет',
           control: {
             kind: 'slider',
             value: colorLayer.gradientBias,
@@ -853,7 +848,7 @@ export const ParamSearchResults: React.FC<ParamSearchResultsProps> = React.memo(
           id: 'colorLayer.gradientContrast',
           label: 'Контраст градиента',
           aliases: ['gradient contrast'],
-          group: 'Слой 1',
+          group: 'Цвет',
           control: {
             kind: 'slider',
             value: colorLayer.gradientContrast,
@@ -871,9 +866,9 @@ export const ParamSearchResults: React.FC<ParamSearchResultsProps> = React.memo(
         // ── Слой 2 (Авто-PBR) ────────────────────────────────────────────────
         {
           id: 'pbrLayer.enabled',
-          label: 'Вкл Авто-PBR',
+          label: 'Текстура поверхности',
           aliases: ['пбр', 'текстура', 'pbr layer', 'слой 2'],
-          group: 'Слой 2',
+          group: 'Текстура',
           control: {
             kind: 'toggle',
             value: pbrLayer.enabled,
@@ -886,7 +881,7 @@ export const ParamSearchResults: React.FC<ParamSearchResultsProps> = React.memo(
           id: 'pbrLayer.blendMode',
           label: 'Режим смешивания',
           aliases: ['пбр смешивание', 'blend mode', 'pbr'],
-          group: 'Слой 2',
+          group: 'Текстура',
           control: {
             kind: 'select',
             value: pbrLayer.blendMode,
@@ -900,7 +895,7 @@ export const ParamSearchResults: React.FC<ParamSearchResultsProps> = React.memo(
           id: 'pbrLayer.tintStrength',
           label: 'Сила тонирования',
           aliases: ['тонировка пбр', 'tint strength', 'pbr'],
-          group: 'Слой 2',
+          group: 'Текстура',
           control: {
             kind: 'slider',
             value: pbrLayer.tintStrength,
@@ -922,7 +917,7 @@ export const ParamSearchResults: React.FC<ParamSearchResultsProps> = React.memo(
           id: 'stylizedLayer.enabled',
           label: 'Вкл стилизацию',
           aliases: ['шейдер', 'слой 3', 'stylized'],
-          group: 'Слой 3',
+          group: 'Эффекты',
           control: {
             kind: 'toggle',
             value: stylizedLayer.enabled,
@@ -933,9 +928,9 @@ export const ParamSearchResults: React.FC<ParamSearchResultsProps> = React.memo(
         },
         {
           id: 'stylizedLayer.handPaintStrength',
-          label: 'Сила Hand-Paint',
+          label: 'Ручная роспись',
           aliases: ['хендпеинт', 'ручная роспись', 'живопись мазки', 'handpaint'],
-          group: 'Слой 3',
+          group: 'Эффекты',
           control: {
             kind: 'slider',
             value: stylizedLayer.handPaintStrength,
@@ -953,9 +948,9 @@ export const ParamSearchResults: React.FC<ParamSearchResultsProps> = React.memo(
         },
         {
           id: 'stylizedLayer.handPaintStyle',
-          label: 'Стиль Hand-Paint',
+          label: 'Стиль мазков',
           aliases: ['характер мазков', 'хендпеинт стиль', 'handpaint style'],
-          group: 'Слой 3',
+          group: 'Эффекты',
           control: {
             kind: 'select',
             value: stylizedLayer.handPaintStyle,
@@ -972,7 +967,7 @@ export const ParamSearchResults: React.FC<ParamSearchResultsProps> = React.memo(
           id: 'stylizedLayer.proceduralSurface',
           label: '3D фактура',
           aliases: ['паттерн 3d', 'процедурная фактура', 'дерево камень штукатурка'],
-          group: 'Слой 3',
+          group: 'Эффекты',
           control: {
             kind: 'select',
             value: stylizedLayer.proceduralSurface,
@@ -989,7 +984,7 @@ export const ParamSearchResults: React.FC<ParamSearchResultsProps> = React.memo(
           id: 'stylizedLayer.surfaceScale',
           label: 'Масштаб фактуры',
           aliases: ['масштаб паттерна', 'surface scale'],
-          group: 'Слой 3',
+          group: 'Эффекты',
           control: {
             kind: 'slider',
             value: stylizedLayer.surfaceScale,
@@ -1007,7 +1002,7 @@ export const ParamSearchResults: React.FC<ParamSearchResultsProps> = React.memo(
           id: 'stylizedLayer.surfaceStrength',
           label: 'Сила фактуры',
           aliases: ['сила паттерна', 'surface strength'],
-          group: 'Слой 3',
+          group: 'Эффекты',
           control: {
             kind: 'slider',
             value: stylizedLayer.surfaceStrength,
@@ -1027,7 +1022,7 @@ export const ParamSearchResults: React.FC<ParamSearchResultsProps> = React.memo(
           id: 'stylizedLayer.edgeWear',
           label: 'Износ кромок',
           aliases: ['подсветка граней', 'потертость', 'edge wear'],
-          group: 'Слой 3',
+          group: 'Эффекты',
           control: {
             kind: 'slider',
             value: stylizedLayer.edgeWear,
@@ -1047,7 +1042,7 @@ export const ParamSearchResults: React.FC<ParamSearchResultsProps> = React.memo(
           id: 'stylizedLayer.topCover',
           label: 'Покрытие сверху (мох/снег)',
           aliases: ['покрытие верха', 'мох', 'снег', 'top cover'],
-          group: 'Слой 3',
+          group: 'Эффекты',
           control: {
             kind: 'slider',
             value: stylizedLayer.topCover,
@@ -1067,7 +1062,7 @@ export const ParamSearchResults: React.FC<ParamSearchResultsProps> = React.memo(
           id: 'stylizedLayer.topCoverColor',
           label: 'Цвет покрытия',
           aliases: ['цвет мха', 'цвет снега', 'top cover color'],
-          group: 'Слой 3',
+          group: 'Эффекты',
           control: {
             kind: 'color',
             value: stylizedLayer.topCoverColor,
@@ -1081,7 +1076,7 @@ export const ParamSearchResults: React.FC<ParamSearchResultsProps> = React.memo(
           id: 'stylizedLayer.heightGradient',
           label: 'Градиент высоты',
           aliases: ['height gradient', 'затемнение низа'],
-          group: 'Слой 3',
+          group: 'Эффекты',
           control: {
             kind: 'slider',
             value: stylizedLayer.heightGradient,
@@ -1101,7 +1096,7 @@ export const ParamSearchResults: React.FC<ParamSearchResultsProps> = React.memo(
           id: 'stylizedLayer.brushNormalStrength',
           label: 'Рельеф мазков',
           aliases: ['рельеф кисти', 'импасто', 'brush normal'],
-          group: 'Слой 3',
+          group: 'Эффекты',
           control: {
             kind: 'slider',
             value: stylizedLayer.brushNormalStrength,
@@ -1121,7 +1116,7 @@ export const ParamSearchResults: React.FC<ParamSearchResultsProps> = React.memo(
           id: 'stylizedLayer.brushFacets',
           label: 'Грани мазков',
           aliases: ['плоскости мазков', 'импасто грани', 'brush facets'],
-          group: 'Слой 3',
+          group: 'Эффекты',
           control: {
             kind: 'slider',
             value: stylizedLayer.brushFacets,
@@ -1141,7 +1136,7 @@ export const ParamSearchResults: React.FC<ParamSearchResultsProps> = React.memo(
           id: 'stylizedLayer.brushNormalScale',
           label: 'Масштаб мазков',
           aliases: ['размер мазка', 'импасто размер', 'brush scale'],
-          group: 'Слой 3',
+          group: 'Эффекты',
           control: {
             kind: 'slider',
             value: stylizedLayer.brushNormalScale,
@@ -1157,9 +1152,9 @@ export const ParamSearchResults: React.FC<ParamSearchResultsProps> = React.memo(
         },
         {
           id: 'stylizedLayer.translucency',
-          label: 'Просвечивание листвы (SSS)',
+          label: 'Просвечивание листвы',
           aliases: ['ссс', 'просвечивание', 'подповерхностное', 'translucency'],
-          group: 'Слой 3',
+          group: 'Эффекты',
           control: {
             kind: 'slider',
             value: stylizedLayer.translucency,
@@ -1179,7 +1174,7 @@ export const ParamSearchResults: React.FC<ParamSearchResultsProps> = React.memo(
           id: 'stylizedLayer.foliageHueRange',
           label: 'Диапазон оттенка листвы',
           aliases: ['разброс оттенка листвы', 'тон листвы', 'foliage hue'],
-          group: 'Слой 3',
+          group: 'Эффекты',
           control: {
             kind: 'slider',
             value: stylizedLayer.foliageHueRange,
@@ -1199,7 +1194,7 @@ export const ParamSearchResults: React.FC<ParamSearchResultsProps> = React.memo(
           id: 'stylizedLayer.foliageSatRange',
           label: 'Разброс насыщенности листвы',
           aliases: ['насыщенность листвы', 'foliage saturation'],
-          group: 'Слой 3',
+          group: 'Эффекты',
           control: {
             kind: 'slider',
             value: stylizedLayer.foliageSatRange,
@@ -1219,7 +1214,7 @@ export const ParamSearchResults: React.FC<ParamSearchResultsProps> = React.memo(
           id: 'stylizedLayer.foliageValRange',
           label: 'Разброс яркости листвы',
           aliases: ['яркость листвы', 'foliage value'],
-          group: 'Слой 3',
+          group: 'Эффекты',
           control: {
             kind: 'slider',
             value: stylizedLayer.foliageValRange,
@@ -1239,7 +1234,7 @@ export const ParamSearchResults: React.FC<ParamSearchResultsProps> = React.memo(
           id: 'stylizedLayer.foliageCrownGradient',
           label: 'Градиент кроны',
           aliases: ['крона листвы', 'crown gradient'],
-          group: 'Слой 3',
+          group: 'Эффекты',
           control: {
             kind: 'slider',
             value: stylizedLayer.foliageCrownGradient,
@@ -1259,7 +1254,7 @@ export const ParamSearchResults: React.FC<ParamSearchResultsProps> = React.memo(
           id: 'stylizedLayer.emissiveGlowIntensity',
           label: 'Сила свечения (HDR)',
           aliases: ['свечение материала', 'хдр', 'эмиссия', 'emissive', 'блум материала'],
-          group: 'Слой 3',
+          group: 'Эффекты',
           control: {
             kind: 'slider',
             value: stylizedLayer.emissiveGlowIntensity ?? 0,
@@ -1277,7 +1272,7 @@ export const ParamSearchResults: React.FC<ParamSearchResultsProps> = React.memo(
           id: 'stylizedLayer.emissiveGlowColor',
           label: 'Цвет свечения',
           aliases: ['цвет эмиссии', 'emissive color'],
-          group: 'Слой 3',
+          group: 'Эффекты',
           control: {
             kind: 'color',
             value:
@@ -1478,7 +1473,7 @@ export const ParamSearchResults: React.FC<ParamSearchResultsProps> = React.memo(
         },
         {
           id: 'lighting.aoEnabled',
-          label: 'Контактное затенение (N8AO)',
+          label: 'Сглаживание теней',
           aliases: ['ао', 'ambient occlusion', 'n8ao'],
           group: 'Свет',
           control: {
@@ -1739,7 +1734,7 @@ export const ParamSearchResults: React.FC<ParamSearchResultsProps> = React.memo(
         },
         {
           id: 'lighting.kuwaharaStrength',
-          label: 'Эффект мазков (Kuwahara)',
+          label: 'Эффект мазков кисти',
           aliases: ['кистевой фильтр', 'кувахара', 'kuwahara'],
           group: 'Свет',
           control: {
@@ -2014,6 +2009,55 @@ export const ParamSearchResults: React.FC<ParamSearchResultsProps> = React.memo(
             const defVal = Number(baseF[f.key] ?? autoFallback);
             entries.push({
               id: `element.foliage_scatter.${String(f.key)}`,
+              label: f.label,
+              aliases: f.aliases,
+              group: 'Элемент',
+              control: {
+                kind: 'slider',
+                value: curVal,
+                defaultValue: defVal,
+                min: f.min,
+                max: f.max,
+                step: f.step,
+                decimals: f.decimals,
+                displayScale: f.displayScale,
+                suffix: f.suffix,
+                roundInt: f.roundInt,
+                epsilon: f.roundInt ? 0.5 : 0.005,
+                onChange: (v) => patchEl({ [f.key]: f.roundInt ? Math.round(v) : v }),
+                onReset: () => resetElKey(String(f.key)),
+              },
+            });
+          }
+        } else if (selectedElement.type === 'ivy_scatter') {
+          const baseI = IvyScatterParamsSchema.parse(selectedElement.baseParams ?? {});
+          const ep = { ...baseI, ...(selectedElement.paramsPatch ?? {}) };
+          const ivyEntries: Array<{
+            key: keyof typeof baseI;
+            label: string;
+            aliases?: string[];
+            min: number;
+            max: number;
+            step: number;
+            decimals: number;
+            displayScale?: number;
+            suffix?: string;
+            roundInt?: boolean;
+          }> = [
+            { key: 'strandCount', label: 'Плющ: побеги', aliases: ['плющ', 'ivy', 'strands'], min: 2, max: 80, step: 1, decimals: 0, roundInt: true },
+            { key: 'climbLength', label: 'Плющ: длина роста', aliases: ['длина плюща', 'climb'], min: 0.3, max: 6.5, step: 0.1, decimals: 1 },
+            { key: 'branchiness', label: 'Плющ: ветвистость', aliases: ['ветки плюща'], min: 0, max: 1, step: 0.05, decimals: 0, displayScale: 100, suffix: '%' },
+            { key: 'droop', label: 'Плющ: свисание плетей', aliases: ['свисание', 'droop'], min: 0, max: 1.5, step: 0.05, decimals: 2 },
+            { key: 'leafDensity', label: 'Плющ: густота листвы', aliases: ['листья плюща'], min: 0.2, max: 2.5, step: 0.05, decimals: 0, displayScale: 100, suffix: '%' },
+            { key: 'leafSize', label: 'Плющ: размер листьев', aliases: ['leaf size'], min: 0.05, max: 0.32, step: 0.01, decimals: 2 },
+            { key: 'flowerDensity', label: 'Плющ: цветки', aliases: ['цветы плюща'], min: 0, max: 1, step: 0.05, decimals: 0, displayScale: 100, suffix: '%' },
+            { key: 'seed', label: 'Плющ: сид', aliases: ['ivy seed'], min: 1, max: 999999, step: 1, decimals: 0, roundInt: true },
+          ];
+          for (const f of ivyEntries) {
+            const curVal = Number(ep[f.key] ?? baseI[f.key]);
+            const defVal = Number(baseI[f.key]);
+            entries.push({
+              id: `element.ivy_scatter.${String(f.key)}`,
               label: f.label,
               aliases: f.aliases,
               group: 'Элемент',
@@ -2420,64 +2464,71 @@ export const ParamSearchResults: React.FC<ParamSearchResultsProps> = React.memo(
       applyElementOverride,
     ]);
 
-    const results = useMemo(() => searchParameters(query, allParams), [query, allParams]);
+    const gateCtx = useMemo<ParameterGateContext>(() => {
+      const hasPbr = Boolean(
+        matContext?.activeLayers.pbrLayer.enabled &&
+          matContext?.activeLayers.pbrLayer.texture?.url,
+      );
+      return {
+        hasPbrTexture: hasPbr,
+        painterlyLighting: studioState?.lighting.painterlyLighting ?? 0,
+        elementType: selectedElement?.type,
+      };
+    }, [matContext, studioState?.lighting.painterlyLighting, selectedElement?.type]);
+
+    const results = useMemo(
+      () => searchParameters(query, allParams, gateCtx),
+      [query, allParams, gateCtx],
+    );
 
     if (!matContext) {
-      return <div className="p-4 text-[12px] text-[#686c77]">Загрузка параметров...</div>;
+      return <div className="p-4 text-[13px] text-[#9aa3b2]">Загрузка параметров...</div>;
     }
 
     return (
       <div className="flex flex-col min-h-full">
-        {/* Active Material Target Context Badge */}
-        <div className="px-3 py-2 border-b border-white/[0.08] bg-[#141720]/80 flex items-center justify-between gap-2 sticky top-0 z-10 backdrop-blur-sm">
-          <div className="flex items-center gap-1.5 min-w-0">
+        {/* Active Material Target Context Row */}
+        <div className="px-4 py-2.5 border-b border-white/[0.08] bg-[#181b21] flex items-center justify-between gap-2 sticky top-0 z-10">
+          <div className="flex items-center gap-2 min-w-0">
             <Layers
-              className={`w-3.5 h-3.5 shrink-0 ${
-                matContext.scope === 'scene' ? 'text-[#fbbf24]' : 'text-[#5b8ef0]'
-              }`}
+              className="w-4 h-4 shrink-0 text-[#4d88ff]"
               strokeWidth={1.7}
             />
-            <span
-              className={`text-[11px] font-medium truncate ${
-                matContext.scope === 'scene' ? 'text-[#fbbf24]' : 'text-[#dce4f5]'
-              }`}
-            >
+            <span className="text-[13px] font-medium truncate text-[#f3f5f8]">
               {matContext.badgeText}
             </span>
           </div>
-          <span className="text-[10px] font-mono tabular-nums text-[#686c77] shrink-0">
+          <span className="text-[13px] tabular-nums text-[#9aa3b2] shrink-0">
             {results.length}
           </span>
         </div>
 
         {results.length === 0 ? (
-          <div className="p-6 text-center space-y-2">
-            <SlidersHorizontal className="w-6 h-6 mx-auto text-[#4c505c]" strokeWidth={1.4} />
-            <div className="text-[12px] text-[#9ea2ad]">
+          <div className="p-6 text-center space-y-2.5">
+            <SlidersHorizontal className="w-6 h-6 mx-auto text-[#9aa3b2]" strokeWidth={1.4} />
+            <div className="text-[13px] text-[#9aa3b2]">
               Параметры по запросу «{query.trim()}» не найдены
             </div>
             <button
               type="button"
               onClick={onClear}
-              className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md bg-[#1d1f25] hover:bg-[#262932] border border-white/[0.08] text-[11px] text-[#c5c9d4] cursor-pointer"
+              className="inline-flex items-center gap-1 h-8 px-3 rounded-md bg-[#1f232b] hover:bg-[#272c36] border border-white/[0.08] text-[13px] text-[#f3f5f8] cursor-pointer"
             >
               Вернуться к вкладке
             </button>
           </div>
         ) : (
-          <div className="divide-y divide-white/[0.06]">
+          <div className="divide-y divide-white/[0.08]">
             {results.map(({ item, indices }) => {
               const ctrl = item.control;
               return (
-                <div key={item.id} className="px-3 py-2.5 space-y-1.5 hover:bg-white/[0.015]">
+                <div key={item.id} className="px-4 py-3 space-y-2 hover:bg-[#1f232b]/35 transition-colors duration-150">
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-1.5 min-w-0">
-                      <span
-                        className={`px-1.5 py-0.5 rounded text-[9.5px] font-medium shrink-0 ${GROUP_TAG_STYLES[item.group]}`}
-                      >
-                        {item.group}
+                      <span className="text-[13px] text-[#9aa3b2] shrink-0">
+                        {item.group} ·
                       </span>
-                      <span className="text-[11.5px] text-[#e4e6ec] truncate">
+                      <span className="text-[13px] font-medium text-[#f3f5f8] truncate">
                         <HighlightedLabel text={item.label} indices={indices} />
                       </span>
                     </div>
@@ -2597,7 +2648,7 @@ export const ParamSearchResults: React.FC<ParamSearchResultsProps> = React.memo(
                   {ctrl.kind === 'select' && (
                     ctrl.options.length <= 4 ? (
                       <div
-                        className="grid gap-1 p-0.5 rounded-lg bg-[#111215] border border-white/[0.08]"
+                        className="grid gap-1 p-0.5 rounded-lg bg-[#111317] border border-white/[0.08]"
                         style={{ gridTemplateColumns: `repeat(${ctrl.options.length}, minmax(0, 1fr))` }}
                       >
                         {ctrl.options.map((opt) => {
@@ -2607,10 +2658,10 @@ export const ParamSearchResults: React.FC<ParamSearchResultsProps> = React.memo(
                               key={opt.value}
                               type="button"
                               onClick={() => ctrl.onChange(opt.value)}
-                              className={`h-6 px-1 rounded-md text-[10.5px] font-medium truncate transition-colors cursor-pointer ${
+                              className={`h-6 px-1 rounded-md text-[13px] font-medium truncate transition-colors cursor-pointer ${
                                 active
-                                  ? 'bg-[#262932] text-[#f2f3f5]'
-                                  : 'text-[#9ea2ad] hover:text-[#f2f3f5]'
+                                  ? 'bg-[#272c36] text-[#f3f5f8]'
+                                  : 'text-[#9aa3b2] hover:text-[#f3f5f8]'
                               }`}
                             >
                               {opt.label}
@@ -2623,10 +2674,10 @@ export const ParamSearchResults: React.FC<ParamSearchResultsProps> = React.memo(
                         value={ctrl.value}
                         onChange={(e) => ctrl.onChange(e.target.value)}
                         aria-label={item.label}
-                        className="w-full h-7 px-2 rounded-md bg-[#111215] border border-white/[0.08] text-[11.5px] text-[#f2f3f5] outline-none focus:border-[#5b8ef0]"
+                        className="w-full h-7 px-2 rounded-md bg-[#111317] border border-white/[0.08] text-[13px] text-[#f3f5f8] outline-none focus:border-[#4d88ff]"
                       >
                         {ctrl.options.map((opt) => (
-                          <option key={opt.value} value={opt.value} className="bg-[#16171b]">
+                          <option key={opt.value} value={opt.value} className="bg-[#181b21]">
                             {opt.label}
                           </option>
                         ))}

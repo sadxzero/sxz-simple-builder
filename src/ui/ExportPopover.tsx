@@ -76,7 +76,7 @@ const ExportPopoverContent: React.FC = () => {
   }, [setOpen]);
 
   const isCameraUnlocked = !cameraLocked;
-  const presetLabel = cameraPreset === 'isometric' ? 'Изо 30°' : '25°/50°';
+  const presetLabel = cameraPreset === 'isometric' ? '30°/30°' : '25°/50°';
   const filename = `${slug}_${resolution}_d${detailLevel}.png`;
 
   const handleExport = async () => {
@@ -128,29 +128,29 @@ const ExportPopoverContent: React.FC = () => {
   return (
     <div
       ref={panelRef}
-      className="studio-popover absolute top-full right-0 mt-1.5 z-50 w-[320px] rounded-xl bg-[#16171b] border border-white/[0.10] shadow-xl shadow-black/60 divide-y divide-white/[0.08] text-[#f2f3f5] select-none overflow-hidden"
+      className="studio-popover absolute top-full right-0 mt-1.5 z-50 w-[336px] rounded-xl bg-[#181b21] border border-white/[0.10] shadow-xl shadow-black/60 divide-y divide-white/[0.08] text-[#f3f5f8] select-none overflow-hidden"
     >
       {/* Header */}
-      <div className="px-3.5 py-2.5 flex items-center justify-between gap-2">
+      <div className="px-4 py-3 flex items-center justify-between gap-2">
         <div className="min-w-0">
-          <h3 className="text-[13px] font-medium text-[#f2f3f5]">Экспорт 1:1 PNG</h3>
-          <p className="text-[11px] font-mono text-[#686c77] truncate mt-0.5">{filename}</p>
+          <h3 className="text-[15px] font-semibold text-[#f3f5f8]">Экспорт 1:1 PNG</h3>
+          <p className="text-[13px] tabular-nums text-[#9aa3b2] truncate mt-0.5">{filename}</p>
         </div>
         <button
           type="button"
           onClick={() => setOpen(false)}
-          className="h-6 w-6 rounded-md flex items-center justify-center text-[#9ea2ad] hover:text-[#f2f3f5] hover:bg-white/[0.06] transition-colors cursor-pointer"
+          className="h-7 w-7 rounded-md flex items-center justify-center text-[#9aa3b2] hover:text-[#f3f5f8] hover:bg-[#1f232b] transition-colors duration-150 cursor-pointer"
           aria-label="Закрыть окно экспорта"
         >
-          <X className="w-4 h-4" strokeWidth={1.5} />
+          <X className="w-4 h-4" strokeWidth={1.6} />
         </button>
       </div>
 
       {/* Resolution & Framing */}
-      <div className="p-3.5 space-y-3">
+      <div className="p-4 space-y-3">
         <div className="space-y-1.5">
-          <div className="flex items-center justify-between text-[11px]">
-            <span className="text-[#9ea2ad]">Разрешение</span>
+          <div className="flex items-center justify-between text-[13px]">
+            <span className="text-[#9aa3b2]">Разрешение</span>
             <ParamResetButton
               modified={isParamModified(resolution, DEFAULT_EXPORT_OPTIONS.resolution, 0.5)}
               onReset={() => resetExportOption('resolution')}
@@ -159,7 +159,7 @@ const ExportPopoverContent: React.FC = () => {
               paramId="export.resolution"
             />
           </div>
-          <div className="grid grid-cols-3 gap-1 p-0.5 rounded-lg bg-[#111215] border border-white/[0.08]">
+          <div className="grid grid-cols-3 gap-1 p-0.5 rounded-lg bg-[#111317] border border-white/[0.08]">
             {RESOLUTIONS.map((res) => {
               const active = resolution === res;
               return (
@@ -167,10 +167,10 @@ const ExportPopoverContent: React.FC = () => {
                   key={res}
                   type="button"
                   onClick={() => updateExportOptions({ resolution: res })}
-                  className={`h-7 rounded-md text-[11px] font-mono tabular-nums font-medium transition-colors cursor-pointer ${
+                  className={`h-7 rounded-md text-[13px] tabular-nums font-medium transition-colors duration-150 cursor-pointer ${
                     active
-                      ? 'bg-[#262932] text-[#f2f3f5]'
-                      : 'text-[#9ea2ad] hover:text-[#f2f3f5]'
+                      ? 'bg-[#272c36] text-[#f3f5f8]'
+                      : 'text-[#9aa3b2] hover:text-[#f3f5f8]'
                   }`}
                 >
                   {res}×{res}
@@ -181,8 +181,8 @@ const ExportPopoverContent: React.FC = () => {
         </div>
 
         <div className="space-y-2">
-          <div className="flex items-center justify-between text-[11px]">
-            <span className="text-[#9ea2ad]">Кадрирование</span>
+          <div className="flex items-center justify-between text-[13px]">
+            <span className="text-[#9aa3b2]">Кадрирование</span>
             <ParamResetButton
               modified={isParamModified(framing, DEFAULT_EXPORT_OPTIONS.framing)}
               onReset={() => resetExportOption('framing')}
@@ -191,14 +191,14 @@ const ExportPopoverContent: React.FC = () => {
               paramId="export.framing"
             />
           </div>
-          <div className="grid grid-cols-2 gap-1 p-0.5 rounded-lg bg-[#111215] border border-white/[0.08]">
+          <div className="grid grid-cols-2 gap-1 p-0.5 rounded-lg bg-[#111317] border border-white/[0.08]">
             <button
               type="button"
               onClick={() => updateExportOptions({ framing: 'autofit' })}
-              className={`h-7 rounded-md text-[11px] font-medium transition-colors cursor-pointer ${
+              className={`h-7 rounded-md text-[13px] font-medium transition-colors duration-150 cursor-pointer ${
                 framing === 'autofit'
-                  ? 'bg-[#262932] text-[#f2f3f5]'
-                  : 'text-[#9ea2ad] hover:text-[#f2f3f5]'
+                  ? 'bg-[#272c36] text-[#f3f5f8]'
+                  : 'text-[#9aa3b2] hover:text-[#f3f5f8]'
               }`}
             >
               Авто-вписать 1:1
@@ -206,10 +206,10 @@ const ExportPopoverContent: React.FC = () => {
             <button
               type="button"
               onClick={() => updateExportOptions({ framing: 'viewport' })}
-              className={`h-7 rounded-md text-[11px] font-medium transition-colors cursor-pointer ${
+              className={`h-7 rounded-md text-[13px] font-medium transition-colors duration-150 cursor-pointer ${
                 framing === 'viewport'
-                  ? 'bg-[#262932] text-[#f2f3f5]'
-                  : 'text-[#9ea2ad] hover:text-[#f2f3f5]'
+                  ? 'bg-[#272c36] text-[#f3f5f8]'
+                  : 'text-[#9aa3b2] hover:text-[#f3f5f8]'
               }`}
             >
               Текущий кадр
@@ -218,8 +218,8 @@ const ExportPopoverContent: React.FC = () => {
 
           {framing === 'autofit' && (
             <div className="space-y-1.5 pt-0.5">
-              <div className="flex items-center justify-between text-[11px]">
-                <span className="text-[#9ea2ad]">Поля вокруг здания</span>
+              <div className="flex items-center justify-between text-[13px]">
+                <span className="text-[#9aa3b2]">Поля вокруг здания</span>
                 <div className="flex items-center gap-0.5">
                   <EditableNumber
                     value={marginPct}
@@ -230,7 +230,7 @@ const ExportPopoverContent: React.FC = () => {
                     suffix="%"
                     onChange={(v) => updateExportOptions({ marginRatio: v / 100 })}
                     ariaLabel="Поля вокруг здания"
-                    widthClass="w-11"
+                    widthClass="w-12"
                   />
                   <ParamResetButton
                     modified={isParamModified(marginRatio, DEFAULT_EXPORT_OPTIONS.marginRatio, 0.004)}
@@ -259,11 +259,11 @@ const ExportPopoverContent: React.FC = () => {
       </div>
 
       {/* Options */}
-      <div className="p-3.5 space-y-2.5">
+      <div className="p-4 space-y-3">
         <label className="flex items-center justify-between gap-3 cursor-pointer">
           <div>
-            <div className="text-[12px] text-[#f2f3f5]">Тень на прозрачном фоне</div>
-            <div className="text-[11px] text-[#686c77]">Мягкая падающая тень в альфа-канале</div>
+            <div className="text-[14px] text-[#f3f5f8]">Тень на прозрачном фоне</div>
+            <div className="text-[13px] text-[#9aa3b2]">Мягкая падающая тень в альфа-канале</div>
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
             <ParamResetButton
@@ -287,10 +287,10 @@ const ExportPopoverContent: React.FC = () => {
 
         <label className="flex items-center justify-between gap-3 cursor-pointer">
           <div>
-            <div className="text-[12px] text-[#f2f3f5]">
-              Принудительно ракурс <span className="font-mono">{presetLabel}</span>
+            <div className="text-[14px] text-[#f3f5f8]">
+              Фиксированный ракурс <span className="tabular-nums">{presetLabel}</span>
             </div>
-            <div className="text-[11px] text-[#686c77]">Точный угол камеры при рендере</div>
+            <div className="text-[13px] text-[#9aa3b2]">Точный угол камеры при рендере</div>
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
             <ParamResetButton
@@ -299,7 +299,7 @@ const ExportPopoverContent: React.FC = () => {
                 DEFAULT_EXPORT_OPTIONS.enforceLockedAngle,
               )}
               onReset={() => resetExportOption('enforceLockedAngle')}
-              label="Принудительно ракурс"
+              label="Фиксированный ракурс"
               defaultLabel="Вкл"
               paramId="export.enforceLockedAngle"
             />
@@ -313,16 +313,16 @@ const ExportPopoverContent: React.FC = () => {
         </label>
 
         {isCameraUnlocked && !enforceLockedAngle && (
-          <div className="flex items-start gap-2 pt-1 text-[11px] text-[#d89b44]">
-            <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" strokeWidth={1.6} />
-            <span>Камера разблокирована — PNG сохранится под текущим углом</span>
+          <div className="flex items-start gap-2 pt-1 text-[13px] text-[#e5a93c]">
+            <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" strokeWidth={1.6} />
+            <span>Камера разблокирована. PNG сохранится под текущим углом</span>
           </div>
         )}
 
         {!portableMode && bridgeConnected && (
           <label className="flex items-center justify-between gap-3 pt-1 cursor-pointer">
-            <span className="flex items-center gap-1.5 text-[12px] text-[#9ea2ad]">
-              <HardDriveDownload className="w-3.5 h-3.5 text-[#686c77]" strokeWidth={1.5} />
+            <span className="flex items-center gap-1.5 text-[13px] text-[#9aa3b2]">
+              <HardDriveDownload className="w-4 h-4 text-[#9aa3b2]" strokeWidth={1.5} />
               <span>Дублировать в папку exports/</span>
             </span>
             <div className="flex items-center gap-1.5 shrink-0">
@@ -346,20 +346,20 @@ const ExportPopoverContent: React.FC = () => {
 
       {/* VFX Animation Frame Selector (shown when scene has animated VFX) */}
       {hasVfxElements && (
-        <div className="p-3.5">
+        <div className="p-4">
           <VfxPlaybackControls compact />
         </div>
       )}
 
       {/* Primary Action & Last Preview */}
-      <div className="p-3.5 space-y-2.5">
+      <div className="p-4 space-y-2.5">
         <button
           type="button"
           disabled={exporting || !hasBlueprint}
           onClick={handleExport}
-          className="w-full h-9 rounded-lg flex items-center justify-center gap-2 text-[12px] font-medium bg-[#f2f3f5] hover:bg-white text-[#111214] transition-colors disabled:opacity-40 cursor-pointer"
+          className="w-full h-9 rounded-lg flex items-center justify-center gap-2 text-[14px] font-medium bg-[#4d88ff] hover:bg-[#3c78f2] text-white transition-colors duration-150 disabled:opacity-40 cursor-pointer"
         >
-          <Download className="w-4 h-4" strokeWidth={1.7} />
+          <Download className="w-4 h-4" strokeWidth={1.8} />
           <span>
             {exporting ? 'Рендеринг...' : `Скачать PNG (${resolution}×${resolution})`}
           </span>
@@ -375,8 +375,8 @@ const ExportPopoverContent: React.FC = () => {
               />
             </div>
             <div className="min-w-0">
-              <div className="text-[12px] text-[#f2f3f5]">Последний экспорт готов</div>
-              <div className="text-[11px] text-[#686c77]">Прозрачный альфа-канал</div>
+              <div className="text-[13px] font-medium text-[#f3f5f8]">Последний экспорт готов</div>
+              <div className="text-[13px] text-[#9aa3b2]">Прозрачный альфа-канал</div>
             </div>
           </div>
         )}

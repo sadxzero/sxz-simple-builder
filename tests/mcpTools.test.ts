@@ -47,7 +47,8 @@ describe('MCP Tool Handlers (offline disk + bridge resilience)', () => {
     expect(schema.generators).toContain('polygon_mesh');
     expect(schema.generators).toContain('loft_mesh');
     expect(schema.generators).toContain('foliage_scatter');
-    expect(schema.generators).toHaveLength(37);
+    expect(schema.generators).toContain('ivy_scatter');
+    expect(schema.generators).toHaveLength(38);
     expect(Object.keys(schema.generatorParams).sort()).toEqual([...GENERATOR_TYPES].sort());
     for (const gen of GENERATOR_TYPES) {
       expect(typeof schema.generatorParams[gen]).toBe('string');
@@ -487,6 +488,7 @@ describe('MCP Tool Handlers (offline disk + bridge resilience)', () => {
         'manage_groups',
         'patch_elements',
         'scatter_foliage',
+        'scatter_ivy',
         'set_material_layers',
         'set_studio_params',
       ]);

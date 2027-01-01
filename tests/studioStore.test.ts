@@ -1251,4 +1251,191 @@ describe('StudioStore undo/redo and non-destructive editing', () => {
     store.getState().deleteSelection();
     expect(store.getState().hoveredElementId).toBeNull();
   });
+
+  it('prevents stale uncached loadBuilding fetches from clobbering rapid A -> B -> A switches (R4 race fix)', async () => {
+    const bpA = BuildingBlueprintSchema.parse({
+      slug: 'alpha-a',
+      name: 'Alpha A',
+      footprint: { width: 4, depth: 4 },
+      elements: [{ id: 'a1', name: 'A1', type: 'facade_wall', position: [0, 0, 0] }],
+    });
+    const bpB = BuildingBlueprintSchema.parse({
+      slug: 'beta-b',
+      name: 'Beta B',
+      footprint: { width: 6, depth: 6 },
+      elements: [{ id: 'b1', name: 'B1', type: 'facade_wall', position: [0, 0, 0] }],
+    });
+    const bpC = BuildingBlueprintSchema.parse({
+      slug: 'gamma-c',
+      name: 'Gamma C',
+      footprint: { width: 5, depth: 5 },
+      elements: [{ id: 'c1', name: 'C1', type: 'facade_wall', position: [0, 0, 0] }],
+    });
+
+    const origFetch = globalThis.fetch;
+    const origWebSocket = globalThis.WebSocket;
+    const origWindow = (globalThis as Record<string, unknown>).window;
+
+    const sentWsMessages: Array<Record<string, unknown>> = [];
+    const fetchedUrls: string[] = [];
+
+    class MockWebSocket {
+      static OPEN = 1;
+      static CONNECTING = 0;
+      readyState = 1;
+      onopen: (() => void) | null = null;
+      onmessage: ((e: { data: string }) => void) | null = null;
+      onclose: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      send(raw: string) {
+        try {
+          sentWsMessages.push(JSON.parse(raw) as Record<string, unknown>);
+        } catch {
+          // ignore
+        }
+      }
+      close() {}
+      constructor(_url: string) {
+        queueMicrotask(() => this.onopen?.());
+      }
+    }
+
+    interface DeferredFetch {
+      signal?: AbortSignal | null;
+      resolve: (res: Response) => void;
+      reject: (err: unknown) => void;
+    }
+    const pendingBetaFetches: DeferredFetch[] = [];
+    const pendingGammaFetches: DeferredFetch[] = [];
+
+    (globalThis as unknown as { WebSocket: typeof MockWebSocket }).WebSocket = MockWebSocket;
+    (globalThis as Record<string, unknown>).window = {
+      location: { protocol: 'http:', host: '127.0.0.1:4174' },
+      localStorage: { getItem: () => null, setItem: () => {} },
+    };
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      fetchedUrls.push(url);
+      if (url === '/api/bootstrap') {
+        return new Response(
+          JSON.stringify({
+            status: { ok: true, connectedClients: 1, activeSlug: 'alpha-a', bridgeUrl: '', mcpCommand: '' },
+            buildings: [
+              { slug: 'alpha-a', name: bpA.name, footprint: bpA.footprint, elementCount: 1 },
+              { slug: 'beta-b', name: bpB.name, footprint: bpB.footprint, elementCount: 1 },
+              { slug: 'gamma-c', name: bpC.name, footprint: bpC.footprint, elementCount: 1 },
+            ],
+            activeBuilding: { blueprint: bpA, studioState: null, textures: [], assets: [], referenceUrl: null },
+          }),
+          { status: 200 },
+        );
+      }
+      if (url === '/api/buildings/alpha-a') {
+        return new Response(
+          JSON.stringify({ blueprint: bpA, studioState: null, textures: [], assets: [], referenceUrl: null }),
+          { status: 200 },
+        );
+      }
+      if (url === '/api/buildings/beta-b') {
+        return new Promise<Response>((resolve, reject) => {
+          pendingBetaFetches.push({ signal: init?.signal, resolve, reject });
+        });
+      }
+      if (url === '/api/buildings/gamma-c') {
+        return new Promise<Response>((resolve, reject) => {
+          pendingGammaFetches.push({ signal: init?.signal, resolve, reject });
+        });
+      }
+      return new Response('{}', { status: 404 });
+    }) as typeof fetch;
+
+    const store = createStudioStore();
+    try {
+      await store.getState().initBridge();
+      // Wait for MockWebSocket onopen microtask so sendWs is live
+      await Promise.resolve();
+      expect(store.getState().activeSlug).toBe('alpha-a');
+      expect(store.getState().blueprint?.slug).toBe('alpha-a');
+
+      sentWsMessages.length = 0;
+      fetchedUrls.length = 0;
+
+      // 1. Start uncached B load (hangs on deferred fetch)
+      const loadBPromise = store.getState().loadBuilding('beta-b');
+      expect(pendingBetaFetches).toHaveLength(1);
+      expect(pendingBetaFetches[0].signal?.aborted).toBe(false);
+      expect(store.getState().isLoading).toBe(true);
+
+      // 2. Rapidly switch back to cached A before B resolves
+      const okA = await store.getState().loadBuilding('alpha-a');
+      expect(okA).toBe(true);
+      expect(fetchedUrls).not.toContain('/api/buildings/alpha-a');
+      expect(pendingBetaFetches[0].signal?.aborted).toBe(true);
+      expect(store.getState().activeSlug).toBe('alpha-a');
+      expect(store.getState().blueprint?.slug).toBe('alpha-a');
+      expect(store.getState().isLoading).toBe(false);
+      expect(store.getState().errorMessage).toBeNull();
+
+      // 3. Stale B fetch finally resolves with valid 200 payload — must NOT clobber A
+      pendingBetaFetches[0].resolve(
+        new Response(
+          JSON.stringify({ blueprint: bpB, studioState: null, textures: [], assets: [], referenceUrl: null }),
+          { status: 200 },
+        ),
+      );
+      const okB = await loadBPromise;
+      expect(okB).toBe(false);
+      expect(store.getState().activeSlug).toBe('alpha-a');
+      expect(store.getState().blueprint?.slug).toBe('alpha-a');
+      expect(store.getState().isLoading).toBe(false);
+      expect(store.getState().errorMessage).toBeNull();
+      expect(store.getState().toasts.filter((t) => t.kind === 'error')).toHaveLength(0);
+      expect(
+        sentWsMessages.filter((m) => m.type === 'active_building').map((m) => m.slug),
+      ).toEqual(['alpha-a']);
+
+      // 4. Rapid A -> B -> A where delayed B rejects with AbortError after abort
+      sentWsMessages.length = 0;
+      const loadBAbortPromise = store.getState().loadBuilding('beta-b');
+      expect(pendingBetaFetches).toHaveLength(2);
+      const okA2 = await store.getState().loadBuilding('alpha-a');
+      expect(okA2).toBe(true);
+      expect(pendingBetaFetches[1].signal?.aborted).toBe(true);
+
+      const abortErr = Object.assign(new Error('The operation was aborted.'), { name: 'AbortError' });
+      pendingBetaFetches[1].reject(abortErr);
+      const okB2 = await loadBAbortPromise;
+      expect(okB2).toBe(false);
+      expect(store.getState().activeSlug).toBe('alpha-a');
+      expect(store.getState().blueprint?.slug).toBe('alpha-a');
+      expect(store.getState().isLoading).toBe(false);
+      expect(store.getState().errorMessage).toBeNull();
+      expect(store.getState().toasts.filter((t) => t.kind === 'error')).toHaveLength(0);
+      expect(
+        sentWsMessages.filter((m) => m.type === 'active_building').map((m) => m.slug),
+      ).toEqual(['alpha-a']);
+
+      // 5. Superseded fetch rejecting with a non-AbortError also returns false quietly without error toast
+      sentWsMessages.length = 0;
+      const loadCPromise = store.getState().loadBuilding('gamma-c');
+      expect(pendingGammaFetches).toHaveLength(1);
+      await store.getState().loadBuilding('alpha-a');
+      pendingGammaFetches[0].reject(new Error('Network failure after switch'));
+      const okC = await loadCPromise;
+      expect(okC).toBe(false);
+      expect(store.getState().activeSlug).toBe('alpha-a');
+      expect(store.getState().blueprint?.slug).toBe('alpha-a');
+      expect(store.getState().isLoading).toBe(false);
+      expect(store.getState().errorMessage).toBeNull();
+      expect(store.getState().toasts.filter((t) => t.kind === 'error')).toHaveLength(0);
+      expect(
+        sentWsMessages.filter((m) => m.type === 'active_building').map((m) => m.slug),
+      ).toEqual(['alpha-a']);
+    } finally {
+      store.getState().disposeBridge();
+      globalThis.fetch = origFetch;
+      (globalThis as unknown as { WebSocket: typeof WebSocket }).WebSocket = origWebSocket;
+      (globalThis as Record<string, unknown>).window = origWindow;
+    }
+  });
 });

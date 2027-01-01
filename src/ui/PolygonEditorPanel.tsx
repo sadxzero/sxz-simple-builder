@@ -7,6 +7,7 @@ import {
   Pentagon,
   Plus,
   RotateCcw,
+  Shuffle,
   Trash2,
   X,
 } from 'lucide-react';
@@ -679,37 +680,37 @@ export const PolygonEditorPanel: React.FC = () => {
       data-studio-modal="true"
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 backdrop-blur-[2px] p-4"
     >
-      <div className="w-[364px] max-h-[92vh] overflow-y-auto rounded-xl bg-[#16171b] border border-white/[0.12] shadow-2xl shadow-black/70 text-[#f2f3f5]">
+      <div className="w-[388px] max-h-[92vh] overflow-y-auto rounded-xl bg-[#181b21] border border-white/[0.12] shadow-2xl shadow-black/70 text-[#f3f5f8]">
         {/* Header */}
-        <div className="flex items-center justify-between px-3.5 py-2.5 border-b border-white/[0.08]">
+        <div className="flex items-center justify-between px-4 py-3 border-b border-white/[0.08]">
           <div className="flex items-center gap-2">
             {mode === 'polyhedron' ? (
-              <Box className="w-4 h-4 text-[#fbbf24]" strokeWidth={1.6} />
+              <Box className="w-4 h-4 text-[#e5a93c]" strokeWidth={1.6} />
             ) : (
-              <Pentagon className="w-4 h-4 text-[#5b8ef0]" strokeWidth={1.6} />
+              <Pentagon className="w-4 h-4 text-[#4d88ff]" strokeWidth={1.6} />
             )}
-            <span className="text-[13px] font-medium">Сборка полигона</span>
+            <span className="text-[15px] font-semibold">Сборка полигона</span>
           </div>
           <button
             type="button"
             onClick={() => setOpen(false)}
-            className="h-6 w-6 rounded-md flex items-center justify-center text-[#9ea2ad] hover:text-[#f2f3f5] hover:bg-white/[0.06] cursor-pointer"
+            className="h-7 w-7 rounded-md flex items-center justify-center text-[#9aa3b2] hover:text-[#f3f5f8] hover:bg-[#1f232b] cursor-pointer"
             aria-label="Закрыть конструктор полигона"
           >
             <X className="w-4 h-4" strokeWidth={1.6} />
           </button>
         </div>
 
-        <div className="p-3.5 space-y-3">
+        <div className="p-4 space-y-3.5">
           {/* 2-Tab Mode Switcher */}
-          <div className="grid grid-cols-2 gap-1 p-0.5 rounded-lg bg-[#111215] border border-white/[0.08]">
+          <div className="grid grid-cols-2 gap-1 p-0.5 rounded-lg bg-[#111317] border border-white/[0.08]">
             <button
               type="button"
               onClick={() => setMode('contour')}
-              className={`h-7 rounded-md text-[11.5px] font-medium flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+              className={`h-8 rounded-md text-[13px] font-medium flex items-center justify-center gap-1.5 transition-colors duration-150 cursor-pointer ${
                 mode === 'contour'
-                  ? 'bg-[#262932] text-[#f2f3f5] shadow-sm'
-                  : 'text-[#8e93a0] hover:text-[#d5d8e0]'
+                  ? 'bg-[#272c36] text-[#f3f5f8]'
+                  : 'text-[#9aa3b2] hover:text-[#f3f5f8]'
               }`}
             >
               <Pentagon className="w-3.5 h-3.5" strokeWidth={1.6} />
@@ -718,10 +719,10 @@ export const PolygonEditorPanel: React.FC = () => {
             <button
               type="button"
               onClick={() => setMode('polyhedron')}
-              className={`h-7 rounded-md text-[11.5px] font-medium flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+              className={`h-8 rounded-md text-[13px] font-medium flex items-center justify-center gap-1.5 transition-colors duration-150 cursor-pointer ${
                 mode === 'polyhedron'
-                  ? 'bg-[#262932] text-[#f2f3f5] shadow-sm'
-                  : 'text-[#8e93a0] hover:text-[#d5d8e0]'
+                  ? 'bg-[#272c36] text-[#f3f5f8]'
+                  : 'text-[#9aa3b2] hover:text-[#f3f5f8]'
               }`}
             >
               <Box className="w-3.5 h-3.5" strokeWidth={1.6} />
@@ -732,50 +733,50 @@ export const PolygonEditorPanel: React.FC = () => {
           {mode === 'contour' ? (
             <>
               {/* Preset shapes & tools */}
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between text-[11px] text-[#9ea2ad]">
+              <div className="space-y-2">
+                <div className="flex items-center justify-between text-[13px] text-[#9aa3b2]">
                   <span>Заготовки контура</span>
                   <div className="flex items-center gap-1">
                     {drawingFromScratch && points.length >= 3 && (
                       <button
                         type="button"
                         onClick={() => setDrawingFromScratch(false)}
-                        className="flex items-center gap-1 h-5 px-1.5 rounded text-[10px] border bg-[#fbbf24]/15 border-[#fbbf24]/45 text-[#fde68a] hover:bg-[#fbbf24]/25 transition-colors cursor-pointer"
+                        className="flex items-center gap-1 h-6 px-2 rounded text-[13px] border bg-[#e5a93c]/15 border-[#e5a93c]/45 text-[#f6d98e] hover:bg-[#e5a93c]/25 transition-colors duration-150 cursor-pointer"
                         title="Замкнуть контур и перейти к вставке на рёбра"
                       >
-                        <Check className="w-3 h-3" strokeWidth={1.8} />
+                        <Check className="w-3.5 h-3.5" strokeWidth={1.8} />
                         <span>Замкнуть</span>
                       </button>
                     )}
                     <button
                       type="button"
                       onClick={handleStartFromScratch}
-                      className={`flex items-center gap-1 h-5 px-1.5 rounded text-[10px] border transition-colors cursor-pointer ${
+                      className={`flex items-center gap-1 h-6 px-2 rounded text-[13px] border transition-colors duration-150 cursor-pointer ${
                         drawingFromScratch
-                          ? 'bg-[#5b8ef0]/15 border-[#5b8ef0]/40 text-[#a6c4fa]'
-                          : 'bg-[#111215] border-white/[0.08] text-[#9ea2ad] hover:text-[#f2f3f5] hover:bg-[#1d1f25]'
+                          ? 'bg-[#4d88ff]/15 border-[#4d88ff]/40 text-[#9fc1ff]'
+                          : 'bg-[#111317] border-white/[0.08] text-[#9aa3b2] hover:text-[#f3f5f8] hover:bg-[#1f232b]'
                       }`}
                       title="Очистить и нарисовать контур по точкам с нуля"
                     >
-                      <Eraser className="w-3 h-3" strokeWidth={1.5} />
+                      <Eraser className="w-3.5 h-3.5" strokeWidth={1.5} />
                       <span>С нуля</span>
                     </button>
                     <button
                       type="button"
                       onClick={() => setSnapGrid((v) => !v)}
-                      className={`flex items-center gap-1 h-5 px-1.5 rounded text-[10px] border transition-colors cursor-pointer ${
+                      className={`flex items-center gap-1 h-6 px-2 rounded text-[13px] border transition-colors duration-150 cursor-pointer ${
                         snapGrid
-                          ? 'bg-[#5b8ef0]/15 border-[#5b8ef0]/40 text-[#a6c4fa]'
-                          : 'bg-[#111215] border-white/[0.08] text-[#686c77]'
+                          ? 'bg-[#4d88ff]/15 border-[#4d88ff]/40 text-[#9fc1ff]'
+                          : 'bg-[#111317] border-white/[0.08] text-[#9aa3b2]'
                       }`}
                       title="Привязка вершин к сетке 0.1"
                     >
-                      <Grid className="w-3 h-3" strokeWidth={1.5} />
+                      <Grid className="w-3.5 h-3.5" strokeWidth={1.5} />
                       <span>Сетка</span>
                     </button>
                   </div>
                 </div>
-                <div className="grid grid-cols-3 gap-1">
+                <div className="grid grid-cols-3 gap-1 p-0.5 rounded-lg bg-[#111317] border border-white/[0.08]">
                   {POLYGON_PRESETS.map((preset) => (
                     <button
                       key={preset.id}
@@ -785,7 +786,7 @@ export const PolygonEditorPanel: React.FC = () => {
                         setDrawingFromScratch(false);
                         setSelectedIdx(null);
                       }}
-                      className="h-6 px-1.5 rounded-md bg-[#111215] hover:bg-[#262932] border border-white/[0.08] text-[10.5px] text-[#c5c9d4] hover:text-[#f2f3f5] transition-colors truncate cursor-pointer"
+                      className="h-7 px-2 rounded-md hover:bg-[#272c36] text-[13px] text-[#9aa3b2] hover:text-[#f3f5f8] transition-colors duration-150 truncate cursor-pointer"
                     >
                       {preset.label}
                     </button>
@@ -1025,9 +1026,9 @@ export const PolygonEditorPanel: React.FC = () => {
                         <text
                           x={sx + 7}
                           y={sy - 6}
-                          fontSize={9}
-                          fill="rgba(220,228,245,0.65)"
-                          className="pointer-events-none select-none font-mono"
+                          fontSize={11}
+                          fill="rgba(220,228,245,0.75)"
+                          className="pointer-events-none select-none tabular-nums"
                         >
                           {idx + 1}
                         </text>
@@ -1035,24 +1036,24 @@ export const PolygonEditorPanel: React.FC = () => {
                     );
                   })}
                 </svg>
-                <div className="w-full flex items-center justify-between text-[10px] text-[#686c77]">
+                <div className="w-full flex items-center justify-between text-[13px] text-[#9aa3b2]">
                   <span>
                     {drawingFromScratch
                       ? points.length < 3
-                        ? 'Кликайте по холсту: поставьте минимум 3 точки'
+                        ? 'Кликайте по холсту: минимум 3 точки'
                         : 'Клик по V1 или «Замкнуть» завершит контур'
-                      : 'Клик — вставка на ребро · Перетащить · ПКМ — удалить'}
+                      : 'Клик на ребро вставит точку, ПКМ удалит'}
                   </span>
-                  <span className="font-mono text-[#9ea2ad] shrink-0 ml-1">
+                  <span className="tabular-nums text-[#f3f5f8] shrink-0 ml-2">
                     {points.length} верш.
                   </span>
                 </div>
 
                 {selectedIdx !== null && points[selectedIdx] && (
-                  <div className="w-full flex items-center justify-between gap-2 px-2 py-1 rounded-md bg-[#111215] border border-white/[0.08] text-[10.5px]">
-                    <span className="text-[#9ea2ad] font-mono">V{selectedIdx + 1}</span>
+                  <div className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-md bg-[#111317] border border-white/[0.08] text-[13px]">
+                    <span className="text-[#9aa3b2] tabular-nums">V{selectedIdx + 1}</span>
                     <div className="flex items-center gap-2">
-                      <span className="text-[#c97078] font-mono">X</span>
+                      <span className="text-[#e05d5d]">X</span>
                       <EditableNumber
                         value={points[selectedIdx][0]}
                         min={-WORLD_HALF}
@@ -1067,7 +1068,7 @@ export const PolygonEditorPanel: React.FC = () => {
                         ariaLabel="Координата вершины X"
                         widthClass="w-12"
                       />
-                      <span className="text-[#6694d4] font-mono">Z</span>
+                      <span className="text-[#4d88ff]">Z</span>
                       <EditableNumber
                         value={points[selectedIdx][1]}
                         min={-WORLD_HALF}
@@ -1087,17 +1088,17 @@ export const PolygonEditorPanel: React.FC = () => {
                       type="button"
                       disabled={!drawingFromScratch && points.length <= 3}
                       onClick={() => removeVertex(selectedIdx)}
-                      className="h-5 w-5 rounded flex items-center justify-center text-[#9ea2ad] hover:text-[#e06c75] disabled:opacity-30 cursor-pointer"
+                      className="h-6 w-6 rounded flex items-center justify-center text-[#9aa3b2] hover:text-[#e05d5d] disabled:opacity-30 cursor-pointer"
                       title="Удалить вершину"
                     >
-                      <Trash2 className="w-3 h-3" strokeWidth={1.5} />
+                      <Trash2 className="w-3.5 h-3.5" strokeWidth={1.5} />
                     </button>
                   </div>
                 )}
               </div>
 
               {/* Extrusion, taper, slope, bevel, crease controls */}
-              <div className="grid grid-cols-2 gap-x-3 gap-y-2 pt-2 border-t border-white/[0.08]">
+              <div className="grid grid-cols-2 gap-x-3 gap-y-2.5 pt-2.5 border-t border-white/[0.08]">
                 {[
                   {
                     label: 'Высота',
@@ -1170,8 +1171,8 @@ export const PolygonEditorPanel: React.FC = () => {
                   const pct = ((ctrl.value - ctrl.min) / (ctrl.max - ctrl.min)) * 100;
                   return (
                     <div key={ctrl.label} className="space-y-1">
-                      <div className="flex items-center justify-between text-[10.5px]">
-                        <span className="text-[#9ea2ad] truncate">{ctrl.label}</span>
+                      <div className="flex items-center justify-between text-[13px]">
+                        <span className="text-[#9aa3b2] truncate">{ctrl.label}</span>
                         <div className="flex items-center gap-0.5 shrink-0">
                           <EditableNumber
                             value={ctrl.value}
@@ -1182,8 +1183,8 @@ export const PolygonEditorPanel: React.FC = () => {
                             suffix={ctrl.suffix}
                             onChange={ctrl.set}
                             ariaLabel={ctrl.label}
-                            widthClass="w-11"
-                            textClassName="text-[10.5px] text-[#f2f3f5]"
+                            widthClass="w-12"
+                            textClassName="text-[13px] text-[#f3f5f8]"
                           />
                           <ParamResetButton
                             modified={mod}
@@ -1215,16 +1216,16 @@ export const PolygonEditorPanel: React.FC = () => {
           ) : (
             <>
               {/* 3D Polyhedron Presets */}
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between text-[11px] text-[#9ea2ad]">
+              <div className="space-y-2">
+                <div className="flex items-center justify-between text-[13px] text-[#9aa3b2]">
                   <span>Форма многогранника</span>
-                  <span className="text-[10px] font-mono text-[#686c77]">
+                  <span className="tabular-nums text-[#9aa3b2]">
                     {polyPreviewMesh
                       ? `${polyPreviewMesh.vertices.length} верш. · ${polyPreviewMesh.faces.length} гран.`
                       : ''}
                   </span>
                 </div>
-                <div className="grid grid-cols-3 gap-1">
+                <div className="grid grid-cols-3 gap-1 p-0.5 rounded-lg bg-[#111317] border border-white/[0.08]">
                   {POLYHEDRON_PRESETS.map((preset) => {
                     const active = polyPreset === preset.id;
                     return (
@@ -1232,10 +1233,10 @@ export const PolygonEditorPanel: React.FC = () => {
                         key={preset.id}
                         type="button"
                         onClick={() => applyPolyPreset(preset.id)}
-                        className={`h-6 px-1.5 rounded-md border text-[10.5px] transition-colors truncate cursor-pointer ${
+                        className={`h-7 px-2 rounded-md text-[13px] transition-colors duration-150 truncate cursor-pointer ${
                           active
-                            ? 'bg-[#fbbf24]/15 border-[#fbbf24]/50 text-[#fde68a]'
-                            : 'bg-[#111215] hover:bg-[#262932] border-white/[0.08] text-[#c5c9d4] hover:text-[#f2f3f5]'
+                            ? 'bg-[#272c36] text-[#f3f5f8]'
+                            : 'text-[#9aa3b2] hover:text-[#f3f5f8]'
                         }`}
                       >
                         {preset.label}
@@ -1246,7 +1247,7 @@ export const PolygonEditorPanel: React.FC = () => {
               </div>
 
               {/* Interactive 3D Orthographic Shaded SVG Preview */}
-              <div className="flex flex-col items-center gap-1">
+              <div className="flex flex-col items-center gap-1.5">
                 <svg
                   width={PREVIEW_W}
                   height={PREVIEW_H}
@@ -1275,9 +1276,8 @@ export const PolygonEditorPanel: React.FC = () => {
                   onPointerCancel={() => {
                     orbitDragRef.current = null;
                   }}
-                  className="w-full rounded-lg bg-[#101114] border border-white/[0.10] select-none touch-none cursor-grab active:cursor-grabbing"
+                  className="w-full rounded-lg bg-[#111317] border border-white/[0.10] select-none touch-none cursor-grab active:cursor-grabbing"
                 >
-                  {/* Subtle studio floor ellipse */}
                   <ellipse
                     cx={PREVIEW_W * 0.5}
                     cy={PREVIEW_H * 0.84}
@@ -1285,7 +1285,6 @@ export const PolygonEditorPanel: React.FC = () => {
                     ry={16}
                     fill="rgba(0,0,0,0.42)"
                   />
-                  {/* Depth-sorted shaded polyhedron facets */}
                   {projectedPolyFaces.map((face) => (
                     <polygon
                       key={face.key}
@@ -1297,15 +1296,15 @@ export const PolygonEditorPanel: React.FC = () => {
                     />
                   ))}
                 </svg>
-                <div className="w-full flex items-center justify-between text-[10px] text-[#686c77]">
+                <div className="w-full flex items-center justify-between text-[13px] text-[#9aa3b2]">
                   <span>Тяните превью для вращения</span>
                   <button
                     type="button"
                     onClick={() => setPolyFlatBase((v) => !v)}
-                    className={`h-5 px-2 rounded text-[10px] border transition-colors cursor-pointer ${
+                    className={`h-6 px-2.5 rounded text-[13px] border transition-colors duration-150 cursor-pointer ${
                       polyFlatBase
-                        ? 'bg-[#fbbf24]/15 border-[#fbbf24]/45 text-[#fde68a]'
-                        : 'bg-[#111215] border-white/[0.08] text-[#8e93a0]'
+                        ? 'bg-[#272c36] border-[#4d88ff]/45 text-[#f3f5f8]'
+                        : 'bg-[#111317] border-white/[0.08] text-[#9aa3b2]'
                     }`}
                   >
                     Плоское дно: {polyFlatBase ? 'Вкл' : 'Выкл'}
@@ -1314,10 +1313,9 @@ export const PolygonEditorPanel: React.FC = () => {
               </div>
 
               {/* 3D Polyhedron Controls */}
-              <div className="space-y-2 pt-2 border-t border-white/[0.08]">
-                {/* Seed row with dice button */}
-                <div className="flex items-center justify-between text-[10.5px]">
-                  <span className="text-[#9ea2ad]">Сид</span>
+              <div className="space-y-2.5 pt-2.5 border-t border-white/[0.08]">
+                <div className="flex items-center justify-between text-[13px]">
+                  <span className="text-[#9aa3b2]">Сид</span>
                   <div className="flex items-center gap-1">
                     <EditableNumber
                       value={polySeed}
@@ -1328,16 +1326,16 @@ export const PolygonEditorPanel: React.FC = () => {
                       onChange={(v) => setPolySeed(Math.max(1, Math.round(v)))}
                       ariaLabel="Сид"
                       widthClass="w-14"
-                      textClassName="text-[10.5px] text-[#f2f3f5]"
+                      textClassName="text-[13px] text-[#f3f5f8]"
                     />
                     <button
                       type="button"
                       onClick={() => setPolySeed(1 + Math.floor(Math.random() * 9998))}
-                      className="h-5 px-1.5 rounded bg-[#1d1f25] hover:bg-[#2a2d37] border border-white/[0.10] text-[11px] leading-none cursor-pointer"
+                      className="h-6 w-7 rounded bg-[#1f232b] hover:bg-[#272c36] border border-white/[0.10] flex items-center justify-center text-[#9aa3b2] hover:text-[#f3f5f8] transition-colors duration-150 cursor-pointer"
                       title="Случайный сид"
                       aria-label="Случайный сид"
                     >
-                      🎲
+                      <Shuffle className="w-3.5 h-3.5" strokeWidth={1.6} />
                     </button>
                     <ParamResetButton
                       modified={isParamModified(polySeed, activePolyPresetDef.defaults.seed, 0.5)}
@@ -1348,7 +1346,7 @@ export const PolygonEditorPanel: React.FC = () => {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-x-3 gap-y-2">
+                <div className="grid grid-cols-2 gap-x-3 gap-y-2.5">
                   {[
                     {
                       label: 'Неровность граней',
@@ -1432,8 +1430,8 @@ export const PolygonEditorPanel: React.FC = () => {
                     const pct = ((ctrl.value - ctrl.min) / (ctrl.max - ctrl.min)) * 100;
                     return (
                       <div key={ctrl.label} className="space-y-1">
-                        <div className="flex items-center justify-between text-[10.5px]">
-                          <span className="text-[#9ea2ad] truncate">{ctrl.label}</span>
+                        <div className="flex items-center justify-between text-[13px]">
+                          <span className="text-[#9aa3b2] truncate">{ctrl.label}</span>
                           <div className="flex items-center gap-0.5 shrink-0">
                             <EditableNumber
                               value={ctrl.value}
@@ -1444,8 +1442,8 @@ export const PolygonEditorPanel: React.FC = () => {
                               suffix={ctrl.suffix}
                               onChange={ctrl.set}
                               ariaLabel={ctrl.label}
-                              widthClass="w-11"
-                              textClassName="text-[10.5px] text-[#f2f3f5]"
+                              widthClass="w-12"
+                              textClassName="text-[13px] text-[#f3f5f8]"
                             />
                             <ParamResetButton
                               modified={mod}
@@ -1478,7 +1476,7 @@ export const PolygonEditorPanel: React.FC = () => {
           )}
 
           {/* Actions */}
-          <div className="flex items-center gap-2 pt-2 border-t border-white/[0.08]">
+          <div className="flex items-center gap-2 pt-2.5 border-t border-white/[0.08]">
             <button
               type="button"
               onClick={() => {
@@ -1498,19 +1496,19 @@ export const PolygonEditorPanel: React.FC = () => {
                   setSelectedIdx(null);
                 }
               }}
-              className="h-8 px-2.5 rounded-lg bg-[#1d1f25] hover:bg-[#262932] border border-white/[0.08] text-[11.5px] text-[#9ea2ad] hover:text-[#f2f3f5] flex items-center gap-1 transition-colors cursor-pointer"
+              className="h-9 px-3 rounded-lg bg-[#1f232b] hover:bg-[#272c36] border border-white/[0.08] text-[13px] text-[#9aa3b2] hover:text-[#f3f5f8] flex items-center gap-1.5 transition-colors duration-150 cursor-pointer"
               title="Сбросить параметры"
             >
-              <RotateCcw className="w-3.5 h-3.5" strokeWidth={1.5} />
+              <RotateCcw className="w-3.5 h-3.5" strokeWidth={1.6} />
               <span>Сброс</span>
             </button>
             <button
               type="button"
               disabled={!canCreate}
               onClick={handleCreate}
-              className="flex-1 h-8 rounded-lg bg-[#5b8ef0] hover:bg-[#6d9bf3] disabled:opacity-40 disabled:cursor-not-allowed text-[#0f1012] text-[12px] font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+              className="flex-1 h-9 rounded-lg bg-[#4d88ff] hover:bg-[#3c78f2] disabled:opacity-40 disabled:cursor-not-allowed text-white text-[14px] font-medium flex items-center justify-center gap-1.5 transition-colors duration-150 cursor-pointer"
             >
-              <Plus className="w-3.5 h-3.5" strokeWidth={2} />
+              <Plus className="w-4 h-4" strokeWidth={2} />
               <span>Создать объект</span>
             </button>
           </div>

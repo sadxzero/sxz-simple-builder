@@ -15,6 +15,9 @@ export const App: React.FC = () => {
   const inspectorWidth = useStudioStore((s) => s.inspectorWidth);
 
   useEffect(() => {
+    if (typeof window !== 'undefined' && window.innerWidth < 768) {
+      useStudioStore.getState().setInspectorOpen(false);
+    }
     void initBridge();
     return () => {
       disposeBridge();
@@ -120,7 +123,7 @@ export const App: React.FC = () => {
   }, []);
 
   return (
-    <div className="h-screen w-screen flex flex-col bg-[#0f1012] text-[#f2f3f5] overflow-hidden">
+    <div className="h-[100dvh] w-screen flex flex-col bg-[#111317] text-[#f3f5f8] overflow-hidden">
       <TopBar />
 
       <main className="flex-1 flex min-h-0 relative">
@@ -130,18 +133,23 @@ export const App: React.FC = () => {
         {/* Quiet Matte Toast Notifications (top-right below telemetry chip, clears ToolDock popovers) */}
         {toasts.length > 0 && (
           <div
-            className="fixed top-[96px] z-50 flex flex-col gap-2 pointer-events-none"
-            style={{ right: inspectorOpen ? `${inspectorWidth + 12}px` : '12px' }}
+            className="fixed top-[96px] z-50 flex flex-col gap-2 pointer-events-none max-w-[calc(100vw-24px)]"
+            style={{
+              right:
+                inspectorOpen && typeof window !== 'undefined' && window.innerWidth >= 768
+                  ? `${inspectorWidth + 12}px`
+                  : '12px',
+            }}
           >
             {toasts.map((toast) => {
               const iconColor =
                 toast.kind === 'success'
-                  ? 'text-[#3fb984]'
+                  ? 'text-[#3fb97f]'
                   : toast.kind === 'error'
-                    ? 'text-[#e06c75]'
+                    ? 'text-[#e05d5d]'
                     : toast.kind === 'warning'
-                      ? 'text-[#d89b44]'
-                      : 'text-[#5b8ef0]';
+                      ? 'text-[#e5a93c]'
+                      : 'text-[#4d88ff]';
               const Icon =
                 toast.kind === 'success'
                   ? CheckCircle2
@@ -154,14 +162,14 @@ export const App: React.FC = () => {
               return (
                 <div
                   key={toast.id}
-                  className="studio-popover pointer-events-auto flex items-center gap-2.5 px-3 py-2 rounded-lg bg-[#16171b] border border-white/[0.10] text-[12px] text-[#f2f3f5] shadow-lg shadow-black/50 max-w-[360px]"
+                  className="studio-popover pointer-events-auto flex items-center gap-2.5 px-3 py-2 rounded-lg bg-[#181b21] border border-white/[0.10] text-[13px] text-[#f3f5f8] shadow-lg shadow-black/50 max-w-[360px]"
                 >
                   <Icon className={`w-4 h-4 shrink-0 ${iconColor}`} strokeWidth={1.6} />
                   <span className="flex-1 leading-snug">{toast.message}</span>
                   <button
                     type="button"
                     onClick={() => dismissToast(toast.id)}
-                    className="p-0.5 rounded text-[#686c77] hover:text-[#f2f3f5] transition-colors cursor-pointer"
+                    className="p-0.5 rounded text-[#9aa3b2] hover:text-[#f3f5f8] transition-colors duration-150 cursor-pointer"
                     aria-label="Скрыть уведомление"
                   >
                     <X className="w-3.5 h-3.5" strokeWidth={1.6} />

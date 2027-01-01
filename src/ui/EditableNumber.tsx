@@ -47,7 +47,7 @@ export const EditableNumber: React.FC<EditableNumberProps> = React.memo(
     ariaLabel,
     className = '',
     widthClass,
-    textClassName = 'text-[11px] text-[#f2f3f5]',
+    textClassName = 'text-[13px] text-[#f3f5f8]',
   }) => {
     const resolvedDecimals = decimals ?? inferDecimals(step, displayScale);
     const displayValue = value * displayScale;
@@ -140,7 +140,7 @@ export const EditableNumber: React.FC<EditableNumberProps> = React.memo(
             setDraft(formatDisplayNumber(nextRounded * displayScale, resolvedDecimals));
           }
         }}
-        className={`${autoWidth} shrink-0 h-5 px-1 rounded bg-transparent hover:bg-[#111215] focus:bg-[#111215] border border-transparent hover:border-white/[0.12] focus:border-[#5b8ef0] font-mono tabular-nums text-right outline-none transition-colors ${textClassName} ${className}`}
+        className={`${autoWidth} shrink-0 h-6 px-1 rounded bg-transparent hover:bg-[#111317] focus:bg-[#111317] border border-transparent hover:border-white/[0.12] focus:border-[#4d88ff] tabular-nums text-right outline-none transition-colors duration-150 ${textClassName} ${className}`}
       />
     );
   },
@@ -193,7 +193,7 @@ export const EditableHexColor: React.FC<EditableHexColorProps> = React.memo(
 
     return (
       <div
-        className={`flex items-center gap-1.5 h-7 rounded-md bg-[#111215] border border-white/[0.08] hover:border-white/[0.16] focus-within:border-[#5b8ef0] transition-colors ${
+        className={`flex items-center gap-1.5 h-7 rounded-md bg-[#111317] border border-white/[0.08] hover:border-white/[0.16] focus-within:border-[#4d88ff] transition-colors duration-150 ${
           compact ? 'px-1.5' : 'px-2'
         }`}
       >
@@ -236,8 +236,8 @@ export const EditableHexColor: React.FC<EditableHexColorProps> = React.memo(
               e.currentTarget.blur();
             }
           }}
-          className={`bg-transparent font-mono tabular-nums text-[#f2f3f5] outline-none ${
-            compact ? 'w-[52px] text-[9.5px]' : 'w-[58px] text-[11px]'
+          className={`bg-transparent tabular-nums text-[#f3f5f8] outline-none ${
+            compact ? 'w-[60px] text-[13px]' : 'w-[64px] text-[13px]'
           }`}
         />
       </div>

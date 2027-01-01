@@ -38,7 +38,11 @@ const TransformToolsCluster: React.FC = React.memo(() => {
   const setTransformMode = useStudioStore((s) => s.setTransformMode);
 
   return (
-    <div className="flex items-center gap-0.5">
+    <div
+      className="flex items-center p-0.5 rounded-lg bg-[#111317] border border-white/[0.08]"
+      role="group"
+      aria-label="Режим трансформации"
+    >
       {TRANSFORM_TOOLS.map(({ mode, label, hotkey, icon: Icon }) => {
         const active = transformMode === mode;
         return (
@@ -46,19 +50,19 @@ const TransformToolsCluster: React.FC = React.memo(() => {
             key={mode}
             type="button"
             onClick={() => setTransformMode(mode)}
-            className={`h-8 px-2 rounded-lg border flex items-center gap-1.5 text-[12px] font-medium transition-colors cursor-pointer ${
+            className={`h-7 px-2 rounded-md flex items-center gap-1.5 text-[13px] font-medium transition-colors duration-150 cursor-pointer ${
               active
-                ? 'bg-[#262932] border-[#5b8ef0]/45 text-[#f2f3f5]'
-                : 'border-transparent text-[#9ea2ad] hover:text-[#f2f3f5] hover:bg-white/[0.04]'
+                ? 'bg-[#272c36] text-[#f3f5f8]'
+                : 'text-[#9aa3b2] hover:text-[#f3f5f8]'
             }`}
             title={`${label} (${hotkey})`}
             aria-pressed={active}
           >
             <Icon
-              className={`w-3.5 h-3.5 shrink-0 ${active ? 'text-[#5b8ef0]' : ''}`}
+              className={`w-3.5 h-3.5 shrink-0 ${active ? 'text-[#4d88ff]' : ''}`}
               strokeWidth={1.6}
             />
-            <span className={`studio-kbd ${active ? 'studio-kbd-active' : ''}`}>{hotkey}</span>
+            <span className="tabular-nums">{hotkey}</span>
           </button>
         );
       })}
@@ -100,37 +104,37 @@ const SnapControlsCluster: React.FC = React.memo(() => {
       <button
         type="button"
         onClick={() => setSnapEnabled(!snapEnabled)}
-        className={`h-8 w-8 rounded-lg border flex items-center justify-center transition-colors cursor-pointer ${
+        className={`h-8 w-8 rounded-lg border flex items-center justify-center transition-colors duration-150 cursor-pointer ${
           snapEnabled
-            ? 'bg-[#262932] border-[#5b8ef0]/45 text-[#5b8ef0]'
-            : 'border-transparent text-[#686c77] hover:text-[#f2f3f5] hover:bg-white/[0.04]'
+            ? 'bg-[#272c36] border-[#4d88ff]/45 text-[#4d88ff]'
+            : 'border-transparent text-[#9aa3b2] hover:text-[#f3f5f8] hover:bg-[#1f232b]'
         }`}
         title={
           snapEnabled
-            ? `Привязка к шагу вкл. (${snapStep} кл., ${rotateSnapDeg}°) — нажмите для свободной трансформации`
-            : 'Свободная трансформация без ограничений шага — нажмите, чтобы включить привязку'
+            ? `Привязка к шагу включена (${snapStep} кл., ${rotateSnapDeg}°). Нажмите для свободной трансформации`
+            : 'Свободная трансформация. Нажмите, чтобы включить привязку'
         }
         aria-pressed={snapEnabled}
         aria-label="Привязка к сетке"
       >
-        <Magnet className="w-3.5 h-3.5" strokeWidth={1.6} />
+        <Magnet className="w-4 h-4" strokeWidth={1.6} />
       </button>
 
       <button
         type="button"
         disabled={!snapEnabled}
         onClick={() => setSnapMenuOpen((v) => !v)}
-        className="h-8 px-2 rounded-lg text-[11px] font-mono tabular-nums text-[#9ea2ad] hover:text-[#f2f3f5] hover:bg-white/[0.04] transition-colors disabled:opacity-35 cursor-pointer"
+        className="h-8 px-2 rounded-lg text-[13px] tabular-nums text-[#9aa3b2] hover:text-[#f3f5f8] hover:bg-[#1f232b] transition-colors duration-150 disabled:opacity-35 cursor-pointer"
         title="Настройки шага привязки"
       >
-        {snapEnabled ? `${snapStep}·${rotateSnapDeg}°` : 'Своб.'}
+        {snapEnabled ? `${snapStep} · ${rotateSnapDeg}°` : 'Своб.'}
       </button>
 
       {snapMenuOpen && snapEnabled && (
-        <div className="studio-popover absolute bottom-full left-0 mb-2 p-2 rounded-lg bg-[#16171b] border border-white/[0.10] shadow-xl shadow-black/60 space-y-2 min-w-[176px]">
+        <div className="studio-popover absolute bottom-full left-0 mb-2 p-2.5 rounded-lg bg-[#181b21] border border-white/[0.10] shadow-xl shadow-black/60 space-y-2.5 min-w-[196px]">
           <div className="space-y-1">
-            <div className="text-[10px] text-[#686c77] px-0.5">Шаг перемещения (кл.)</div>
-            <div className="grid grid-cols-4 gap-0.5">
+            <div className="text-[13px] text-[#9aa3b2] px-0.5">Шаг перемещения (кл.)</div>
+            <div className="grid grid-cols-4 gap-0.5 p-0.5 rounded-lg bg-[#111317] border border-white/[0.08]">
               {SNAP_STEPS.map((st) => {
                 const active = snapStep === st;
                 return (
@@ -138,10 +142,10 @@ const SnapControlsCluster: React.FC = React.memo(() => {
                     key={st}
                     type="button"
                     onClick={() => setSnapStep(st)}
-                    className={`h-6 rounded-md text-[11px] font-mono tabular-nums transition-colors cursor-pointer ${
+                    className={`h-7 rounded-md text-[13px] tabular-nums transition-colors duration-150 cursor-pointer ${
                       active
-                        ? 'bg-[#262932] text-[#f2f3f5]'
-                        : 'text-[#9ea2ad] hover:text-[#f2f3f5] hover:bg-white/[0.04]'
+                        ? 'bg-[#272c36] text-[#f3f5f8]'
+                        : 'text-[#9aa3b2] hover:text-[#f3f5f8]'
                     }`}
                   >
                     {st}
@@ -151,8 +155,8 @@ const SnapControlsCluster: React.FC = React.memo(() => {
             </div>
           </div>
           <div className="space-y-1">
-            <div className="text-[10px] text-[#686c77] px-0.5">Шаг поворота</div>
-            <div className="grid grid-cols-4 gap-0.5">
+            <div className="text-[13px] text-[#9aa3b2] px-0.5">Шаг поворота</div>
+            <div className="grid grid-cols-4 gap-0.5 p-0.5 rounded-lg bg-[#111317] border border-white/[0.08]">
               {ROTATE_SNAP_STEPS.map((deg) => {
                 const active = rotateSnapDeg === deg;
                 return (
@@ -160,10 +164,10 @@ const SnapControlsCluster: React.FC = React.memo(() => {
                     key={deg}
                     type="button"
                     onClick={() => setRotateSnapDeg(deg)}
-                    className={`h-6 rounded-md text-[11px] font-mono tabular-nums transition-colors cursor-pointer ${
+                    className={`h-7 rounded-md text-[13px] tabular-nums transition-colors duration-150 cursor-pointer ${
                       active
-                        ? 'bg-[#262932] text-[#f2f3f5]'
-                        : 'text-[#9ea2ad] hover:text-[#f2f3f5] hover:bg-white/[0.04]'
+                        ? 'bg-[#272c36] text-[#f3f5f8]'
+                        : 'text-[#9aa3b2] hover:text-[#f3f5f8]'
                     }`}
                   >
                     {deg}°
@@ -262,10 +266,10 @@ const BuildingRotationControl: React.FC = React.memo(() => {
       <button
         type="button"
         onClick={() => rotateBuildingBy(-90)}
-        className="h-8 px-1.5 rounded-lg text-[11px] font-mono tabular-nums text-[#9ea2ad] hover:text-[#f2f3f5] hover:bg-white/[0.04] transition-colors cursor-pointer"
-        title="Повернуть всё здание на −90° по оси Y"
+        className="h-8 px-2 rounded-lg text-[13px] tabular-nums text-[#9aa3b2] hover:text-[#f3f5f8] hover:bg-[#1f232b] transition-colors duration-150 cursor-pointer"
+        title="Повернуть здание на -90° по оси Y"
       >
-        −90°
+        -90°
       </button>
 
       <button
@@ -274,22 +278,22 @@ const BuildingRotationControl: React.FC = React.memo(() => {
         onPointerMove={handleScrubPointerMove}
         onPointerUp={handleScrubPointerUp}
         onDoubleClick={() => setBuildingRotationY(0)}
-        className={`h-8 min-w-[60px] px-2 rounded-lg border flex items-center justify-center gap-1 text-[11px] font-mono tabular-nums transition-colors cursor-ew-resize ${
+        className={`h-8 min-w-[66px] px-2 rounded-lg border flex items-center justify-center gap-1 text-[13px] tabular-nums transition-colors duration-150 cursor-ew-resize ${
           displayAngle !== 0 || rotPopoverOpen
-            ? 'bg-[#262932] border-[#5b8ef0]/40 text-[#f2f3f5]'
-            : 'bg-[#111215] border-white/[0.08] text-[#9ea2ad] hover:text-[#f2f3f5]'
+            ? 'bg-[#272c36] border-[#4d88ff]/45 text-[#f3f5f8]'
+            : 'bg-[#111317] border-white/[0.08] text-[#9aa3b2] hover:text-[#f3f5f8]'
         }`}
-        title="Поворот здания по Y: нажмите для шкалы, тяните влево/вправо или дважды кликните для сброса 0°"
+        title="Поворот здания по Y: нажмите для шкалы, тяните влево или вправо, двойной клик для сброса"
       >
-        <span className="text-[#686c77]">Y</span>
+        <span className="text-[#9aa3b2]">Y</span>
         <span>{displayAngle}°</span>
       </button>
 
       <button
         type="button"
         onClick={() => rotateBuildingBy(90)}
-        className="h-8 px-1.5 rounded-lg text-[11px] font-mono tabular-nums text-[#9ea2ad] hover:text-[#f2f3f5] hover:bg-white/[0.04] transition-colors cursor-pointer"
-        title="Повернуть всё здание на +90° по оси Y"
+        className="h-8 px-2 rounded-lg text-[13px] tabular-nums text-[#9aa3b2] hover:text-[#f3f5f8] hover:bg-[#1f232b] transition-colors duration-150 cursor-pointer"
+        title="Повернуть здание на +90° по оси Y"
       >
         +90°
       </button>
@@ -304,9 +308,9 @@ const BuildingRotationControl: React.FC = React.memo(() => {
       />
 
       {rotPopoverOpen && (
-        <div className="studio-popover absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-[232px] p-3 rounded-xl bg-[#16171b] border border-white/[0.10] shadow-xl shadow-black/60 space-y-3">
+        <div className="studio-popover absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-[248px] p-3.5 rounded-xl bg-[#181b21] border border-white/[0.10] shadow-xl shadow-black/60 space-y-3">
           <div className="flex items-center justify-between">
-            <span className="text-[12px] font-medium text-[#9ea2ad]">Поворот здания (Y)</span>
+            <span className="text-[13px] font-medium text-[#9aa3b2]">Поворот здания (Y)</span>
             <div className="flex items-center gap-0.5">
               <EditableNumber
                 value={displayAngle}
@@ -335,7 +339,7 @@ const BuildingRotationControl: React.FC = React.memo(() => {
                 cx="50"
                 cy="50"
                 r="42"
-                fill="#111215"
+                fill="#111317"
                 stroke="rgba(255,255,255,0.10)"
                 strokeWidth="3"
               />
@@ -344,12 +348,12 @@ const BuildingRotationControl: React.FC = React.memo(() => {
                 y1="50"
                 x2={dialX}
                 y2={dialY}
-                stroke="#5b8ef0"
+                stroke="#4d88ff"
                 strokeWidth="4"
                 strokeLinecap="round"
               />
-              <circle cx="50" cy="50" r="4.5" fill="#9ea2ad" />
-              <circle cx={dialX} cy={dialY} r="5.5" fill="#f2f3f5" />
+              <circle cx="50" cy="50" r="4.5" fill="#9aa3b2" />
+              <circle cx={dialX} cy={dialY} r="5.5" fill="#f3f5f8" />
             </svg>
 
             <div className="flex-1 space-y-2">
@@ -367,16 +371,16 @@ const BuildingRotationControl: React.FC = React.memo(() => {
                 className="studio-slider w-full"
                 aria-label="Угол поворота здания вокруг оси Y"
               />
-              <div className="grid grid-cols-4 gap-1">
+              <div className="grid grid-cols-4 gap-1 p-0.5 rounded-lg bg-[#111317] border border-white/[0.08]">
                 {QUICK_ANGLES.map((deg) => (
                   <button
                     key={deg}
                     type="button"
                     onClick={() => setBuildingRotationY(deg)}
-                    className={`h-6 rounded text-[10px] font-mono tabular-nums transition-colors cursor-pointer ${
+                    className={`h-6 rounded text-[13px] tabular-nums transition-colors duration-150 cursor-pointer ${
                       displayAngle === deg
-                        ? 'bg-[#262932] text-[#f2f3f5]'
-                        : 'text-[#686c77] hover:text-[#f2f3f5] hover:bg-white/[0.04]'
+                        ? 'bg-[#272c36] text-[#f3f5f8]'
+                        : 'text-[#9aa3b2] hover:text-[#f3f5f8]'
                     }`}
                   >
                     {deg}°
@@ -403,21 +407,21 @@ const UndoRedoCluster: React.FC = React.memo(() => {
         type="button"
         disabled={!canUndo}
         onClick={undo}
-        className="h-8 w-8 rounded-lg flex items-center justify-center text-[#9ea2ad] hover:text-[#f2f3f5] hover:bg-white/[0.04] transition-colors disabled:opacity-30 cursor-pointer"
+        className="h-8 w-8 rounded-lg flex items-center justify-center text-[#9aa3b2] hover:text-[#f3f5f8] hover:bg-[#1f232b] transition-colors duration-150 disabled:opacity-30 cursor-pointer"
         title="Отменить (Ctrl+Z)"
         aria-label="Отменить"
       >
-        <Undo2 className="w-3.5 h-3.5" strokeWidth={1.6} />
+        <Undo2 className="w-4 h-4" strokeWidth={1.6} />
       </button>
       <button
         type="button"
         disabled={!canRedo}
         onClick={redo}
-        className="h-8 w-8 rounded-lg flex items-center justify-center text-[#9ea2ad] hover:text-[#f2f3f5] hover:bg-white/[0.04] transition-colors disabled:opacity-30 cursor-pointer"
+        className="h-8 w-8 rounded-lg flex items-center justify-center text-[#9aa3b2] hover:text-[#f3f5f8] hover:bg-[#1f232b] transition-colors duration-150 disabled:opacity-30 cursor-pointer"
         title="Повторить (Ctrl+Shift+Z)"
         aria-label="Повторить"
       >
-        <Redo2 className="w-3.5 h-3.5" strokeWidth={1.6} />
+        <Redo2 className="w-4 h-4" strokeWidth={1.6} />
       </button>
     </div>
   );
@@ -425,16 +429,16 @@ const UndoRedoCluster: React.FC = React.memo(() => {
 
 export const ToolDock: React.FC = React.memo(() => (
   <div
-    className="absolute bottom-4 left-1/2 -translate-x-1/2 z-20 flex items-center gap-1 px-1.5 py-1 rounded-xl bg-[#16171b]/[0.96] border border-white/[0.10] shadow-xl shadow-black/45 select-none"
+    className="absolute bottom-4 left-1/2 -translate-x-1/2 z-20 flex items-center gap-1.5 px-2 py-1 rounded-xl bg-[#181b21]/[0.96] border border-white/[0.10] shadow-xl shadow-black/45 select-none"
     role="toolbar"
     aria-label="Инструменты сцены"
   >
     <TransformToolsCluster />
-    <div className="h-5 w-px bg-white/[0.08] mx-0.5" />
+    <div className="h-5 w-px bg-white/[0.08]" />
     <SnapControlsCluster />
-    <div className="h-5 w-px bg-white/[0.08] mx-0.5" />
+    <div className="h-5 w-px bg-white/[0.08]" />
     <BuildingRotationControl />
-    <div className="h-5 w-px bg-white/[0.08] mx-0.5" />
+    <div className="h-5 w-px bg-white/[0.08]" />
     <UndoRedoCluster />
   </div>
 ));

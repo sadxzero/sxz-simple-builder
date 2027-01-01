@@ -22,6 +22,7 @@ import {
   getPrimaryMaterialSlot,
   normalizeAngleDeg,
   useStudioStore,
+  type PBRPreviewMaps,
 } from '../store/studioStore';
 import { ToolDock } from './ToolDock';
 import { ReferencePreview } from './ReferencePreview';
@@ -31,7 +32,7 @@ const BACKDROPS: Array<{ id: BackdropMode; label: string; swatchClass: string }>
   { id: 'white', label: 'Белый фон', swatchClass: 'bg-white border-black/20' },
   { id: 'cream', label: 'Кремовый фон', swatchClass: 'bg-[#f6efe2] border-black/20' },
   { id: 'checkerboard', label: 'Прозрачность', swatchClass: 'backdrop-checkerboard border-black/25' },
-  { id: 'dark', label: 'Тёмный фон', swatchClass: 'bg-[#16171b] border-white/25' },
+  { id: 'dark', label: 'Тёмный фон', swatchClass: 'bg-[#181b21] border-white/25' },
 ];
 
 function getBackdropBgClass(mode: BackdropMode): string {
@@ -43,7 +44,7 @@ function getBackdropBgClass(mode: BackdropMode): string {
     case 'checkerboard':
       return 'backdrop-checkerboard';
     case 'dark':
-      return 'bg-[#16171b]';
+      return 'bg-[#181b21]';
   }
 }
 
@@ -56,7 +57,7 @@ const ViewportTelemetryChip: React.FC = React.memo(() => {
   const footprintW = useStudioStore((s) => s.blueprint?.footprint.width ?? null);
   const footprintD = useStudioStore((s) => s.blueprint?.footprint.depth ?? null);
 
-  const presetLabel = cameraPreset === 'isometric' ? 'Изо 30°' : '25°/50°';
+  const presetLabel = cameraPreset === 'isometric' ? '30°/30°' : '25°/50°';
   const displayAngle = Math.round(normalizeAngleDeg(buildingRotationY));
 
   return (
@@ -69,10 +70,10 @@ const ViewportTelemetryChip: React.FC = React.memo(() => {
           st.sceneController?.resetCameraToLocked(false);
         }
       }}
-      className={`pointer-events-auto flex items-center gap-2 h-7 px-2.5 rounded-lg border text-[11px] font-mono tabular-nums shadow-lg shadow-black/30 transition-colors ${
+      className={`pointer-events-auto flex items-center gap-2 h-8 px-3 rounded-lg border text-[13px] tabular-nums shadow-lg shadow-black/30 transition-colors duration-150 ${
         cameraLocked
-          ? 'bg-[#16171b]/[0.92] border-white/[0.10] text-[#9ea2ad] cursor-default'
-          : 'bg-[#16171b]/[0.95] border-[#d89b44]/45 text-[#d89b44] hover:border-[#d89b44]/70 cursor-pointer'
+          ? 'bg-[#181b21]/[0.92] border-white/[0.10] text-[#9aa3b2] cursor-default'
+          : 'bg-[#181b21]/[0.95] border-[#e5a93c]/45 text-[#e5a93c] hover:border-[#e5a93c]/70 cursor-pointer'
       }`}
       title={
         cameraLocked
@@ -81,18 +82,18 @@ const ViewportTelemetryChip: React.FC = React.memo(() => {
       }
     >
       {cameraLocked ? (
-        <Lock className="w-3 h-3 text-[#5b8ef0]" strokeWidth={1.7} />
+        <Lock className="w-3.5 h-3.5 text-[#4d88ff]" strokeWidth={1.7} />
       ) : (
-        <Unlock className="w-3 h-3 text-[#d89b44]" strokeWidth={1.7} />
+        <Unlock className="w-3.5 h-3.5 text-[#e5a93c]" strokeWidth={1.7} />
       )}
-      <span className={cameraLocked ? 'text-[#f2f3f5]' : 'text-[#d89b44]'}>
+      <span className={cameraLocked ? 'text-[#f3f5f8]' : 'text-[#e5a93c]'}>
         {cameraLocked ? presetLabel : 'Свободно'}
       </span>
-      <span className="text-white/[0.16]">·</span>
+      <span className="text-white/[0.18]">·</span>
       <span>Y {displayAngle}°</span>
       {footprintW !== null && footprintD !== null && (
         <>
-          <span className="text-white/[0.16]">·</span>
+          <span className="text-white/[0.18]">·</span>
           <span>
             {footprintW}×{footprintD}
           </span>
@@ -184,15 +185,15 @@ const ViewportElementHint: React.FC = React.memo(() => {
   if (!activeHint) return null;
 
   return (
-    <div className="flex items-center gap-1.5 h-7 px-2.5 rounded-lg bg-[#16171b]/[0.92] border border-white/[0.10] text-[11px] text-[#f2f3f5] shadow-lg shadow-black/25 max-w-[280px]">
+    <div className="flex items-center gap-2 h-8 px-3 rounded-lg bg-[#181b21]/[0.92] border border-white/[0.10] text-[13px] text-[#f3f5f8] shadow-lg shadow-black/25 max-w-[300px]">
       <Crosshair
-        className={`w-3 h-3 shrink-0 ${
-          activeHint.active ? 'text-[#5b8ef0]' : 'text-[#686c77]'
+        className={`w-3.5 h-3.5 shrink-0 ${
+          activeHint.active ? 'text-[#4d88ff]' : 'text-[#9aa3b2]'
         }`}
         strokeWidth={1.6}
       />
       <span className="font-medium truncate">{activeHint.name}</span>
-      <span className="text-[10px] font-mono text-[#686c77] shrink-0">
+      <span className="text-[13px] tabular-nums text-[#9aa3b2] shrink-0">
         {activeHint.badge}
       </span>
     </div>
@@ -205,7 +206,7 @@ const BackdropSwitcher: React.FC = React.memo(() => {
 
   return (
     <div
-      className="absolute bottom-4 left-3 z-20 flex items-center gap-1 p-1 rounded-lg bg-[#16171b]/[0.92] border border-white/[0.10] shadow-lg shadow-black/30 select-none"
+      className="absolute bottom-4 left-3 z-20 flex items-center gap-1 p-1 rounded-lg bg-[#181b21]/[0.92] border border-white/[0.10] shadow-lg shadow-black/30 select-none"
       role="group"
       aria-label="Фон вьюпорта"
     >
@@ -216,8 +217,8 @@ const BackdropSwitcher: React.FC = React.memo(() => {
             key={item.id}
             type="button"
             onClick={() => setBackdrop(item.id)}
-            className={`h-6 w-6 rounded-md flex items-center justify-center transition-colors cursor-pointer ${
-              active ? 'bg-[#262932] ring-1 ring-[#5b8ef0]/70' : 'hover:bg-white/[0.06]'
+            className={`h-7 w-7 rounded-md flex items-center justify-center transition-colors duration-150 cursor-pointer ${
+              active ? 'bg-[#272c36] ring-1 ring-[#4d88ff]/75' : 'hover:bg-[#1f232b]'
             }`}
             title={item.label}
             aria-label={item.label}
@@ -429,20 +430,20 @@ const HoverCursorTooltip: React.FC<HoverCursorTooltipProps> = React.memo(({ view
       ref={tooltipRef}
       aria-hidden="true"
       style={{ opacity: 0, transform: 'translate3d(-9999px, -9999px, 0)' }}
-      className="pointer-events-none absolute top-0 left-0 z-30 flex flex-col gap-0.5 px-2.5 py-1.5 rounded-lg bg-[#16171b]/[0.95] border border-white/[0.12] shadow-xl shadow-black/50 backdrop-blur-xs text-[11px] max-w-[240px] transition-opacity duration-75 will-change-transform"
+      className="pointer-events-none absolute top-0 left-0 z-30 flex flex-col gap-0.5 px-3 py-2 rounded-lg bg-[#181b21]/[0.95] border border-white/[0.12] shadow-xl shadow-black/50 backdrop-blur-xs text-[13px] max-w-[260px] transition-opacity duration-150 will-change-transform"
     >
       {info && (
         <>
           <div className="flex items-center gap-1.5 min-w-0">
-            <span className="font-medium text-[#f2f3f5] truncate">{info.name}</span>
+            <span className="font-medium text-[#f3f5f8] truncate">{info.name}</span>
             {info.parentGroupName && (
-              <span className="text-[10px] text-[#7a8294] truncate shrink-0">
+              <span className="text-[13px] text-[#9aa3b2] truncate shrink-0">
                 · {info.parentGroupName}
               </span>
             )}
           </div>
-          <div className="flex items-center gap-2 text-[10.5px]">
-            <span className="flex items-center gap-1.5 text-[#c5c9d4] truncate">
+          <div className="flex items-center gap-2 text-[13px]">
+            <span className="flex items-center gap-1.5 text-[#9aa3b2] truncate">
               <span
                 className="w-2.5 h-2.5 rounded-[3px] ring-1 ring-inset ring-white/25 shrink-0"
                 style={{ backgroundColor: info.swatch }}
@@ -452,7 +453,7 @@ const HoverCursorTooltip: React.FC<HoverCursorTooltipProps> = React.memo(({ view
             <span
               ref={ctrlBadgeRef}
               style={{ display: 'none' }}
-              className="items-center px-1.5 py-px rounded bg-[#5b8ef0]/20 text-[#9ec0ff] text-[9.5px] font-medium shrink-0"
+              className="text-[#4d88ff] text-[13px] font-medium shrink-0"
             >
               + мультивыбор
             </span>
@@ -463,6 +464,11 @@ const HoverCursorTooltip: React.FC<HoverCursorTooltipProps> = React.memo(({ view
   );
 });
 
+type M4SceneManagerExt = SceneManager & {
+  setAvailableTextures?: (slug: string | null, textures: readonly string[]) => void;
+  requestPBRPreviews?: (targetKey: string, textureUrl: string) => Promise<PBRPreviewMaps | null>;
+};
+
 export const ViewportCanvas: React.FC = React.memo(() => {
   const viewportRef = useRef<HTMLDivElement>(null);
   const hostRef = useRef<HTMLDivElement>(null);
@@ -470,7 +476,7 @@ export const ViewportCanvas: React.FC = React.memo(() => {
   const viewfinderSyncRef = useRef<(() => void) | null>(null);
   const [webglError, setWebglError] = useState<string | null>(null);
 
-  // Only subscribe to coarse visual shell states — never full `studioState`!
+  // Only subscribe to coarse visual shell states: never full `studioState`!
   const backdrop: BackdropMode = useStudioStore((s) => s.studioState?.backdrop ?? 'white');
   const isLoading = useStudioStore((s) => s.isLoading);
   const polygonBuilderOpen = useStudioStore((s) => s.polygonBuilderOpen);
@@ -600,10 +606,19 @@ export const ViewportCanvas: React.FC = React.memo(() => {
       getExportFrameRect: (options) => manager.getExportFrameRect(options),
       getGroundExclusionBoxes: () => manager.getGroundExclusionBoxes(),
       waitUntilReady: (timeoutMs) => manager.waitUntilReady(timeoutMs),
-    });
+      setAvailableTextures: (slug, textures) => {
+        (manager as M4SceneManagerExt).setAvailableTextures?.(slug, textures);
+      },
+      requestPBRPreviews: (targetKey, textureUrl) =>
+        (manager as M4SceneManagerExt).requestPBRPreviews?.(targetKey, textureUrl) ??
+        Promise.resolve(null),
+    } as Parameters<typeof registerSceneController>[0]);
 
     // Apply current store snapshot immediately after mounting
     const snap = useStudioStore.getState();
+    if (!snap.portableMode && snap.activeSlug) {
+      (manager as M4SceneManagerExt).setAvailableTextures?.(snap.activeSlug, snap.textures);
+    }
     let prevBlueprint = snap.blueprint;
     let prevStudioState = snap.studioState;
     let prevSelectedIds = snap.selectedElementIds;
@@ -709,7 +724,7 @@ export const ViewportCanvas: React.FC = React.memo(() => {
       {/* Floating DOM-ref cursor tooltip (0 React re-renders per pixel) */}
       <HoverCursorTooltip viewportRef={viewportRef} />
 
-      {/* Toggleable 1:1 Export Viewfinder Overlay (Tab) — imperative 60fps SVG/DOM sync */}
+      {/* Toggleable 1:1 Export Viewfinder Overlay (Tab): imperative 60fps SVG/DOM sync */}
       <ViewfinderOverlay
         getFrameRect={getFrameRect}
         registerSync={registerViewfinderSync}
@@ -720,20 +735,20 @@ export const ViewportCanvas: React.FC = React.memo(() => {
 
       {/* Loading Indicator */}
       {isLoading && (
-        <div className="absolute top-3 left-1/2 -translate-x-1/2 z-20 px-3 py-1.5 rounded-lg bg-[#16171b]/95 border border-white/[0.10] text-[12px] text-[#f2f3f5] shadow-lg shadow-black/40">
+        <div className="absolute top-3 left-1/2 -translate-x-1/2 z-20 px-3.5 py-2 rounded-lg bg-[#181b21]/95 border border-white/[0.10] text-[13px] text-[#f3f5f8] shadow-lg shadow-black/40">
           Загрузка сцены...
         </div>
       )}
 
       {/* WebGL Error Fallback */}
       {webglError && (
-        <div className="absolute inset-0 z-30 flex items-center justify-center bg-[#0f1012]/95 p-6">
-          <div className="max-w-md rounded-xl bg-[#16171b] border border-white/[0.10] p-4 space-y-2 text-[12px] text-[#f2f3f5]">
-            <div className="flex items-center gap-2 font-medium text-[#e06c75]">
+        <div className="absolute inset-0 z-30 flex items-center justify-center bg-[#111317]/95 p-6">
+          <div className="max-w-md rounded-xl bg-[#181b21] border border-white/[0.10] p-4 space-y-2 text-[13px] text-[#f3f5f8]">
+            <div className="flex items-center gap-2 font-medium text-[#e05d5d]">
               <AlertTriangle className="w-4 h-4 shrink-0" strokeWidth={1.6} />
               <span>Ошибка инициализации 3D-вьюпорта</span>
             </div>
-            <p className="text-[#9ea2ad] leading-relaxed">{webglError}</p>
+            <p className="text-[#9aa3b2] leading-relaxed">{webglError}</p>
           </div>
         </div>
       )}

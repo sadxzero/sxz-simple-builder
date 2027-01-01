@@ -29,6 +29,9 @@ import {
   ELEMENT_CATEGORIES,
   FOLIAGE_EXCLUSION_SHAPES,
   FOLIAGE_SCATTER_TREE_SHAPES,
+  IVY_GROWTH_DIRECTIONS,
+  IVY_TARGET_SIDES,
+  IVY_TARGET_ZONES,
   MATERIAL_SLOT_LABELS,
   MATERIAL_SLOT_NAMES,
   PROFILE_SWEEP_PRESETS,
@@ -44,6 +47,10 @@ import {
   type FoliageExclusionShape,
   type FoliageScatterParams,
   type FoliageScatterTreeShape,
+  type IvyGrowthDirection,
+  type IvyScatterParams,
+  type IvyTargetSide,
+  type IvyTargetZone,
   type MaterialSlotName,
   type PolygonMeshParams,
   type ProfileSweepParams,
@@ -68,7 +75,7 @@ import { ParamResetButton, isParamModified } from './ParamResetButton';
 import { EditableNumber } from './EditableNumber';
 
 const CATEGORY_META: Record<ElementCategory, { full: string; dot: string }> = {
-  structure: { full: 'Конструкция', dot: '#9ea2ad' },
+  structure: { full: 'Конструкция', dot: '#9aa3b2' },
   opening: { full: 'Проёмы', dot: '#c49a5c' },
   trim: { full: 'Декор', dot: '#7b8ea8' },
   support: { full: 'Опоры', dot: '#757985' },
@@ -160,6 +167,28 @@ const FOLIAGE_EXCLUSION_SHAPE_LABELS: Record<FoliageExclusionShape, string> = {
   box: 'Контур',
 };
 
+const IVY_ZONE_LABELS: Record<IvyTargetZone, string> = {
+  walls: 'Стены',
+  roof: 'Крыша',
+  stone: 'Камень',
+  wood: 'Дерево',
+  all: 'Всё здание',
+};
+
+const IVY_SIDE_LABELS: Record<IvyTargetSide, string> = {
+  front: 'Фасад',
+  rear: 'Тыл',
+  left: 'Лево',
+  right: 'Право',
+  top: 'Верх',
+};
+
+const IVY_GROWTH_LABELS: Record<IvyGrowthDirection, string> = {
+  up: 'Вверх',
+  down: 'Вниз',
+  spread: 'Очагами',
+};
+
 const STYLIZED_TREE_SHAPE_LABELS: Record<StylizedTreeParams['shape'], string> = {
   round: 'Круглая',
   layered: 'Ярусная',
@@ -175,6 +204,7 @@ const NON_CONVERTIBLE_TO_POLYGON = new Set<BlueprintElement['type']>([
   'light_glow',
   'particle_vfx',
   'foliage_scatter',
+  'ivy_scatter',
 ]);
 
 const STYLIZED_SILHOUETTE_VALUES: Partial<DeformConfig> = {
@@ -263,18 +293,18 @@ const BuildingDeformPanel: React.FC = React.memo(() => {
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="w-full flex items-center justify-between px-3 h-8 text-[11.5px] font-medium text-[#c5c9d4] hover:text-[#f2f3f5] hover:bg-white/[0.03] transition-colors cursor-pointer"
+        className="w-full flex items-center justify-between px-3 h-8 text-[13px] font-medium text-[#f3f5f8] hover:text-[#f3f5f8] hover:bg-white/[0.03] transition-colors cursor-pointer"
       >
         <span className="flex items-center gap-1.5">
           {open ? (
-            <ChevronDown className="w-3.5 h-3.5 text-[#686c77]" strokeWidth={1.6} />
+            <ChevronDown className="w-3.5 h-3.5 text-[#9aa3b2]" strokeWidth={1.6} />
           ) : (
-            <ChevronRight className="w-3.5 h-3.5 text-[#686c77]" strokeWidth={1.6} />
+            <ChevronRight className="w-3.5 h-3.5 text-[#9aa3b2]" strokeWidth={1.6} />
           )}
           <span>Силуэт здания (изгибы)</span>
         </span>
         {isActive && (
-          <span className="w-1.5 h-1.5 rounded-full bg-[#5b8ef0]" title="Деформация активна" />
+          <span className="text-[13px] text-[#4d88ff]">вкл</span>
         )}
       </button>
 
@@ -289,14 +319,14 @@ const BuildingDeformPanel: React.FC = React.memo(() => {
                 isActive ? STRICT_SILHOUETTE_VALUES : STYLIZED_SILHOUETTE_VALUES,
               )
             }
-            className="w-full flex items-center justify-between gap-2 h-8 px-2.5 rounded-lg bg-[#111215] border border-white/[0.08] hover:border-white/[0.16] transition-colors cursor-pointer"
+            className="w-full flex items-center justify-between gap-2 h-8 px-2.5 rounded-lg bg-[#111317] border border-white/[0.08] hover:border-white/[0.16] transition-colors cursor-pointer"
           >
-            <span className="text-[11.5px] font-medium text-[#f2f3f5]">
+            <span className="text-[13px] font-medium text-[#f3f5f8]">
               Стилизованный силуэт
             </span>
             <span
               className={`w-8 h-4.5 rounded-full p-0.5 transition-colors flex items-center ${
-                isActive ? 'bg-[#5b8ef0] justify-end' : 'bg-[#2a2d36] justify-start'
+                isActive ? 'bg-[#4d88ff] justify-end' : 'bg-[#2a2d36] justify-start'
               }`}
             >
               <span className="w-3.5 h-3.5 rounded-full bg-white shadow-sm" />
@@ -311,8 +341,8 @@ const BuildingDeformPanel: React.FC = React.memo(() => {
               const pct = ((val - s.min) / (s.max - s.min)) * 100;
               return (
                 <div key={s.key} className="space-y-1">
-                  <div className="flex items-center justify-between text-[10.5px]">
-                    <span className="text-[#9ea2ad] truncate">{s.label}</span>
+                  <div className="flex items-center justify-between text-[13px]">
+                    <span className="text-[#9aa3b2] truncate">{s.label}</span>
                     <div className="flex items-center gap-0.5 shrink-0">
                       <EditableNumber
                         value={val}
@@ -325,7 +355,7 @@ const BuildingDeformPanel: React.FC = React.memo(() => {
                         }
                         ariaLabel={s.label}
                         widthClass="w-11"
-                        textClassName="text-[10.5px] text-[#f2f3f5]"
+                        textClassName="text-[13px] text-[#f3f5f8]"
                       />
                       <ParamResetButton
                         modified={mod}
@@ -360,7 +390,7 @@ const BuildingDeformPanel: React.FC = React.memo(() => {
             <button
               type="button"
               onClick={resetBuildingDeform}
-              className="w-full flex items-center justify-center gap-1 h-7 rounded-md text-[11px] bg-[#1d1f25] hover:bg-[#262932] border border-white/[0.08] text-[#9ea2ad] hover:text-[#f2f3f5] transition-colors cursor-pointer"
+              className="w-full flex items-center justify-center gap-1 h-7 rounded-md text-[13px] bg-[#1f232b] hover:bg-[#272c36] border border-white/[0.08] text-[#9aa3b2] hover:text-[#f3f5f8] transition-colors cursor-pointer"
             >
               <RotateCcw className="w-3 h-3" strokeWidth={1.5} />
               <span>Сбросить силуэт</span>
@@ -467,7 +497,7 @@ const AxisNumberInput: React.FC<{
           onChange(next);
         }
       }}
-      className="w-full min-w-0 bg-transparent text-[11px] font-mono text-[#f2f3f5] tabular-nums outline-none"
+      className="w-full min-w-0 bg-transparent text-[13px] tabular-nums text-[#f3f5f8] tabular-nums outline-none"
     />
   );
 });
@@ -494,8 +524,8 @@ const Vec3Row: React.FC<Vec3RowProps> = React.memo(
     return (
       <div className="space-y-1.5">
         <div className="flex items-center justify-between">
-          <span className="text-[11px] text-[#9ea2ad]">{label}</span>
-          {unit && <span className="text-[10px] font-mono text-[#686c77]">{unit}</span>}
+          <span className="text-[13px] text-[#9aa3b2]">{label}</span>
+          {unit && <span className="text-[13px] tabular-nums text-[#9aa3b2]">{unit}</span>}
         </div>
         <div className="grid grid-cols-3 gap-1.5">
           {axes.map(({ idx, axis, accent }) => {
@@ -504,7 +534,7 @@ const Vec3Row: React.FC<Vec3RowProps> = React.memo(
             return (
               <label
                 key={axis}
-                className="flex items-center gap-1 h-7 px-1.5 rounded-md bg-[#111215] border border-white/[0.08] focus-within:border-[#5b8ef0] transition-colors"
+                className="flex items-center gap-1 h-7 px-1.5 rounded-md bg-[#111317] border border-white/[0.08] focus-within:border-[#4d88ff] transition-colors"
               >
                 <span
                   onDoubleClick={(e) => {
@@ -515,10 +545,10 @@ const Vec3Row: React.FC<Vec3RowProps> = React.memo(
                   }}
                   title={
                     mod && defLbl
-                      ? `Двойной клик — сбросить ${label} ${axis} к ${defLbl}`
+                      ? `Двойной клик: сбросить ${label} ${axis} к ${defLbl}`
                       : undefined
                   }
-                  className={`text-[10px] font-mono font-medium select-none shrink-0 ${accent} ${
+                  className={`text-[13px] tabular-nums font-medium select-none shrink-0 ${accent} ${
                     mod ? 'cursor-pointer' : ''
                   }`}
                 >
@@ -605,14 +635,14 @@ const OutlinerRow: React.FC<OutlinerRowProps> = React.memo(
         }}
         onMouseEnter={() => onHover(id)}
         onMouseLeave={() => onHover(null)}
-        className={`flex items-center gap-2 h-8 ${indented ? 'pl-4 pr-2' : 'px-2'} rounded-lg text-[12px] cursor-pointer select-none transition-colors ${
+        className={`flex items-center gap-2 h-8 ${indented ? 'pl-4 pr-2' : 'px-2'} rounded-lg text-[13px] cursor-pointer select-none transition-colors ${
           isSelected
-            ? 'bg-[#262932] text-[#f2f3f5] ring-1 ring-inset ring-[#5b8ef0]/40'
+            ? 'bg-[#272c36] text-[#f3f5f8] ring-1 ring-inset ring-[#4d88ff]/40'
             : isGroupHighlighted
-              ? 'bg-[#5b8ef0]/[0.09] text-[#dce4f5]'
+              ? 'bg-[#4d88ff]/[0.09] text-[#dce4f5]'
               : isHovered
-                ? 'bg-white/[0.04] text-[#f2f3f5]'
-                : 'text-[#9ea2ad] hover:bg-white/[0.03] hover:text-[#f2f3f5]'
+                ? 'bg-white/[0.04] text-[#f3f5f8]'
+                : 'text-[#9aa3b2] hover:bg-white/[0.03] hover:text-[#f3f5f8]'
         } ${isHidden || !visibleByDetail ? 'opacity-50' : ''}`}
       >
         <span
@@ -625,14 +655,14 @@ const OutlinerRow: React.FC<OutlinerRowProps> = React.memo(
 
         {minDetail > 0 && (
           <span
-            className="text-[10px] font-mono tabular-nums text-[#686c77] shrink-0"
+            className="text-[13px] tabular-nums text-[#9aa3b2] shrink-0"
             title={`Появляется при детализации ≥ ${minDetail}%`}
           >
             ≥{minDetail}%
           </span>
         )}
 
-        {/* Mount Lucide SVG icons only when active/hovered/hidden — 0 SVG overhead on idle rows */}
+        {/* Mount Lucide SVG icons only when active/hovered/hidden: 0 SVG overhead on idle rows */}
         {showActions && (
           <div className="flex items-center gap-0.5 shrink-0">
             <button
@@ -641,12 +671,12 @@ const OutlinerRow: React.FC<OutlinerRowProps> = React.memo(
                 e.stopPropagation();
                 onToggleVisibility(id);
               }}
-              className="h-6 w-6 rounded flex items-center justify-center text-[#9ea2ad] hover:text-[#f2f3f5] hover:bg-white/[0.06] cursor-pointer"
+              className="h-6 w-6 rounded flex items-center justify-center text-[#9aa3b2] hover:text-[#f3f5f8] hover:bg-white/[0.06] cursor-pointer"
               title={isHidden ? 'Показать (H)' : 'Скрыть (H)'}
               aria-label={isHidden ? 'Показать элемент' : 'Скрыть элемент'}
             >
               {isHidden ? (
-                <EyeOff className="w-3.5 h-3.5 text-[#d89b44]" strokeWidth={1.5} />
+                <EyeOff className="w-3.5 h-3.5 text-[#e5a93c]" strokeWidth={1.5} />
               ) : (
                 <Eye className="w-3.5 h-3.5" strokeWidth={1.5} />
               )}
@@ -657,7 +687,7 @@ const OutlinerRow: React.FC<OutlinerRowProps> = React.memo(
                 e.stopPropagation();
                 onDuplicate(id);
               }}
-              className="h-6 w-6 rounded flex items-center justify-center text-[#9ea2ad] hover:text-[#f2f3f5] hover:bg-white/[0.06] cursor-pointer"
+              className="h-6 w-6 rounded flex items-center justify-center text-[#9aa3b2] hover:text-[#f3f5f8] hover:bg-white/[0.06] cursor-pointer"
               title="Дублировать (Ctrl+J / Ctrl+D)"
               aria-label="Дублировать элемент"
             >
@@ -669,7 +699,7 @@ const OutlinerRow: React.FC<OutlinerRowProps> = React.memo(
                 e.stopPropagation();
                 onDelete(id);
               }}
-              className="h-6 w-6 rounded flex items-center justify-center text-[#9ea2ad] hover:text-[#e06c75] hover:bg-white/[0.06] cursor-pointer"
+              className="h-6 w-6 rounded flex items-center justify-center text-[#9aa3b2] hover:text-[#e05d5d] hover:bg-white/[0.06] cursor-pointer"
               title="Удалить (Del)"
               aria-label="Удалить элемент"
             >
@@ -735,12 +765,12 @@ const SelectedGroupPanel: React.FC<{
     posModified.some(Boolean) || rotModified.some(Boolean) || scaleModified.some(Boolean);
 
   return (
-    <div className="border-t border-white/[0.08] bg-[#131418] p-3 space-y-3 shrink-0 max-h-[54%] overflow-y-auto">
+    <div className="border-t border-white/[0.08] bg-[#181b21] p-3 space-y-3 shrink-0 max-h-[54%] overflow-y-auto">
       {parentGroup && (
         <button
           type="button"
           onClick={() => setSelectedGroup(parentGroup.id)}
-          className="w-full flex items-center justify-between gap-2 h-6 px-2 rounded-md bg-[#5b8ef0]/[0.10] hover:bg-[#5b8ef0]/[0.16] border border-[#5b8ef0]/25 text-[10.5px] text-[#a6c4fa] transition-colors cursor-pointer"
+          className="w-full flex items-center justify-between gap-2 h-6 px-2 rounded-md bg-[#4d88ff]/[0.10] hover:bg-[#4d88ff]/[0.16] border border-[#4d88ff]/25 text-[13px] text-[#a6c4fa] transition-colors cursor-pointer"
           title="Выбрать родительскую группу целиком"
         >
           <span className="flex items-center gap-1.5 truncate">
@@ -754,9 +784,9 @@ const SelectedGroupPanel: React.FC<{
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5">
             {isCategory ? (
-              <Folder className="w-3.5 h-3.5 text-[#5b8ef0] shrink-0" strokeWidth={1.6} />
+              <Folder className="w-3.5 h-3.5 text-[#4d88ff] shrink-0" strokeWidth={1.6} />
             ) : (
-              <Layers className="w-3.5 h-3.5 text-[#5b8ef0] shrink-0" strokeWidth={1.6} />
+              <Layers className="w-3.5 h-3.5 text-[#4d88ff] shrink-0" strokeWidth={1.6} />
             )}
             <input
               type="text"
@@ -785,15 +815,15 @@ const SelectedGroupPanel: React.FC<{
                 }
               }}
               aria-label="Название группы"
-              className="w-full min-w-0 bg-transparent text-[13px] font-medium text-[#f2f3f5] border-b border-transparent focus:border-[#5b8ef0] outline-none pb-0.5"
+              className="w-full min-w-0 bg-transparent text-[13px] font-medium text-[#f3f5f8] border-b border-transparent focus:border-[#4d88ff] outline-none pb-0.5"
             />
           </div>
-          <div className="flex items-center gap-1.5 mt-0.5 text-[10px] font-mono text-[#686c77]">
-            <span className="text-[#9ea2ad]">{kindLabel}</span>
+          <div className="flex items-center gap-1.5 mt-0.5 text-[13px] tabular-nums text-[#9aa3b2]">
+            <span className="text-[#9aa3b2]">{kindLabel}</span>
             <span>·</span>
             <span>{totalMemberCount} эл.</span>
             <span>·</span>
-            <span className="inline-flex items-center gap-1 text-[#c5c9d4] font-sans truncate">
+            <span className="inline-flex items-center gap-1 text-[#f3f5f8] font-sans truncate">
               <span
                 className="w-2 h-2 rounded-full ring-1 ring-inset ring-white/25 shrink-0"
                 style={{ backgroundColor: primaryMaterial.swatch }}
@@ -806,17 +836,17 @@ const SelectedGroupPanel: React.FC<{
           <button
             type="button"
             onClick={() => setActiveTab('materials')}
-            className="flex items-center gap-1.5 h-7 px-2 rounded-md bg-[#1d1f25] hover:bg-[#262932] border border-white/[0.08] text-[11px] font-medium text-[#f2f3f5] transition-colors cursor-pointer"
+            className="flex items-center gap-1.5 h-7 px-2 rounded-md bg-[#1f232b] hover:bg-[#272c36] border border-white/[0.08] text-[13px] font-medium text-[#f3f5f8] transition-colors cursor-pointer"
             title="Общий материал для всей группы"
           >
-            <Palette className="w-3.5 h-3.5 text-[#9ea2ad]" strokeWidth={1.5} />
+            <Palette className="w-3.5 h-3.5 text-[#9aa3b2]" strokeWidth={1.5} />
             <span>Материал</span>
           </button>
           {!isCategory && (
             <button
               type="button"
               onClick={() => ungroup(group.id)}
-              className="h-7 w-7 rounded-md bg-[#1d1f25] hover:bg-[#262932] border border-white/[0.08] flex items-center justify-center text-[#9ea2ad] hover:text-[#f2f3f5] transition-colors cursor-pointer"
+              className="h-7 w-7 rounded-md bg-[#1f232b] hover:bg-[#272c36] border border-white/[0.08] flex items-center justify-center text-[#9aa3b2] hover:text-[#f3f5f8] transition-colors cursor-pointer"
               title="Разгруппировать (Ctrl+Shift+G)"
               aria-label="Разгруппировать"
             >
@@ -827,8 +857,8 @@ const SelectedGroupPanel: React.FC<{
       </div>
 
       {/* Group material slot badge + reassignment */}
-      <label className="flex items-center justify-between gap-2 text-[11px]">
-        <span className="flex items-center gap-1.5 text-[#9ea2ad] shrink-0">
+      <label className="flex items-center justify-between gap-2 text-[13px]">
+        <span className="flex items-center gap-1.5 text-[#9aa3b2] shrink-0">
           <span
             className="w-2.5 h-2.5 rounded-[3px] ring-1 ring-inset ring-white/25 shrink-0"
             style={{ backgroundColor: primaryMaterial.swatch }}
@@ -841,16 +871,16 @@ const SelectedGroupPanel: React.FC<{
             const next = e.target.value as MaterialSlotName;
             if (next) setGroupMaterialSlot(group.id, next);
           }}
-          className="h-7 px-2 rounded-md bg-[#111215] border border-white/[0.08] text-[11.5px] text-[#f2f3f5] outline-none focus:border-[#5b8ef0] max-w-[160px]"
+          className="h-7 px-2 rounded-md bg-[#111317] border border-white/[0.08] text-[13px] text-[#f3f5f8] outline-none focus:border-[#4d88ff] max-w-[160px]"
           aria-label="Назначить материал группе"
         >
           {primaryMaterial.mixed && (
-            <option value="" className="bg-[#16171b] text-[#9ea2ad]">
+            <option value="" className="bg-[#181b21] text-[#9aa3b2]">
               Смешанные…
             </option>
           )}
           {MATERIAL_SLOT_NAMES.map((slot) => (
-            <option key={slot} value={slot} className="bg-[#16171b] text-[#f2f3f5]">
+            <option key={slot} value={slot} className="bg-[#181b21] text-[#f3f5f8]">
               {getSlotLabel(slot)}
             </option>
           ))}
@@ -859,12 +889,12 @@ const SelectedGroupPanel: React.FC<{
 
       <div className="space-y-2.5 pt-2.5 border-t border-white/[0.08]">
         <div className="flex items-center justify-between">
-          <span className="text-[12px] font-medium text-[#f2f3f5]">Трансформация группы</span>
+          <span className="text-[13px] font-medium text-[#f3f5f8]">Трансформация группы</span>
           <button
             type="button"
             disabled={!anyTransformModified}
             onClick={() => resetGroupTransform(group.id)}
-            className="flex items-center gap-1 text-[11px] text-[#9ea2ad] hover:text-[#f2f3f5] transition-colors disabled:opacity-35 cursor-pointer"
+            className="flex items-center gap-1 text-[13px] text-[#9aa3b2] hover:text-[#f3f5f8] transition-colors disabled:opacity-35 cursor-pointer"
             title="Сбросить смещение, поворот и масштаб группы"
           >
             <RotateCcw className="w-3 h-3" strokeWidth={1.6} />
@@ -1008,11 +1038,11 @@ const SelectedElementPanel: React.FC<{
       posModified.some(Boolean) || rotModified.some(Boolean) || scaleModified.some(Boolean);
 
     return (
-      <div className="border-t border-white/[0.08] bg-[#131418] p-3 space-y-3 shrink-0 max-h-[54%] overflow-y-auto">
+      <div className="border-t border-white/[0.08] bg-[#181b21] p-3 space-y-3 shrink-0 max-h-[54%] overflow-y-auto">
         {!selectedElement ? (
-          <div className="flex items-center gap-2 py-2 text-[11.5px] text-[#686c77]">
+          <div className="flex items-center gap-2 py-2 text-[13px] text-[#9aa3b2]">
             <Box className="w-4 h-4 shrink-0" strokeWidth={1.5} />
-            <span>Клик — выбрать · Ctrl+Клик — мультивыбор · Shift+Клик — диапазон · Ctrl+G — группа</span>
+            <span>Клик: выбрать · Ctrl+Клик: мультивыбор · Shift+Клик: диапазон · Ctrl+G: группа</span>
           </div>
         ) : (
           <>
@@ -1020,7 +1050,7 @@ const SelectedElementPanel: React.FC<{
               <button
                 type="button"
                 onClick={() => setSelectedGroup(parentGroup.id)}
-                className="w-full flex items-center justify-between gap-2 h-6 px-2 rounded-md bg-[#5b8ef0]/[0.10] hover:bg-[#5b8ef0]/[0.16] border border-[#5b8ef0]/25 text-[10.5px] text-[#a6c4fa] transition-colors cursor-pointer"
+                className="w-full flex items-center justify-between gap-2 h-6 px-2 rounded-md bg-[#4d88ff]/[0.10] hover:bg-[#4d88ff]/[0.16] border border-[#4d88ff]/25 text-[13px] text-[#a6c4fa] transition-colors cursor-pointer"
                 title="Выбрать всю группу целиком"
               >
                 <span className="flex items-center gap-1.5 truncate">
@@ -1054,7 +1084,7 @@ const SelectedElementPanel: React.FC<{
                         });
                       }
                     }}
-                    className="w-full min-w-0 bg-transparent text-[13px] font-medium text-[#f2f3f5] border-b border-transparent focus:border-[#5b8ef0] outline-none pb-0.5"
+                    className="w-full min-w-0 bg-transparent text-[13px] font-medium text-[#f3f5f8] border-b border-transparent focus:border-[#4d88ff] outline-none pb-0.5"
                   />
                   <ParamResetButton
                     modified={nameModified}
@@ -1064,10 +1094,10 @@ const SelectedElementPanel: React.FC<{
                     paramId="element.name"
                   />
                 </div>
-                <div className="flex items-center gap-1.5 mt-0.5 text-[10px] font-mono text-[#686c77]">
-                  <span className="text-[#9ea2ad]">{selectedElement.type}</span>
+                <div className="flex items-center gap-1.5 mt-0.5 text-[13px] tabular-nums text-[#9aa3b2]">
+                  <span className="text-[#9aa3b2]">{selectedElement.type}</span>
                   <span>·</span>
-                  <span className="inline-flex items-center gap-1 text-[#c5c9d4] font-sans shrink-0">
+                  <span className="inline-flex items-center gap-1 text-[#f3f5f8] font-sans shrink-0">
                     <span
                       className="w-2 h-2 rounded-full ring-1 ring-inset ring-white/25 shrink-0"
                       style={{ backgroundColor: selectedElement.materialSwatch }}
@@ -1079,10 +1109,10 @@ const SelectedElementPanel: React.FC<{
               <button
                 type="button"
                 onClick={() => setActiveTab('materials')}
-                className="flex items-center gap-1.5 h-7 px-2 rounded-md bg-[#1d1f25] hover:bg-[#262932] border border-white/[0.08] text-[11px] font-medium text-[#f2f3f5] shrink-0 transition-colors cursor-pointer"
+                className="flex items-center gap-1.5 h-7 px-2 rounded-md bg-[#1f232b] hover:bg-[#272c36] border border-white/[0.08] text-[13px] font-medium text-[#f3f5f8] shrink-0 transition-colors cursor-pointer"
                 title="Перейти к материалу элемента"
               >
-                <Palette className="w-3.5 h-3.5 text-[#9ea2ad]" strokeWidth={1.5} />
+                <Palette className="w-3.5 h-3.5 text-[#9aa3b2]" strokeWidth={1.5} />
                 <span>Материал</span>
               </button>
             </div>
@@ -1093,8 +1123,8 @@ const SelectedElementPanel: React.FC<{
               selectedElement.type !== 'light_glow' &&
               selectedElement.type !== 'particle_vfx' &&
               selectedElement.materialSlot && (
-                <label className="flex items-center justify-between gap-2 text-[11px]">
-                  <span className="flex items-center gap-1.5 text-[#9ea2ad] shrink-0">
+                <label className="flex items-center justify-between gap-2 text-[13px]">
+                  <span className="flex items-center gap-1.5 text-[#9aa3b2] shrink-0">
                     <span
                       className="w-2.5 h-2.5 rounded-[3px] ring-1 ring-inset ring-white/25 shrink-0"
                       style={{ backgroundColor: selectedElement.materialSwatch }}
@@ -1120,11 +1150,11 @@ const SelectedElementPanel: React.FC<{
                         e.target.value as MaterialSlotName,
                       )
                     }
-                    className="h-7 px-2 rounded-md bg-[#111215] border border-white/[0.08] text-[11.5px] text-[#f2f3f5] outline-none focus:border-[#5b8ef0] max-w-[160px]"
+                    className="h-7 px-2 rounded-md bg-[#111317] border border-white/[0.08] text-[13px] text-[#f3f5f8] outline-none focus:border-[#4d88ff] max-w-[160px]"
                     aria-label="Слот материала элемента"
                   >
                     {MATERIAL_SLOT_NAMES.map((slot) => (
-                      <option key={slot} value={slot} className="bg-[#16171b] text-[#f2f3f5]">
+                      <option key={slot} value={slot} className="bg-[#181b21] text-[#f3f5f8]">
                         {getSlotLabel(slot)}
                       </option>
                     ))}
@@ -1134,8 +1164,8 @@ const SelectedElementPanel: React.FC<{
 
             <div className="grid grid-cols-2 gap-3">
               <label className="space-y-1.5">
-                <span className="flex items-center justify-between text-[11px]">
-                  <span className="text-[#9ea2ad]">Категория</span>
+                <span className="flex items-center justify-between text-[13px]">
+                  <span className="text-[#9aa3b2]">Категория</span>
                   <ParamResetButton
                     modified={categoryModified}
                     onReset={() => resetElementOverrideField(selectedElement.id, 'category')}
@@ -1152,10 +1182,10 @@ const SelectedElementPanel: React.FC<{
                       category: nextCat === selectedElement.baseCategory ? undefined : nextCat,
                     });
                   }}
-                  className="w-full h-7 px-2 rounded-md bg-[#111215] border border-white/[0.08] text-[12px] text-[#f2f3f5] outline-none focus:border-[#5b8ef0]"
+                  className="w-full h-7 px-2 rounded-md bg-[#111317] border border-white/[0.08] text-[13px] text-[#f3f5f8] outline-none focus:border-[#4d88ff]"
                 >
                   {ELEMENT_CATEGORIES.map((cat) => (
-                    <option key={cat} value={cat} className="bg-[#16171b] text-[#f2f3f5]">
+                    <option key={cat} value={cat} className="bg-[#181b21] text-[#f3f5f8]">
                       {CATEGORY_META[cat].full}
                     </option>
                   ))}
@@ -1163,8 +1193,8 @@ const SelectedElementPanel: React.FC<{
               </label>
 
               <div className="space-y-1.5">
-                <div className="flex items-center justify-between text-[11px]">
-                  <span className="text-[#9ea2ad] truncate">Мин. детализация</span>
+                <div className="flex items-center justify-between text-[13px]">
+                  <span className="text-[#9aa3b2] truncate">Мин. детализация</span>
                   <div className="flex items-center gap-0.5 shrink-0">
                     <EditableNumber
                       value={selectedElement.minDetail}
@@ -1218,12 +1248,12 @@ const SelectedElementPanel: React.FC<{
 
             <div className="space-y-2.5 pt-3 border-t border-white/[0.08]">
               <div className="flex items-center justify-between">
-                <span className="text-[12px] font-medium text-[#f2f3f5]">Трансформация</span>
+                <span className="text-[13px] font-medium text-[#f3f5f8]">Трансформация</span>
                 <button
                   type="button"
                   disabled={!anyTransformModified}
                   onClick={() => resetElementTransform(selectedElement.id)}
-                  className="flex items-center gap-1 text-[11px] text-[#9ea2ad] hover:text-[#f2f3f5] transition-colors disabled:opacity-35 cursor-pointer"
+                  className="flex items-center gap-1 text-[13px] text-[#9aa3b2] hover:text-[#f3f5f8] transition-colors disabled:opacity-35 cursor-pointer"
                   title="Сбросить смещение, поворот и масштаб"
                 >
                   <RotateCcw className="w-3 h-3" strokeWidth={1.6} />
@@ -1299,7 +1329,10 @@ const SelectedElementPanel: React.FC<{
               />
             </div>
 
-            {selectedElement.type !== 'energy_vfx' &&
+            {selectedElement.type !== 'glb_mesh' &&
+              selectedElement.type !== 'foliage_scatter' &&
+              selectedElement.type !== 'ivy_scatter' &&
+              selectedElement.type !== 'energy_vfx' &&
               selectedElement.type !== 'water_surface' &&
               selectedElement.type !== 'light_glow' &&
               selectedElement.type !== 'particle_vfx' && (
@@ -1307,18 +1340,18 @@ const SelectedElementPanel: React.FC<{
                 <button
                   type="button"
                   onClick={() => setDeformOpen((v) => !v)}
-                  className="w-full flex items-center justify-between text-[11.5px] font-medium text-[#c5c9d4] hover:text-[#f2f3f5] cursor-pointer"
+                  className="w-full flex items-center justify-between text-[13px] font-medium text-[#f3f5f8] hover:text-[#f3f5f8] cursor-pointer"
                 >
                   <span className="flex items-center gap-1">
                     {deformOpen ? (
-                      <ChevronDown className="w-3.5 h-3.5 text-[#686c77]" strokeWidth={1.6} />
+                      <ChevronDown className="w-3.5 h-3.5 text-[#9aa3b2]" strokeWidth={1.6} />
                     ) : (
-                      <ChevronRight className="w-3.5 h-3.5 text-[#686c77]" strokeWidth={1.6} />
+                      <ChevronRight className="w-3.5 h-3.5 text-[#9aa3b2]" strokeWidth={1.6} />
                     )}
                     <span>Форма элемента (изгиб)</span>
                   </span>
                   {selectedElement.deformOverride && (
-                    <span className="w-1.5 h-1.5 rounded-full bg-[#5b8ef0]" />
+                    <span className="text-[13px] text-[#4d88ff]">изменено</span>
                   )}
                 </button>
 
@@ -1332,8 +1365,8 @@ const SelectedElementPanel: React.FC<{
                         const pct = ((curVal - s.min) / (s.max - s.min)) * 100;
                         return (
                           <div key={s.key} className="space-y-1">
-                            <div className="flex items-center justify-between text-[10.5px]">
-                              <span className="text-[#9ea2ad] truncate">{s.label}</span>
+                            <div className="flex items-center justify-between text-[13px]">
+                              <span className="text-[#9aa3b2] truncate">{s.label}</span>
                               <div className="flex items-center gap-0.5 shrink-0">
                                 <EditableNumber
                                   value={curVal}
@@ -1348,7 +1381,7 @@ const SelectedElementPanel: React.FC<{
                                   }
                                   ariaLabel={s.label}
                                   widthClass="w-11"
-                                  textClassName="text-[10.5px] text-[#f2f3f5]"
+                                  textClassName="text-[13px] text-[#f3f5f8]"
                                 />
                                 <ParamResetButton
                                   modified={mod}
@@ -1388,7 +1421,7 @@ const SelectedElementPanel: React.FC<{
                       <button
                         type="button"
                         onClick={() => updateElementDeform(selectedElement.id, null)}
-                        className="w-full flex items-center justify-center gap-1 h-7 rounded-md text-[11px] bg-[#1d1f25] hover:bg-[#262932] border border-white/[0.08] text-[#9ea2ad] hover:text-[#f2f3f5] transition-colors cursor-pointer"
+                        className="w-full flex items-center justify-center gap-1 h-7 rounded-md text-[13px] bg-[#1f232b] hover:bg-[#272c36] border border-white/[0.08] text-[#9aa3b2] hover:text-[#f3f5f8] transition-colors cursor-pointer"
                       >
                         <RotateCcw className="w-3 h-3" strokeWidth={1.5} />
                         <span>Сбросить форму</span>
@@ -1426,35 +1459,35 @@ const SelectedElementPanel: React.FC<{
               ];
               return (
                 <div className="pt-2.5 border-t border-white/[0.08] space-y-2">
-                  <div className="text-[11.5px] font-medium text-[#f2f3f5]">
+                  <div className="text-[13px] font-medium text-[#f3f5f8]">
                     Параметры блока со скосом
                   </div>
                   <div className="grid grid-cols-2 gap-2">
-                    <label className="space-y-1 text-[10.5px]">
-                      <span className="text-[#9ea2ad]">Стиль фаски</span>
+                    <label className="space-y-1 text-[13px]">
+                      <span className="text-[#9aa3b2]">Стиль фаски</span>
                       <select
                         value={ep.bevelStyle ?? 'chamfer'}
                         onChange={(e) =>
                           patchElementParams({ bevelStyle: e.target.value })
                         }
-                        className="w-full h-7 px-2 rounded-md bg-[#111215] border border-white/[0.08] text-[11px] text-[#f2f3f5] outline-none focus:border-[#5b8ef0]"
+                        className="w-full h-7 px-2 rounded-md bg-[#111317] border border-white/[0.08] text-[13px] text-[#f3f5f8] outline-none focus:border-[#4d88ff]"
                       >
-                        <option value="chamfer" className="bg-[#16171b]">Гранёная (фаска)</option>
-                        <option value="smooth" className="bg-[#16171b]">Плавная</option>
+                        <option value="chamfer" className="bg-[#181b21]">Гранёная (фаска)</option>
+                        <option value="smooth" className="bg-[#181b21]">Плавная</option>
                       </select>
                     </label>
-                    <label className="space-y-1 text-[10.5px]">
-                      <span className="text-[#9ea2ad]">Ось изгиба</span>
+                    <label className="space-y-1 text-[13px]">
+                      <span className="text-[#9aa3b2]">Ось изгиба</span>
                       <select
                         value={ep.bendAxis ?? 'x'}
                         onChange={(e) =>
                           patchElementParams({ bendAxis: e.target.value })
                         }
-                        className="w-full h-7 px-2 rounded-md bg-[#111215] border border-white/[0.08] text-[11px] text-[#f2f3f5] outline-none focus:border-[#5b8ef0]"
+                        className="w-full h-7 px-2 rounded-md bg-[#111317] border border-white/[0.08] text-[13px] text-[#f3f5f8] outline-none focus:border-[#4d88ff]"
                       >
-                        <option value="x" className="bg-[#16171b]">Ось X (арка)</option>
-                        <option value="y" className="bg-[#16171b]">Ось Y (верт.)</option>
-                        <option value="z" className="bg-[#16171b]">Ось Z (проф.)</option>
+                        <option value="x" className="bg-[#181b21]">Ось X (арка)</option>
+                        <option value="y" className="bg-[#181b21]">Ось Y (верт.)</option>
+                        <option value="z" className="bg-[#181b21]">Ось Z (проф.)</option>
                       </select>
                     </label>
                   </div>
@@ -1466,8 +1499,8 @@ const SelectedElementPanel: React.FC<{
                       const pct = ((val - s.min) / (s.max - s.min)) * 100;
                       return (
                         <div key={s.key} className="space-y-1">
-                          <div className="flex items-center justify-between text-[10.5px]">
-                            <span className="text-[#9ea2ad] truncate">{s.label}</span>
+                          <div className="flex items-center justify-between text-[13px]">
+                            <span className="text-[#9aa3b2] truncate">{s.label}</span>
                             <div className="flex items-center gap-0.5 shrink-0">
                               <EditableNumber
                                 value={val}
@@ -1480,7 +1513,7 @@ const SelectedElementPanel: React.FC<{
                                 onChange={(nv) => patchElementParams({ [s.key]: nv })}
                                 ariaLabel={s.label}
                                 widthClass="w-11"
-                                textClassName="text-[10.5px] text-[#f2f3f5]"
+                                textClassName="text-[13px] text-[#f3f5f8]"
                               />
                               <ParamResetButton
                                 modified={mod}
@@ -1537,20 +1570,20 @@ const SelectedElementPanel: React.FC<{
               ];
               return (
                 <div className="pt-2.5 border-t border-white/[0.08] space-y-2">
-                  <div className="text-[11.5px] font-medium text-[#f2f3f5]">
+                  <div className="text-[13px] font-medium text-[#f3f5f8]">
                     Профиль по кривой
                   </div>
-                  <label className="flex items-center justify-between gap-2 text-[10.5px]">
-                    <span className="text-[#9ea2ad]">Сечение</span>
+                  <label className="flex items-center justify-between gap-2 text-[13px]">
+                    <span className="text-[#9aa3b2]">Сечение</span>
                     <select
                       value={ep.profilePreset ?? 'bevel_rect'}
                       onChange={(e) =>
                         patchElementParams({ profilePreset: e.target.value })
                       }
-                      className="h-7 px-2 rounded-md bg-[#111215] border border-white/[0.08] text-[11px] text-[#f2f3f5] outline-none focus:border-[#5b8ef0] max-w-[165px]"
+                      className="h-7 px-2 rounded-md bg-[#111317] border border-white/[0.08] text-[13px] text-[#f3f5f8] outline-none focus:border-[#4d88ff] max-w-[165px]"
                     >
                       {PROFILE_SWEEP_PRESETS.map((pr) => (
-                        <option key={pr} value={pr} className="bg-[#16171b]">
+                        <option key={pr} value={pr} className="bg-[#181b21]">
                           {PROFILE_SWEEP_PRESET_LABELS[pr]}
                         </option>
                       ))}
@@ -1564,8 +1597,8 @@ const SelectedElementPanel: React.FC<{
                       const pct = ((val - s.min) / (s.max - s.min)) * 100;
                       return (
                         <div key={s.key} className="space-y-1">
-                          <div className="flex items-center justify-between text-[10.5px]">
-                            <span className="text-[#9ea2ad] truncate">{s.label}</span>
+                          <div className="flex items-center justify-between text-[13px]">
+                            <span className="text-[#9aa3b2] truncate">{s.label}</span>
                             <div className="flex items-center gap-0.5 shrink-0">
                               <EditableNumber
                                 value={val}
@@ -1582,7 +1615,7 @@ const SelectedElementPanel: React.FC<{
                                 }
                                 ariaLabel={s.label}
                                 widthClass="w-11"
-                                textClassName="text-[10.5px] text-[#f2f3f5]"
+                                textClassName="text-[13px] text-[#f3f5f8]"
                               />
                               <ParamResetButton
                                 modified={mod}
@@ -1637,28 +1670,32 @@ const SelectedElementPanel: React.FC<{
                 { key: 'width', label: 'Ширина', min: 0.1, max: 3.5, step: 0.05, decimals: 2, defFallback: 0.5 },
                 { key: 'height', label: 'Высота', min: 0.1, max: 3.5, step: 0.05, decimals: 2, defFallback: 0.6 },
                 { key: 'depth', label: 'Глубина', min: 0.05, max: 2.0, step: 0.05, decimals: 2, defFallback: 0.35 },
-                { key: 'count', label: 'Количество', min: 1, max: 24, step: 1, decimals: 0, defFallback: 6 },
+                ...(variant !== 'corbel' && variant !== 'wall_lantern'
+                  ? [{ key: 'count' as const, label: 'Количество', min: 1, max: 24, step: 1, decimals: 0, defFallback: 6 }]
+                  : []),
                 ...(variant === 'catenary_chain'
                   ? [{ key: 'sag' as const, label: 'Провисание', min: 0, max: 1.5, step: 0.05, decimals: 2, defFallback: 0.25 }]
                   : []),
-                { key: 'seed', label: 'Вариация', min: 1, max: 99, step: 1, decimals: 0, defFallback: 1 },
+                ...(variant === 'quoin_column' || variant === 'ivy_vine'
+                  ? [{ key: 'seed' as const, label: 'Вариация', min: 1, max: 99, step: 1, decimals: 0, defFallback: 1 }]
+                  : []),
               ];
               return (
                 <div className="pt-2.5 border-t border-white/[0.08] space-y-2">
-                  <div className="text-[11.5px] font-medium text-[#f2f3f5]">
+                  <div className="text-[13px] font-medium text-[#f3f5f8]">
                     Архитектурная деталь
                   </div>
-                  <label className="flex items-center justify-between gap-2 text-[10.5px]">
-                    <span className="text-[#9ea2ad]">Вариант</span>
+                  <label className="flex items-center justify-between gap-2 text-[13px]">
+                    <span className="text-[#9aa3b2]">Вариант</span>
                     <select
                       value={variant}
                       onChange={(e) =>
                         patchElementParams({ variant: e.target.value })
                       }
-                      className="h-7 px-2 rounded-md bg-[#111215] border border-white/[0.08] text-[11px] text-[#f2f3f5] outline-none focus:border-[#5b8ef0] max-w-[165px]"
+                      className="h-7 px-2 rounded-md bg-[#111317] border border-white/[0.08] text-[13px] text-[#f3f5f8] outline-none focus:border-[#4d88ff] max-w-[165px]"
                     >
                       {ARCH_DETAIL_VARIANTS.map((v) => (
-                        <option key={v} value={v} className="bg-[#16171b]">
+                        <option key={v} value={v} className="bg-[#181b21]">
                           {ARCH_DETAIL_VARIANT_LABELS[v]}
                         </option>
                       ))}
@@ -1670,12 +1707,12 @@ const SelectedElementPanel: React.FC<{
                       role="switch"
                       aria-checked={ep.glowing !== false}
                       onClick={() => patchElementParams({ glowing: !(ep.glowing !== false) })}
-                      className="w-full flex items-center justify-between h-7 px-2 rounded-md bg-[#111215] border border-white/[0.08] text-[11px] text-[#f2f3f5] cursor-pointer"
+                      className="w-full flex items-center justify-between h-7 px-2 rounded-md bg-[#111317] border border-white/[0.08] text-[13px] text-[#f3f5f8] cursor-pointer"
                     >
                       <span>Свечение фонаря (Bloom)</span>
                       <span
                         className={`w-7 h-4 rounded-full p-0.5 transition-colors flex items-center ${
-                          ep.glowing !== false ? 'bg-[#5b8ef0] justify-end' : 'bg-[#2a2d36] justify-start'
+                          ep.glowing !== false ? 'bg-[#4d88ff] justify-end' : 'bg-[#2a2d36] justify-start'
                         }`}
                       >
                         <span className="w-3 h-3 rounded-full bg-white" />
@@ -1690,8 +1727,8 @@ const SelectedElementPanel: React.FC<{
                       const pct = ((val - s.min) / (s.max - s.min)) * 100;
                       return (
                         <div key={s.key} className="space-y-1">
-                          <div className="flex items-center justify-between text-[10.5px]">
-                            <span className="text-[#9ea2ad] truncate">{s.label}</span>
+                          <div className="flex items-center justify-between text-[13px]">
+                            <span className="text-[#9aa3b2] truncate">{s.label}</span>
                             <div className="flex items-center gap-0.5 shrink-0">
                               <EditableNumber
                                 value={val}
@@ -1706,7 +1743,7 @@ const SelectedElementPanel: React.FC<{
                                 }
                                 ariaLabel={s.label}
                                 widthClass="w-11"
-                                textClassName="text-[10.5px] text-[#f2f3f5]"
+                                textClassName="text-[13px] text-[#f3f5f8]"
                               />
                               <ParamResetButton
                                 modified={mod}
@@ -1820,18 +1857,18 @@ const SelectedElementPanel: React.FC<{
               return (
                 <div className="pt-2.5 border-t border-white/[0.08] space-y-2.5">
                   <div className="flex items-center justify-between">
-                    <span className="text-[11.5px] font-medium text-[#f2f3f5]">
+                    <span className="text-[13px] font-medium text-[#f3f5f8]">
                       Полигоны и вершины
                     </span>
-                    <span className="text-[10px] font-mono text-[#686c77]">
+                    <span className="text-[13px] tabular-nums text-[#9aa3b2]">
                       {verts.length} верш. · {faces.length} гран.
                     </span>
                   </div>
 
                   <div className="grid grid-cols-2 gap-x-3 gap-y-2">
                     <div className="space-y-1">
-                      <div className="flex items-center justify-between text-[10.5px]">
-                        <span className="text-[#9ea2ad] truncate">Сглаживание</span>
+                      <div className="flex items-center justify-between text-[13px]">
+                        <span className="text-[#9aa3b2] truncate">Сглаживание</span>
                         <div className="flex items-center gap-0.5 shrink-0">
                           <EditableNumber
                             value={creaseVal}
@@ -1843,7 +1880,7 @@ const SelectedElementPanel: React.FC<{
                             onChange={(nv) => patchElementParams({ creaseAngle: nv })}
                             ariaLabel="Угол сглаживания"
                             widthClass="w-11"
-                            textClassName="text-[10.5px] text-[#f2f3f5]"
+                            textClassName="text-[13px] text-[#f3f5f8]"
                           />
                           <ParamResetButton
                             modified={isParamModified(creaseVal, creaseDef, 0.5)}
@@ -1871,8 +1908,8 @@ const SelectedElementPanel: React.FC<{
                     </div>
 
                     <div className="space-y-1">
-                      <div className="flex items-center justify-between text-[10.5px]">
-                        <span className="text-[#9ea2ad] truncate">Фаска рёбер</span>
+                      <div className="flex items-center justify-between text-[13px]">
+                        <span className="text-[#9aa3b2] truncate">Фаска рёбер</span>
                         <div className="flex items-center gap-0.5 shrink-0">
                           <EditableNumber
                             value={bevelVal}
@@ -1883,7 +1920,7 @@ const SelectedElementPanel: React.FC<{
                             onChange={(nv) => patchElementParams({ edgeBevel: nv })}
                             ariaLabel="Фаска рёбер"
                             widthClass="w-11"
-                            textClassName="text-[10.5px] text-[#f2f3f5]"
+                            textClassName="text-[13px] text-[#f3f5f8]"
                           />
                           <ParamResetButton
                             modified={isParamModified(bevelVal, bevelDef, 0.002)}
@@ -1916,19 +1953,19 @@ const SelectedElementPanel: React.FC<{
                     <button
                       type="button"
                       onClick={handleExtrudeTop}
-                      className="h-7 px-2 rounded-md bg-[#1d1f25] hover:bg-[#262932] border border-white/[0.08] text-[10.5px] font-medium text-[#dce4f5] flex items-center justify-center gap-1 transition-colors cursor-pointer"
+                      className="h-7 px-2 rounded-md bg-[#1f232b] hover:bg-[#272c36] border border-white/[0.08] text-[13px] font-medium text-[#dce4f5] flex items-center justify-center gap-1 transition-colors cursor-pointer"
                       title="Выдавить верхнюю грань вверх"
                     >
-                      <ArrowUpFromLine className="w-3 h-3 text-[#5b8ef0] shrink-0" strokeWidth={1.6} />
+                      <ArrowUpFromLine className="w-3 h-3 text-[#4d88ff] shrink-0" strokeWidth={1.6} />
                       <span className="truncate">Экструд верха</span>
                     </button>
                     <button
                       type="button"
                       onClick={handleAddApexVertexAndFaces}
-                      className="h-7 px-2 rounded-md bg-[#1d1f25] hover:bg-[#262932] border border-white/[0.08] text-[10.5px] font-medium text-[#dce4f5] flex items-center justify-center gap-1 transition-colors cursor-pointer"
+                      className="h-7 px-2 rounded-md bg-[#1f232b] hover:bg-[#272c36] border border-white/[0.08] text-[13px] font-medium text-[#dce4f5] flex items-center justify-center gap-1 transition-colors cursor-pointer"
                       title="Добавить вершину-пик и грани над верхней гранью"
                     >
-                      <Plus className="w-3 h-3 text-[#5b8ef0] shrink-0" strokeWidth={1.8} />
+                      <Plus className="w-3 h-3 text-[#4d88ff] shrink-0" strokeWidth={1.8} />
                       <span className="truncate">Вершина / грань</span>
                     </button>
                   </div>
@@ -1938,7 +1975,7 @@ const SelectedElementPanel: React.FC<{
                     <button
                       type="button"
                       onClick={() => setVertsExpanded((v) => !v)}
-                      className="w-full flex items-center justify-between text-[10.5px] text-[#9ea2ad] hover:text-[#f2f3f5] cursor-pointer"
+                      className="w-full flex items-center justify-between text-[13px] text-[#9aa3b2] hover:text-[#f3f5f8] cursor-pointer"
                     >
                       <span className="flex items-center gap-1">
                         {vertsExpanded ? (
@@ -1954,10 +1991,10 @@ const SelectedElementPanel: React.FC<{
                         {verts.slice(0, 48).map((v, idx) => (
                           <div
                             key={idx}
-                            className="flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#111215] border border-white/[0.06] text-[10px]"
+                            className="flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#111317] border border-white/[0.06] text-[13px]"
                           >
-                            <span className="w-6 font-mono text-[#686c77] shrink-0">V{idx}</span>
-                            <span className="text-[#c97078] font-mono">X</span>
+                            <span className="w-6 tabular-nums text-[#9aa3b2] shrink-0">V{idx}</span>
+                            <span className="text-[#c97078] tabular-nums">X</span>
                             <EditableNumber
                               value={v[0]}
                               min={-12}
@@ -1967,9 +2004,9 @@ const SelectedElementPanel: React.FC<{
                               onChange={(nx) => updateVertexCoord(idx, 0, nx)}
                               ariaLabel={`Вершина ${idx} X`}
                               widthClass="w-11"
-                              textClassName="text-[10px] text-[#f2f3f5]"
+                              textClassName="text-[13px] text-[#f3f5f8]"
                             />
-                            <span className="text-[#62a87c] font-mono">Y</span>
+                            <span className="text-[#62a87c] tabular-nums">Y</span>
                             <EditableNumber
                               value={v[1]}
                               min={-12}
@@ -1979,9 +2016,9 @@ const SelectedElementPanel: React.FC<{
                               onChange={(ny) => updateVertexCoord(idx, 1, ny)}
                               ariaLabel={`Вершина ${idx} Y`}
                               widthClass="w-11"
-                              textClassName="text-[10px] text-[#f2f3f5]"
+                              textClassName="text-[13px] text-[#f3f5f8]"
                             />
-                            <span className="text-[#6694d4] font-mono">Z</span>
+                            <span className="text-[#6694d4] tabular-nums">Z</span>
                             <EditableNumber
                               value={v[2]}
                               min={-12}
@@ -1991,12 +2028,12 @@ const SelectedElementPanel: React.FC<{
                               onChange={(nz) => updateVertexCoord(idx, 2, nz)}
                               ariaLabel={`Вершина ${idx} Z`}
                               widthClass="w-11"
-                              textClassName="text-[10px] text-[#f2f3f5]"
+                              textClassName="text-[13px] text-[#f3f5f8]"
                             />
                           </div>
                         ))}
                         {verts.length > 48 && (
-                          <div className="text-[10px] text-[#686c77] text-center py-0.5">
+                          <div className="text-[13px] text-[#9aa3b2] text-center py-0.5">
                             Показаны первые 48 из {verts.length} вершин
                           </div>
                         )}
@@ -2075,7 +2112,7 @@ const SelectedElementPanel: React.FC<{
               return (
                 <div className="pt-2.5 border-t border-white/[0.08] space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11.5px] font-medium text-[#f2f3f5] flex items-center gap-1.5">
+                    <span className="text-[13px] font-medium text-[#f3f5f8] flex items-center gap-1.5">
                       <Trees className="w-3.5 h-3.5 text-[#74c69d]" strokeWidth={1.6} />
                       <span>Авто-озеленение</span>
                     </span>
@@ -2086,16 +2123,16 @@ const SelectedElementPanel: React.FC<{
                           seed: Math.floor(Math.random() * 99999) + 1,
                         })
                       }
-                      className="h-6 px-2 rounded-md bg-[#1d1f25] hover:bg-[#262932] border border-white/[0.08] text-[10.5px] font-medium text-[#dce4f5] transition-colors cursor-pointer"
+                      className="h-6 px-2 rounded-md bg-[#1f232b] hover:bg-[#272c36] border border-white/[0.08] text-[13px] font-medium text-[#dce4f5] transition-colors cursor-pointer"
                       title="Сгенерировать новую случайную раскладку растений"
                     >
-                      🎲 Новый сид
+                      Новый сид
                     </button>
                   </div>
 
                   {/* Seed row */}
-                  <div className="flex items-center justify-between gap-2 text-[10.5px]">
-                    <span className="text-[#9ea2ad]">Сид раскладки</span>
+                  <div className="flex items-center justify-between gap-2 text-[13px]">
+                    <span className="text-[#9aa3b2]">Сид раскладки</span>
                     <div className="flex items-center gap-1">
                       <EditableNumber
                         value={seedVal}
@@ -2106,7 +2143,7 @@ const SelectedElementPanel: React.FC<{
                         onChange={(nv) => patchElementParams({ seed: Math.round(nv) })}
                         ariaLabel="Сид раскладки"
                         widthClass="w-16"
-                        textClassName="text-[11px] text-[#f2f3f5]"
+                        textClassName="text-[13px] text-[#f3f5f8]"
                       />
                       <ParamResetButton
                         modified={isParamModified(seedVal, seedDef, 0.5)}
@@ -2119,8 +2156,8 @@ const SelectedElementPanel: React.FC<{
 
                   {/* Global density slider (0..200%) */}
                   <div className="space-y-1">
-                    <div className="flex items-center justify-between text-[10.5px]">
-                      <span className="text-[#c5c9d4] font-medium">Общая плотность</span>
+                    <div className="flex items-center justify-between text-[13px]">
+                      <span className="text-[#f3f5f8] font-medium">Общая плотность</span>
                       <div className="flex items-center gap-0.5 shrink-0">
                         <EditableNumber
                           value={densityVal}
@@ -2133,7 +2170,7 @@ const SelectedElementPanel: React.FC<{
                           onChange={(nv) => patchElementParams({ density: nv })}
                           ariaLabel="Общая плотность"
                           widthClass="w-12"
-                          textClassName="text-[10.5px] text-[#f2f3f5]"
+                          textClassName="text-[13px] text-[#f3f5f8]"
                         />
                         <ParamResetButton
                           modified={isParamModified(densityVal, densityDef, 0.005)}
@@ -2169,8 +2206,8 @@ const SelectedElementPanel: React.FC<{
                       const pct = (val / 2) * 100;
                       return (
                         <div key={s.key} className="space-y-1">
-                          <div className="flex items-center justify-between text-[10.5px]">
-                            <span className="text-[#9ea2ad] truncate">{s.label}</span>
+                          <div className="flex items-center justify-between text-[13px]">
+                            <span className="text-[#9aa3b2] truncate">{s.label}</span>
                             <div className="flex items-center gap-0.5 shrink-0">
                               <EditableNumber
                                 value={val}
@@ -2183,7 +2220,7 @@ const SelectedElementPanel: React.FC<{
                                 onChange={(nv) => patchElementParams({ [s.key]: nv })}
                                 ariaLabel={s.label}
                                 widthClass="w-11"
-                                textClassName="text-[10.5px] text-[#f2f3f5]"
+                                textClassName="text-[13px] text-[#f3f5f8]"
                               />
                               <ParamResetButton
                                 modified={mod}
@@ -2216,8 +2253,8 @@ const SelectedElementPanel: React.FC<{
                   {/* Exclusion shape selector + radial innerRadius slider */}
                   <div className="space-y-2 pt-1 border-t border-white/[0.06]">
                     <div className="space-y-1">
-                      <div className="flex items-center justify-between text-[10.5px]">
-                        <span className="text-[#9ea2ad]">Форма выреза вокруг здания</span>
+                      <div className="flex items-center justify-between text-[13px]">
+                        <span className="text-[#9aa3b2]">Форма выреза вокруг здания</span>
                         <ParamResetButton
                           modified={exclusionShapeVal !== exclusionShapeDef}
                           onReset={() => patchElementParams({ exclusionShape: exclusionShapeDef })}
@@ -2225,7 +2262,7 @@ const SelectedElementPanel: React.FC<{
                           defaultLabel={FOLIAGE_EXCLUSION_SHAPE_LABELS[exclusionShapeDef]}
                         />
                       </div>
-                      <div className="grid grid-cols-3 gap-1 p-0.5 rounded-lg bg-[#111215] border border-white/[0.08]">
+                      <div className="grid grid-cols-3 gap-1 p-0.5 rounded-lg bg-[#111317] border border-white/[0.08]">
                         {FOLIAGE_EXCLUSION_SHAPES.map((mode) => {
                           const active = exclusionShapeVal === mode;
                           return (
@@ -2233,10 +2270,10 @@ const SelectedElementPanel: React.FC<{
                               key={mode}
                               type="button"
                               onClick={() => patchElementParams({ exclusionShape: mode })}
-                              className={`h-6 rounded-md text-[10.5px] font-medium transition-colors cursor-pointer ${
+                              className={`h-6 rounded-md text-[13px] font-medium transition-colors cursor-pointer ${
                                 active
                                   ? 'bg-[#5d9e77]/25 text-[#dceee3] border border-[#5d9e77]/40'
-                                  : 'text-[#9ea2ad] hover:text-[#f2f3f5]'
+                                  : 'text-[#9aa3b2] hover:text-[#f3f5f8]'
                               }`}
                             >
                               {FOLIAGE_EXCLUSION_SHAPE_LABELS[mode]}
@@ -2248,8 +2285,8 @@ const SelectedElementPanel: React.FC<{
 
                     {exclusionShapeVal === 'circle' && (
                       <div className="space-y-1">
-                        <div className="flex items-center justify-between text-[10.5px]">
-                          <span className="text-[#9ea2ad] truncate">
+                        <div className="flex items-center justify-between text-[13px]">
+                          <span className="text-[#9aa3b2] truncate">
                             Радиус выреза{!hasCustomInnerRadius ? ' (авто)' : ''}
                           </span>
                           <div className="flex items-center gap-0.5 shrink-0">
@@ -2262,7 +2299,7 @@ const SelectedElementPanel: React.FC<{
                               onChange={(nv) => patchElementParams({ innerRadius: nv })}
                               ariaLabel="Радиус выреза"
                               widthClass="w-12"
-                              textClassName="text-[10.5px] text-[#f2f3f5]"
+                              textClassName="text-[13px] text-[#f3f5f8]"
                             />
                             <ParamResetButton
                               modified={hasCustomInnerRadius}
@@ -2307,8 +2344,8 @@ const SelectedElementPanel: React.FC<{
                       const pct = ((val - s.min) / (s.max - s.min)) * 100;
                       return (
                         <div key={s.key} className="space-y-1">
-                          <div className="flex items-center justify-between text-[10.5px]">
-                            <span className="text-[#9ea2ad] truncate">{s.label}</span>
+                          <div className="flex items-center justify-between text-[13px]">
+                            <span className="text-[#9aa3b2] truncate">{s.label}</span>
                             <div className="flex items-center gap-0.5 shrink-0">
                               <EditableNumber
                                 value={val}
@@ -2321,7 +2358,7 @@ const SelectedElementPanel: React.FC<{
                                 onChange={(nv) => patchElementParams({ [s.key]: nv })}
                                 ariaLabel={s.label}
                                 widthClass="w-11"
-                                textClassName="text-[10.5px] text-[#f2f3f5]"
+                                textClassName="text-[13px] text-[#f3f5f8]"
                               />
                               <ParamResetButton
                                 modified={mod}
@@ -2353,7 +2390,7 @@ const SelectedElementPanel: React.FC<{
 
                   {/* Tree shapes filter */}
                   <div className="space-y-1">
-                    <span className="text-[10.5px] text-[#9ea2ad]">Формы деревьев</span>
+                    <span className="text-[13px] text-[#9aa3b2]">Формы деревьев</span>
                     <div className="grid grid-cols-2 gap-1">
                       {FOLIAGE_SCATTER_TREE_SHAPES.map((shape) => {
                         const on = activeShapes.includes(shape);
@@ -2362,10 +2399,10 @@ const SelectedElementPanel: React.FC<{
                             key={shape}
                             type="button"
                             onClick={() => toggleTreeShape(shape)}
-                            className={`h-6 px-2 rounded-md text-[10.5px] font-medium border transition-colors cursor-pointer ${
+                            className={`h-6 px-2 rounded-md text-[13px] font-medium border transition-colors cursor-pointer ${
                               on
                                 ? 'bg-[#5d9e77]/18 border-[#5d9e77]/40 text-[#dceee3]'
-                                : 'bg-[#111215] border-white/[0.06] text-[#686c77] hover:text-[#9ea2ad]'
+                                : 'bg-[#111317] border-white/[0.06] text-[#9aa3b2] hover:text-[#9aa3b2]'
                             }`}
                           >
                             {FOLIAGE_SCATTER_SHAPE_LABELS[shape]}
@@ -2381,7 +2418,7 @@ const SelectedElementPanel: React.FC<{
                     role="switch"
                     aria-checked={hugWallsVal}
                     onClick={() => patchElementParams({ hugWalls: !hugWallsVal })}
-                    className="w-full flex items-center justify-between h-7 px-2 rounded-md bg-[#111215] border border-white/[0.08] text-[11px] text-[#f2f3f5] cursor-pointer"
+                    className="w-full flex items-center justify-between h-7 px-2 rounded-md bg-[#111317] border border-white/[0.08] text-[13px] text-[#f3f5f8] cursor-pointer"
                   >
                     <span>Обнимать фундамент</span>
                     <span
@@ -2397,11 +2434,270 @@ const SelectedElementPanel: React.FC<{
                   <button
                     type="button"
                     onClick={() => bakeFoliageScatterToElements(selectedElement.id)}
-                    className="w-full h-7.5 px-2.5 rounded-md bg-[#1d1f25] hover:bg-[#262932] border border-[#5d9e77]/35 text-[11px] font-medium text-[#dceee3] hover:text-white flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                    className="w-full h-7.5 px-2.5 rounded-md bg-[#1f232b] hover:bg-[#272c36] border border-[#5d9e77]/35 text-[13px] font-medium text-[#dceee3] hover:text-white flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                     title="Преобразовать деревья и кусты в отдельные редактируемые элементы внутри группы (отменяется через Ctrl+Z)"
                   >
                     <Layers className="w-3.5 h-3.5 text-[#74c69d]" strokeWidth={1.6} />
                     <span>Запечь в отдельные элементы</span>
+                  </button>
+                </div>
+              );
+            })()}
+
+            {/* Procedural Surface-Clinging Ivy Generator: ivy_scatter */}
+            {selectedElement.type === 'ivy_scatter' && (() => {
+              const ep = selectedElement.effectiveParams as unknown as IvyScatterParams;
+              const bp = selectedElement.baseParams as unknown as IvyScatterParams;
+              const seedVal = Math.round(ep.seed ?? 108);
+              const seedDef = Math.round(bp.seed ?? 108);
+              const growthDir: IvyGrowthDirection = ep.growthDirection ?? 'up';
+              const avoidGlassVal = ep.avoidGlass !== false;
+              const activeZones: IvyTargetZone[] =
+                Array.isArray(ep.targetZones) && ep.targetZones.length > 0
+                  ? ep.targetZones
+                  : ['walls'];
+              const activeSides: IvyTargetSide[] =
+                Array.isArray(ep.targetSides) && ep.targetSides.length > 0
+                  ? ep.targetSides
+                  : ['front', 'rear', 'left', 'right', 'top'];
+
+              const toggleZone = (z: IvyTargetZone) => {
+                if (z === 'all') {
+                  patchElementParams({ targetZones: ['all'] });
+                  return;
+                }
+                const withoutAll = activeZones.filter((x) => x !== 'all');
+                const exists = withoutAll.includes(z);
+                if (exists && withoutAll.length <= 1) return;
+                const next = exists ? withoutAll.filter((x) => x !== z) : [...withoutAll, z];
+                patchElementParams({ targetZones: next });
+              };
+
+              const toggleSide = (s: IvyTargetSide) => {
+                const exists = activeSides.includes(s);
+                if (exists && activeSides.length <= 1) return;
+                const next = exists ? activeSides.filter((x) => x !== s) : [...activeSides, s];
+                patchElementParams({ targetSides: next });
+              };
+
+              const ivySliders: Array<{
+                key:
+                  | 'strandCount'
+                  | 'climbLength'
+                  | 'branchiness'
+                  | 'droop'
+                  | 'leafDensity'
+                  | 'leafSize'
+                  | 'stemThickness'
+                  | 'surfaceOffset'
+                  | 'minHeightFrac'
+                  | 'maxHeightFrac'
+                  | 'flowerDensity';
+                label: string;
+                min: number;
+                max: number;
+                step: number;
+                decimals: number;
+                displayScale?: number;
+                suffix?: string;
+                roundInt?: boolean;
+                defFallback: number;
+              }> = [
+                { key: 'strandCount', label: 'Побеги', min: 2, max: 80, step: 1, decimals: 0, roundInt: true, defFallback: 24 },
+                { key: 'climbLength', label: 'Длина роста', min: 0.3, max: 6.5, step: 0.1, decimals: 1, defFallback: 2.4 },
+                { key: 'branchiness', label: 'Ветвистость', min: 0, max: 1, step: 0.05, decimals: 0, displayScale: 100, suffix: '%', defFallback: 0.48 },
+                { key: 'droop', label: 'Свисание плетей', min: 0, max: 1.5, step: 0.05, decimals: 2, defFallback: 0.42 },
+                { key: 'leafDensity', label: 'Густота листвы', min: 0.2, max: 2.5, step: 0.05, decimals: 0, displayScale: 100, suffix: '%', defFallback: 1.15 },
+                { key: 'leafSize', label: 'Размер листьев', min: 0.05, max: 0.32, step: 0.01, decimals: 2, defFallback: 0.15 },
+                { key: 'stemThickness', label: 'Толщина стебля', min: 0.005, max: 0.04, step: 0.002, decimals: 3, defFallback: 0.015 },
+                { key: 'surfaceOffset', label: 'Отступ от стен', min: 0.005, max: 0.07, step: 0.003, decimals: 3, defFallback: 0.022 },
+                { key: 'minHeightFrac', label: 'Мин. высота', min: 0, max: 1, step: 0.02, decimals: 0, displayScale: 100, suffix: '%', defFallback: 0.0 },
+                { key: 'maxHeightFrac', label: 'Макс. высота', min: 0, max: 1, step: 0.02, decimals: 0, displayScale: 100, suffix: '%', defFallback: 0.92 },
+                { key: 'flowerDensity', label: 'Цветки / почки', min: 0, max: 1, step: 0.05, decimals: 0, displayScale: 100, suffix: '%', defFallback: 0.14 },
+              ];
+
+              return (
+                <div className="pt-2.5 border-t border-white/[0.08] space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[13px] font-medium text-[#f3f5f8] flex items-center gap-1.5">
+                      <Trees className="w-3.5 h-3.5 text-[#74c69d]" strokeWidth={1.6} />
+                      <span>Процедурный плющ (по геометрии)</span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        patchElementParams({
+                          seed: Math.floor(1 + Math.random() * 99999),
+                        })
+                      }
+                      className="h-6 px-2 rounded-md bg-[#5d9e77]/18 hover:bg-[#5d9e77]/28 border border-[#5d9e77]/40 text-[13px] font-medium text-[#dceee3] hover:text-white transition-colors cursor-pointer"
+                    >
+                      Новый сид
+                    </button>
+                  </div>
+
+                  {/* Target zones (walls / roof / stone / wood / all) */}
+                  <div className="space-y-1">
+                    <span className="text-[13px] text-[#9aa3b2]">Участки здания</span>
+                    <div className="flex flex-wrap gap-1">
+                      {(['walls', 'roof', 'stone', 'wood', 'all'] as IvyTargetZone[]).map((z) => {
+                        const on = activeZones.includes(z);
+                        return (
+                          <button
+                            key={z}
+                            type="button"
+                            onClick={() => toggleZone(z)}
+                            className={`h-6 px-2 rounded-md text-[13px] font-medium border transition-colors cursor-pointer ${
+                              on
+                                ? 'bg-[#5d9e77]/22 border-[#5d9e77]/45 text-[#dceee3]'
+                                : 'bg-[#111317] border-white/[0.06] text-[#9aa3b2] hover:text-[#9aa3b2]'
+                            }`}
+                          >
+                            {IVY_ZONE_LABELS[z]}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Target building sides */}
+                  <div className="space-y-1">
+                    <span className="text-[13px] text-[#9aa3b2]">Стороны здания</span>
+                    <div className="grid grid-cols-5 gap-1">
+                      {IVY_TARGET_SIDES.map((s) => {
+                        const on = activeSides.includes(s);
+                        return (
+                          <button
+                            key={s}
+                            type="button"
+                            onClick={() => toggleSide(s)}
+                            className={`h-6 px-1 rounded-md text-[13px] font-medium border transition-colors cursor-pointer ${
+                              on
+                                ? 'bg-[#5d9e77]/22 border-[#5d9e77]/45 text-[#dceee3]'
+                                : 'bg-[#111317] border-white/[0.06] text-[#9aa3b2] hover:text-[#9aa3b2]'
+                            }`}
+                          >
+                            {IVY_SIDE_LABELS[s]}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Growth direction */}
+                  <div className="space-y-1">
+                    <span className="text-[13px] text-[#9aa3b2]">Направление роста</span>
+                    <div className="grid grid-cols-3 gap-1">
+                      {IVY_GROWTH_DIRECTIONS.map((dir) => {
+                        const on = growthDir === dir;
+                        return (
+                          <button
+                            key={dir}
+                            type="button"
+                            onClick={() => patchElementParams({ growthDirection: dir })}
+                            className={`h-6 px-2 rounded-md text-[13px] font-medium border transition-colors cursor-pointer ${
+                              on
+                                ? 'bg-[#4d88ff]/20 border-[#4d88ff]/45 text-[#e6eeff]'
+                                : 'bg-[#111317] border-white/[0.06] text-[#9aa3b2] hover:text-[#9aa3b2]'
+                            }`}
+                          >
+                            {IVY_GROWTH_LABELS[dir]}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Seed */}
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[13px] text-[#9aa3b2]">Сид</span>
+                    <div className="flex items-center gap-1">
+                      <EditableNumber
+                        value={seedVal}
+                        decimals={0}
+                        min={1}
+                        max={999999}
+                        step={1}
+                        onChange={(v) => patchElementParams({ seed: Math.round(v) })}
+                        ariaLabel="Сид плюща"
+                      />
+                      <ParamResetButton
+                        modified={isParamModified(seedVal, seedDef, 0.5)}
+                        onReset={() => resetElementParamKey('seed')}
+                        label="Сид"
+                        defaultLabel={String(seedDef)}
+                      />
+                    </div>
+                  </div>
+
+                  {/* Sliders */}
+                  <div className="space-y-2">
+                    {ivySliders.map((sl) => {
+                      const val = Number(ep[sl.key] ?? sl.defFallback);
+                      const def = Number(bp[sl.key] ?? sl.defFallback);
+                      const modified = isParamModified(val, def, sl.roundInt ? 0.5 : 0.002);
+                      return (
+                        <div key={sl.key} className="space-y-1">
+                          <div className="flex items-center justify-between text-[13px]">
+                            <span className="text-[#9aa3b2]">{sl.label}</span>
+                            <div className="flex items-center gap-1">
+                              <EditableNumber
+                                value={sl.displayScale ? val * sl.displayScale : val}
+                                decimals={sl.decimals}
+                                min={sl.displayScale ? sl.min * sl.displayScale : sl.min}
+                                max={sl.displayScale ? sl.max * sl.displayScale : sl.max}
+                                step={sl.displayScale ? sl.step * sl.displayScale : sl.step}
+                                suffix={sl.suffix}
+                                ariaLabel={sl.label}
+                                onChange={(v) => {
+                                  const raw = sl.displayScale ? v / sl.displayScale : v;
+                                  patchElementParams({
+                                    [sl.key]: sl.roundInt ? Math.round(raw) : raw,
+                                  });
+                                }}
+                              />
+                              <ParamResetButton
+                                modified={modified}
+                                onReset={() => resetElementParamKey(sl.key)}
+                                label={sl.label}
+                              />
+                            </div>
+                          </div>
+                          <input
+                            type="range"
+                            min={sl.min}
+                            max={sl.max}
+                            step={sl.step}
+                            value={val}
+                            onChange={(e) => {
+                              const raw = Number(e.target.value);
+                              patchElementParams({
+                                [sl.key]: sl.roundInt ? Math.round(raw) : raw,
+                              });
+                            }}
+                            className="w-full accent-[#5d9e77] h-1 cursor-pointer"
+                          />
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {/* Avoid glass switch */}
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={avoidGlassVal}
+                    onClick={() => patchElementParams({ avoidGlass: !avoidGlassVal })}
+                    className="w-full flex items-center justify-between h-7 px-2 rounded-md bg-[#111317] border border-white/[0.08] text-[13px] text-[#f3f5f8] cursor-pointer"
+                  >
+                    <span>Огибать окна (стекло)</span>
+                    <span
+                      className={`w-7 h-4 rounded-full p-0.5 transition-colors flex items-center ${
+                        avoidGlassVal ? 'bg-[#5d9e77] justify-end' : 'bg-[#2a2d36] justify-start'
+                      }`}
+                    >
+                      <span className="w-3 h-3 rounded-full bg-white" />
+                    </span>
                   </button>
                 </div>
               );
@@ -2452,7 +2748,7 @@ const SelectedElementPanel: React.FC<{
               return (
                 <div className="pt-2.5 border-t border-white/[0.08] space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11.5px] font-medium text-[#f2f3f5] flex items-center gap-1.5">
+                    <span className="text-[13px] font-medium text-[#f3f5f8] flex items-center gap-1.5">
                       <Trees className="w-3.5 h-3.5 text-[#74c69d]" strokeWidth={1.6} />
                       <span>Параметры дерева</span>
                     </span>
@@ -2463,17 +2759,17 @@ const SelectedElementPanel: React.FC<{
                           seed: Math.floor(Math.random() * 99999) + 1,
                         })
                       }
-                      className="h-6 px-2 rounded-md bg-[#1d1f25] hover:bg-[#262932] border border-white/[0.08] text-[10.5px] font-medium text-[#dce4f5] transition-colors cursor-pointer"
+                      className="h-6 px-2 rounded-md bg-[#1f232b] hover:bg-[#272c36] border border-white/[0.08] text-[13px] font-medium text-[#dce4f5] transition-colors cursor-pointer"
                       title="Сгенерировать новую вариацию формы дерева"
                     >
-                      🎲 Новый сид
+                      Новый сид
                     </button>
                   </div>
 
                   {/* Crown shape pills */}
                   <div className="space-y-1">
-                    <div className="flex items-center justify-between text-[10.5px]">
-                      <span className="text-[#9ea2ad]">Форма кроны</span>
+                    <div className="flex items-center justify-between text-[13px]">
+                      <span className="text-[#9aa3b2]">Форма кроны</span>
                       <ParamResetButton
                         modified={isParamModified(shapeVal, shapeDef)}
                         onReset={() => resetElementParamKey('shape')}
@@ -2489,10 +2785,10 @@ const SelectedElementPanel: React.FC<{
                             key={shape}
                             type="button"
                             onClick={() => patchElementParams({ shape })}
-                            className={`h-6 px-2 rounded-md text-[10.5px] font-medium border transition-colors cursor-pointer ${
+                            className={`h-6 px-2 rounded-md text-[13px] font-medium border transition-colors cursor-pointer ${
                               active
                                 ? 'bg-[#5d9e77]/18 border-[#5d9e77]/40 text-[#dceee3]'
-                                : 'bg-[#111215] border-white/[0.06] text-[#9ea2ad] hover:text-[#f2f3f5]'
+                                : 'bg-[#111317] border-white/[0.06] text-[#9aa3b2] hover:text-[#f3f5f8]'
                             }`}
                           >
                             {STYLIZED_TREE_SHAPE_LABELS[shape]}
@@ -2505,8 +2801,8 @@ const SelectedElementPanel: React.FC<{
                   {/* Height, Canopy Radius & Lobes */}
                   <div className="grid grid-cols-2 gap-x-3 gap-y-2">
                     <div className="space-y-1">
-                      <div className="flex items-center justify-between text-[10.5px]">
-                        <span className="text-[#9ea2ad] truncate">Высота</span>
+                      <div className="flex items-center justify-between text-[13px]">
+                        <span className="text-[#9aa3b2] truncate">Высота</span>
                         <div className="flex items-center gap-0.5 shrink-0">
                           <EditableNumber
                             value={heightVal}
@@ -2517,7 +2813,7 @@ const SelectedElementPanel: React.FC<{
                             onChange={(nv) => patchElementParams({ height: nv })}
                             ariaLabel="Высота дерева"
                             widthClass="w-11"
-                            textClassName="text-[10.5px] text-[#f2f3f5]"
+                            textClassName="text-[13px] text-[#f3f5f8]"
                           />
                           <ParamResetButton
                             modified={isParamModified(heightVal, heightDef, 0.005)}
@@ -2543,8 +2839,8 @@ const SelectedElementPanel: React.FC<{
                     </div>
 
                     <div className="space-y-1">
-                      <div className="flex items-center justify-between text-[10.5px]">
-                        <span className="text-[#9ea2ad] truncate">Радиус кроны</span>
+                      <div className="flex items-center justify-between text-[13px]">
+                        <span className="text-[#9aa3b2] truncate">Радиус кроны</span>
                         <div className="flex items-center gap-0.5 shrink-0">
                           <EditableNumber
                             value={canopyRVal}
@@ -2555,7 +2851,7 @@ const SelectedElementPanel: React.FC<{
                             onChange={(nv) => patchElementParams({ canopyRadius: nv })}
                             ariaLabel="Радиус кроны"
                             widthClass="w-11"
-                            textClassName="text-[10.5px] text-[#f2f3f5]"
+                            textClassName="text-[13px] text-[#f3f5f8]"
                           />
                           <ParamResetButton
                             modified={
@@ -2584,8 +2880,8 @@ const SelectedElementPanel: React.FC<{
                     </div>
 
                     <div className="space-y-1">
-                      <div className="flex items-center justify-between text-[10.5px]">
-                        <span className="text-[#9ea2ad] truncate">Лопасти кроны</span>
+                      <div className="flex items-center justify-between text-[13px]">
+                        <span className="text-[#9aa3b2] truncate">Лопасти кроны</span>
                         <div className="flex items-center gap-0.5 shrink-0">
                           <EditableNumber
                             value={lobesVal}
@@ -2596,7 +2892,7 @@ const SelectedElementPanel: React.FC<{
                             onChange={(nv) => patchElementParams({ lobes: Math.round(nv) })}
                             ariaLabel="Лопасти кроны"
                             widthClass="w-10"
-                            textClassName="text-[10.5px] text-[#f2f3f5]"
+                            textClassName="text-[13px] text-[#f3f5f8]"
                           />
                           <ParamResetButton
                             modified={isParamModified(lobesVal, lobesDef, 0.5)}
@@ -2623,8 +2919,8 @@ const SelectedElementPanel: React.FC<{
 
                     {leafParticlesVal && (
                       <div className="space-y-1">
-                        <div className="flex items-center justify-between text-[10.5px]">
-                          <span className="text-[#9ea2ad] truncate">Плотность листвы</span>
+                        <div className="flex items-center justify-between text-[13px]">
+                          <span className="text-[#9aa3b2] truncate">Плотность листвы</span>
                           <div className="flex items-center gap-0.5 shrink-0">
                             <EditableNumber
                               value={leafDensityVal}
@@ -2635,7 +2931,7 @@ const SelectedElementPanel: React.FC<{
                               onChange={(nv) => patchElementParams({ leafDensity: nv })}
                               ariaLabel="Плотность листвы"
                               widthClass="w-11"
-                              textClassName="text-[10.5px] text-[#f2f3f5]"
+                              textClassName="text-[13px] text-[#f3f5f8]"
                             />
                             <ParamResetButton
                               modified={isParamModified(leafDensityVal, leafDensityDef, 0.005)}
@@ -2669,7 +2965,7 @@ const SelectedElementPanel: React.FC<{
                       role="switch"
                       aria-checked={leafParticlesVal}
                       onClick={() => patchElementParams({ leafParticles: !leafParticlesVal })}
-                      className="flex items-center justify-between h-7 px-2 rounded-md bg-[#111215] border border-white/[0.08] text-[10.5px] text-[#f2f3f5] cursor-pointer"
+                      className="flex items-center justify-between h-7 px-2 rounded-md bg-[#111317] border border-white/[0.08] text-[13px] text-[#f3f5f8] cursor-pointer"
                       title={
                         isParamModified(leafParticlesVal, leafParticlesDef)
                           ? `По умолчанию: ${leafParticlesDef ? 'Вкл' : 'Выкл'}`
@@ -2691,7 +2987,7 @@ const SelectedElementPanel: React.FC<{
                       role="switch"
                       aria-checked={grassTuftsVal}
                       onClick={() => patchElementParams({ grassTufts: !grassTuftsVal })}
-                      className="flex items-center justify-between h-7 px-2 rounded-md bg-[#111215] border border-white/[0.08] text-[10.5px] text-[#f2f3f5] cursor-pointer"
+                      className="flex items-center justify-between h-7 px-2 rounded-md bg-[#111317] border border-white/[0.08] text-[13px] text-[#f3f5f8] cursor-pointer"
                       title={
                         isParamModified(grassTuftsVal, grassTuftsDef)
                           ? `По умолчанию: ${grassTuftsDef ? 'Вкл' : 'Выкл'}`
@@ -2714,8 +3010,8 @@ const SelectedElementPanel: React.FC<{
                     <div className="pt-1.5 border-t border-white/[0.06] space-y-2">
                       <div className="grid grid-cols-2 gap-x-3 gap-y-2">
                         <div className="space-y-1">
-                          <div className="flex items-center justify-between text-[10.5px]">
-                            <span className="text-[#9ea2ad] truncate">Ветви</span>
+                          <div className="flex items-center justify-between text-[13px]">
+                            <span className="text-[#9aa3b2] truncate">Ветви</span>
                             <div className="flex items-center gap-0.5 shrink-0">
                               <EditableNumber
                                 value={branchCountVal}
@@ -2726,7 +3022,7 @@ const SelectedElementPanel: React.FC<{
                                 onChange={(nv) => patchElementParams({ branchCount: Math.round(nv) })}
                                 ariaLabel="Количество ветвей"
                                 widthClass="w-10"
-                                textClassName="text-[10.5px] text-[#f2f3f5]"
+                                textClassName="text-[13px] text-[#f3f5f8]"
                               />
                               <ParamResetButton
                                 modified={isParamModified(branchCountVal, branchCountDef, 0.5)}
@@ -2752,8 +3048,8 @@ const SelectedElementPanel: React.FC<{
                         </div>
 
                         <div className="space-y-1">
-                          <div className="flex items-center justify-between text-[10.5px]">
-                            <span className="text-[#9ea2ad] truncate">Разлёт</span>
+                          <div className="flex items-center justify-between text-[13px]">
+                            <span className="text-[#9aa3b2] truncate">Разлёт</span>
                             <div className="flex items-center gap-0.5 shrink-0">
                               <EditableNumber
                                 value={branchSpreadVal}
@@ -2764,7 +3060,7 @@ const SelectedElementPanel: React.FC<{
                                 onChange={(nv) => patchElementParams({ branchSpread: nv })}
                                 ariaLabel="Разлёт ветвей"
                                 widthClass="w-11"
-                                textClassName="text-[10.5px] text-[#f2f3f5]"
+                                textClassName="text-[13px] text-[#f3f5f8]"
                               />
                               <ParamResetButton
                                 modified={isParamModified(branchSpreadVal, branchSpreadDef, 0.005)}
@@ -2790,8 +3086,8 @@ const SelectedElementPanel: React.FC<{
                         </div>
 
                         <div className="space-y-1">
-                          <div className="flex items-center justify-between text-[10.5px]">
-                            <span className="text-[#9ea2ad] truncate">Корни</span>
+                          <div className="flex items-center justify-between text-[13px]">
+                            <span className="text-[#9aa3b2] truncate">Корни</span>
                             <div className="flex items-center gap-0.5 shrink-0">
                               <EditableNumber
                                 value={rootCountVal}
@@ -2802,7 +3098,7 @@ const SelectedElementPanel: React.FC<{
                                 onChange={(nv) => patchElementParams({ rootCount: Math.round(nv) })}
                                 ariaLabel="Количество корней"
                                 widthClass="w-10"
-                                textClassName="text-[10.5px] text-[#f2f3f5]"
+                                textClassName="text-[13px] text-[#f3f5f8]"
                               />
                               <ParamResetButton
                                 modified={isParamModified(rootCountVal, rootCountDef, 0.5)}
@@ -2833,7 +3129,7 @@ const SelectedElementPanel: React.FC<{
                             role="switch"
                             aria-checked={hangingVinesVal}
                             onClick={() => patchElementParams({ hangingVines: !hangingVinesVal })}
-                            className="w-full flex items-center justify-between h-7 px-2 rounded-md bg-[#111215] border border-white/[0.08] text-[10.5px] text-[#f2f3f5] cursor-pointer"
+                            className="w-full flex items-center justify-between h-7 px-2 rounded-md bg-[#111317] border border-white/[0.08] text-[13px] text-[#f3f5f8] cursor-pointer"
                             title={
                               isParamModified(hangingVinesVal, hangingVinesDef)
                                 ? `По умолчанию: ${hangingVinesDef ? 'Вкл' : 'Выкл'}`
@@ -2855,8 +3151,8 @@ const SelectedElementPanel: React.FC<{
                   )}
 
                   {/* Seed row */}
-                  <div className="flex items-center justify-between gap-2 text-[10.5px]">
-                    <span className="text-[#9ea2ad]">Сид</span>
+                  <div className="flex items-center justify-between gap-2 text-[13px]">
+                    <span className="text-[#9aa3b2]">Сид</span>
                     <div className="flex items-center gap-1">
                       <EditableNumber
                         value={seedVal}
@@ -2867,7 +3163,7 @@ const SelectedElementPanel: React.FC<{
                         onChange={(nv) => patchElementParams({ seed: Math.round(nv) })}
                         ariaLabel="Сид дерева"
                         widthClass="w-16"
-                        textClassName="text-[11px] text-[#f2f3f5]"
+                        textClassName="text-[13px] text-[#f3f5f8]"
                       />
                       <ParamResetButton
                         modified={isParamModified(seedVal, seedDef, 0.5)}
@@ -2902,7 +3198,7 @@ const SelectedElementPanel: React.FC<{
               return (
                 <div className="pt-2.5 border-t border-white/[0.08] space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11.5px] font-medium text-[#f2f3f5] flex items-center gap-1.5">
+                    <span className="text-[13px] font-medium text-[#f3f5f8] flex items-center gap-1.5">
                       <Trees className="w-3.5 h-3.5 text-[#74c69d]" strokeWidth={1.6} />
                       <span>Параметры куста</span>
                     </span>
@@ -2913,17 +3209,17 @@ const SelectedElementPanel: React.FC<{
                           seed: Math.floor(Math.random() * 99999) + 1,
                         })
                       }
-                      className="h-6 px-2 rounded-md bg-[#1d1f25] hover:bg-[#262932] border border-white/[0.08] text-[10.5px] font-medium text-[#dce4f5] transition-colors cursor-pointer"
+                      className="h-6 px-2 rounded-md bg-[#1f232b] hover:bg-[#272c36] border border-white/[0.08] text-[13px] font-medium text-[#dce4f5] transition-colors cursor-pointer"
                       title="Сгенерировать новую вариацию формы куста"
                     >
-                      🎲 Новый сид
+                      Новый сид
                     </button>
                   </div>
 
                   <div className="grid grid-cols-2 gap-x-3 gap-y-2">
                     <div className="space-y-1">
-                      <div className="flex items-center justify-between text-[10.5px]">
-                        <span className="text-[#9ea2ad] truncate">Радиус</span>
+                      <div className="flex items-center justify-between text-[13px]">
+                        <span className="text-[#9aa3b2] truncate">Радиус</span>
                         <div className="flex items-center gap-0.5 shrink-0">
                           <EditableNumber
                             value={radiusVal}
@@ -2934,7 +3230,7 @@ const SelectedElementPanel: React.FC<{
                             onChange={(nv) => patchElementParams({ radius: nv })}
                             ariaLabel="Радиус куста"
                             widthClass="w-11"
-                            textClassName="text-[10.5px] text-[#f2f3f5]"
+                            textClassName="text-[13px] text-[#f3f5f8]"
                           />
                           <ParamResetButton
                             modified={isParamModified(radiusVal, radiusDef, 0.005)}
@@ -2960,8 +3256,8 @@ const SelectedElementPanel: React.FC<{
                     </div>
 
                     <div className="space-y-1">
-                      <div className="flex items-center justify-between text-[10.5px]">
-                        <span className="text-[#9ea2ad] truncate">Высота</span>
+                      <div className="flex items-center justify-between text-[13px]">
+                        <span className="text-[#9aa3b2] truncate">Высота</span>
                         <div className="flex items-center gap-0.5 shrink-0">
                           <EditableNumber
                             value={heightScaleVal}
@@ -2972,7 +3268,7 @@ const SelectedElementPanel: React.FC<{
                             onChange={(nv) => patchElementParams({ heightScale: nv })}
                             ariaLabel="Высота куста"
                             widthClass="w-11"
-                            textClassName="text-[10.5px] text-[#f2f3f5]"
+                            textClassName="text-[13px] text-[#f3f5f8]"
                           />
                           <ParamResetButton
                             modified={isParamModified(heightScaleVal, heightScaleDef, 0.005)}
@@ -2998,8 +3294,8 @@ const SelectedElementPanel: React.FC<{
                     </div>
 
                     <div className="space-y-1">
-                      <div className="flex items-center justify-between text-[10.5px]">
-                        <span className="text-[#9ea2ad] truncate">Лопасти</span>
+                      <div className="flex items-center justify-between text-[13px]">
+                        <span className="text-[#9aa3b2] truncate">Лопасти</span>
                         <div className="flex items-center gap-0.5 shrink-0">
                           <EditableNumber
                             value={lobesVal}
@@ -3010,7 +3306,7 @@ const SelectedElementPanel: React.FC<{
                             onChange={(nv) => patchElementParams({ lobes: Math.round(nv) })}
                             ariaLabel="Лопасти куста"
                             widthClass="w-10"
-                            textClassName="text-[10.5px] text-[#f2f3f5]"
+                            textClassName="text-[13px] text-[#f3f5f8]"
                           />
                           <ParamResetButton
                             modified={isParamModified(lobesVal, lobesDef, 0.5)}
@@ -3037,8 +3333,8 @@ const SelectedElementPanel: React.FC<{
 
                     {leafParticlesVal && (
                       <div className="space-y-1">
-                        <div className="flex items-center justify-between text-[10.5px]">
-                          <span className="text-[#9ea2ad] truncate">Плотность листвы</span>
+                        <div className="flex items-center justify-between text-[13px]">
+                          <span className="text-[#9aa3b2] truncate">Плотность листвы</span>
                           <div className="flex items-center gap-0.5 shrink-0">
                             <EditableNumber
                               value={leafDensityVal}
@@ -3049,7 +3345,7 @@ const SelectedElementPanel: React.FC<{
                               onChange={(nv) => patchElementParams({ leafDensity: nv })}
                               ariaLabel="Плотность листвы куста"
                               widthClass="w-11"
-                              textClassName="text-[10.5px] text-[#f2f3f5]"
+                              textClassName="text-[13px] text-[#f3f5f8]"
                             />
                             <ParamResetButton
                               modified={isParamModified(leafDensityVal, leafDensityDef, 0.005)}
@@ -3083,7 +3379,7 @@ const SelectedElementPanel: React.FC<{
                       role="switch"
                       aria-checked={leafParticlesVal}
                       onClick={() => patchElementParams({ leafParticles: !leafParticlesVal })}
-                      className="flex items-center justify-between h-7 px-2 rounded-md bg-[#111215] border border-white/[0.08] text-[10.5px] text-[#f2f3f5] cursor-pointer"
+                      className="flex items-center justify-between h-7 px-2 rounded-md bg-[#111317] border border-white/[0.08] text-[13px] text-[#f3f5f8] cursor-pointer"
                     >
                       <span className="truncate">3D листья</span>
                       <span
@@ -3100,7 +3396,7 @@ const SelectedElementPanel: React.FC<{
                       role="switch"
                       aria-checked={flowersVal}
                       onClick={() => patchElementParams({ flowers: !flowersVal })}
-                      className="flex items-center justify-between h-7 px-2 rounded-md bg-[#111215] border border-white/[0.08] text-[10.5px] text-[#f2f3f5] cursor-pointer"
+                      className="flex items-center justify-between h-7 px-2 rounded-md bg-[#111317] border border-white/[0.08] text-[13px] text-[#f3f5f8] cursor-pointer"
                     >
                       <span className="truncate">Цветы</span>
                       <span
@@ -3118,7 +3414,7 @@ const SelectedElementPanel: React.FC<{
                     role="switch"
                     aria-checked={grassTuftsVal}
                     onClick={() => patchElementParams({ grassTufts: !grassTuftsVal })}
-                    className="w-full flex items-center justify-between h-7 px-2 rounded-md bg-[#111215] border border-white/[0.08] text-[10.5px] text-[#f2f3f5] cursor-pointer"
+                    className="w-full flex items-center justify-between h-7 px-2 rounded-md bg-[#111317] border border-white/[0.08] text-[13px] text-[#f3f5f8] cursor-pointer"
                   >
                     <span>Трава у основания</span>
                     <span
@@ -3131,8 +3427,8 @@ const SelectedElementPanel: React.FC<{
                   </button>
 
                   {/* Seed row */}
-                  <div className="flex items-center justify-between gap-2 text-[10.5px]">
-                    <span className="text-[#9ea2ad]">Сид</span>
+                  <div className="flex items-center justify-between gap-2 text-[13px]">
+                    <span className="text-[#9aa3b2]">Сид</span>
                     <div className="flex items-center gap-1">
                       <EditableNumber
                         value={seedVal}
@@ -3143,7 +3439,7 @@ const SelectedElementPanel: React.FC<{
                         onChange={(nv) => patchElementParams({ seed: Math.round(nv) })}
                         ariaLabel="Сид куста"
                         widthClass="w-16"
-                        textClassName="text-[11px] text-[#f2f3f5]"
+                        textClassName="text-[13px] text-[#f3f5f8]"
                       />
                       <ParamResetButton
                         modified={isParamModified(seedVal, seedDef, 0.5)}
@@ -3176,7 +3472,7 @@ const SelectedElementPanel: React.FC<{
               return (
                 <div className="pt-2.5 border-t border-white/[0.08] space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11.5px] font-medium text-[#f2f3f5] flex items-center gap-1.5">
+                    <span className="text-[13px] font-medium text-[#f3f5f8] flex items-center gap-1.5">
                       <Trees className="w-3.5 h-3.5 text-[#74c69d]" strokeWidth={1.6} />
                       <span>Параметры клумбы</span>
                     </span>
@@ -3187,17 +3483,17 @@ const SelectedElementPanel: React.FC<{
                           seed: Math.floor(Math.random() * 99999) + 1,
                         })
                       }
-                      className="h-6 px-2 rounded-md bg-[#1d1f25] hover:bg-[#262932] border border-white/[0.08] text-[10.5px] font-medium text-[#dce4f5] transition-colors cursor-pointer"
+                      className="h-6 px-2 rounded-md bg-[#1f232b] hover:bg-[#272c36] border border-white/[0.08] text-[13px] font-medium text-[#dce4f5] transition-colors cursor-pointer"
                       title="Сгенерировать новую раскладку цветов"
                     >
-                      🎲 Новый сид
+                      Новый сид
                     </button>
                   </div>
 
                   <div className="grid grid-cols-2 gap-x-3 gap-y-2">
                     <div className="space-y-1">
-                      <div className="flex items-center justify-between text-[10.5px]">
-                        <span className="text-[#9ea2ad] truncate">Ширина</span>
+                      <div className="flex items-center justify-between text-[13px]">
+                        <span className="text-[#9aa3b2] truncate">Ширина</span>
                         <div className="flex items-center gap-0.5 shrink-0">
                           <EditableNumber
                             value={widthVal}
@@ -3208,7 +3504,7 @@ const SelectedElementPanel: React.FC<{
                             onChange={(nv) => patchElementParams({ width: nv })}
                             ariaLabel="Ширина клумбы"
                             widthClass="w-11"
-                            textClassName="text-[10.5px] text-[#f2f3f5]"
+                            textClassName="text-[13px] text-[#f3f5f8]"
                           />
                           <ParamResetButton
                             modified={isParamModified(widthVal, widthDef, 0.005)}
@@ -3234,8 +3530,8 @@ const SelectedElementPanel: React.FC<{
                     </div>
 
                     <div className="space-y-1">
-                      <div className="flex items-center justify-between text-[10.5px]">
-                        <span className="text-[#9ea2ad] truncate">Глубина</span>
+                      <div className="flex items-center justify-between text-[13px]">
+                        <span className="text-[#9aa3b2] truncate">Глубина</span>
                         <div className="flex items-center gap-0.5 shrink-0">
                           <EditableNumber
                             value={depthVal}
@@ -3246,7 +3542,7 @@ const SelectedElementPanel: React.FC<{
                             onChange={(nv) => patchElementParams({ depth: nv })}
                             ariaLabel="Глубина клумбы"
                             widthClass="w-11"
-                            textClassName="text-[10.5px] text-[#f2f3f5]"
+                            textClassName="text-[13px] text-[#f3f5f8]"
                           />
                           <ParamResetButton
                             modified={isParamModified(depthVal, depthDef, 0.005)}
@@ -3272,8 +3568,8 @@ const SelectedElementPanel: React.FC<{
                     </div>
 
                     <div className="space-y-1">
-                      <div className="flex items-center justify-between text-[10.5px]">
-                        <span className="text-[#9ea2ad] truncate">Высота</span>
+                      <div className="flex items-center justify-between text-[13px]">
+                        <span className="text-[#9aa3b2] truncate">Высота</span>
                         <div className="flex items-center gap-0.5 shrink-0">
                           <EditableNumber
                             value={heightVal}
@@ -3284,7 +3580,7 @@ const SelectedElementPanel: React.FC<{
                             onChange={(nv) => patchElementParams({ height: nv })}
                             ariaLabel="Высота клумбы"
                             widthClass="w-11"
-                            textClassName="text-[10.5px] text-[#f2f3f5]"
+                            textClassName="text-[13px] text-[#f3f5f8]"
                           />
                           <ParamResetButton
                             modified={isParamModified(heightVal, heightDef, 0.005)}
@@ -3310,8 +3606,8 @@ const SelectedElementPanel: React.FC<{
                     </div>
 
                     <div className="space-y-1">
-                      <div className="flex items-center justify-between text-[10.5px]">
-                        <span className="text-[#9ea2ad] truncate">Плотность цветов</span>
+                      <div className="flex items-center justify-between text-[13px]">
+                        <span className="text-[#9aa3b2] truncate">Плотность цветов</span>
                         <div className="flex items-center gap-0.5 shrink-0">
                           <EditableNumber
                             value={densityVal}
@@ -3322,7 +3618,7 @@ const SelectedElementPanel: React.FC<{
                             onChange={(nv) => patchElementParams({ density: Math.round(nv) })}
                             ariaLabel="Плотность цветов"
                             widthClass="w-10"
-                            textClassName="text-[10.5px] text-[#f2f3f5]"
+                            textClassName="text-[13px] text-[#f3f5f8]"
                           />
                           <ParamResetButton
                             modified={isParamModified(densityVal, densityDef, 0.5)}
@@ -3354,7 +3650,7 @@ const SelectedElementPanel: React.FC<{
                     role="switch"
                     aria-checked={grassTuftsVal}
                     onClick={() => patchElementParams({ grassTufts: !grassTuftsVal })}
-                    className="w-full flex items-center justify-between h-7 px-2 rounded-md bg-[#111215] border border-white/[0.08] text-[10.5px] text-[#f2f3f5] cursor-pointer"
+                    className="w-full flex items-center justify-between h-7 px-2 rounded-md bg-[#111317] border border-white/[0.08] text-[13px] text-[#f3f5f8] cursor-pointer"
                   >
                     <span>Трава</span>
                     <span
@@ -3367,8 +3663,8 @@ const SelectedElementPanel: React.FC<{
                   </button>
 
                   {/* Seed row */}
-                  <div className="flex items-center justify-between gap-2 text-[10.5px]">
-                    <span className="text-[#9ea2ad]">Сид</span>
+                  <div className="flex items-center justify-between gap-2 text-[13px]">
+                    <span className="text-[#9aa3b2]">Сид</span>
                     <div className="flex items-center gap-1">
                       <EditableNumber
                         value={seedVal}
@@ -3379,7 +3675,7 @@ const SelectedElementPanel: React.FC<{
                         onChange={(nv) => patchElementParams({ seed: Math.round(nv) })}
                         ariaLabel="Сид клумбы"
                         widthClass="w-16"
-                        textClassName="text-[11px] text-[#f2f3f5]"
+                        textClassName="text-[13px] text-[#f3f5f8]"
                       />
                       <ParamResetButton
                         modified={isParamModified(seedVal, seedDef, 0.5)}
@@ -3399,10 +3695,10 @@ const SelectedElementPanel: React.FC<{
                 <button
                   type="button"
                   onClick={() => convertElementToPolygonMesh(selectedElement.id)}
-                  className="w-full h-7 px-2.5 rounded-md bg-[#1d1f25] hover:bg-[#262932] border border-white/[0.08] text-[11px] font-medium text-[#c5c9d4] hover:text-[#f2f3f5] flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                  className="w-full h-7 px-2.5 rounded-md bg-[#1f232b] hover:bg-[#272c36] border border-white/[0.08] text-[13px] font-medium text-[#f3f5f8] hover:text-[#f3f5f8] flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                   title="Извлечь текущую 3D-геометрию элемента в редактируемый polygon_mesh"
                 >
-                  <Pentagon className="w-3.5 h-3.5 text-[#5b8ef0]" strokeWidth={1.5} />
+                  <Pentagon className="w-3.5 h-3.5 text-[#4d88ff]" strokeWidth={1.5} />
                   <span>Конвертировать в полигоны</span>
                 </button>
               </div>
@@ -3762,14 +4058,14 @@ export const ElementsTab: React.FC = React.memo(() => {
 
   const selectedGroupPrimaryMaterial = useMemo(() => {
     if (!selectedGroup) {
-      return { slot: null as MaterialSlotName | null, label: '—', swatch: '#9ea2ad', mixed: false };
+      return { slot: null as MaterialSlotName | null, label: '-', swatch: '#9aa3b2', mixed: false };
     }
     const memberIds = collectAllGroupMemberIds(selectedGroup.id, effectiveGroupsInfo.groups);
     const items = memberIds
       .map((mid) => liveById.get(mid))
       .filter((it): it is OutlinerElementItem => Boolean(it));
     if (items.length === 0) {
-      return { slot: null, label: '—', swatch: '#9ea2ad', mixed: false };
+      return { slot: null, label: '-', swatch: '#9aa3b2', mixed: false };
     }
     const first = items[0];
     const distinctSlots = new Set(items.map((it) => it.materialSlot).filter(Boolean));
@@ -3817,7 +4113,7 @@ export const ElementsTab: React.FC = React.memo(() => {
   const selectedIdSet = useMemo(() => new Set(selectedElementIds), [selectedElementIds]);
 
   if (!blueprintElements || !elementOverrides) {
-    return <div className="p-4 text-[12px] text-[#686c77]">Загрузка элементов...</div>;
+    return <div className="p-4 text-[13px] text-[#9aa3b2]">Загрузка элементов...</div>;
   }
 
   const totalCount = allLiveElements.length;
@@ -3835,25 +4131,25 @@ export const ElementsTab: React.FC = React.memo(() => {
 
   return (
     <div className="flex flex-col h-full min-h-0">
-      {/* Whole-building silhouette deformation — placed directly below inspector tab bar */}
+      {/* Whole-building silhouette deformation: placed directly below inspector tab bar */}
       <BuildingDeformPanel />
 
       {/* Search + Quick Add Header */}
       <div className="px-3 py-2.5 border-b border-white/[0.08] flex items-center gap-2 shrink-0">
-        <div className="flex-1 flex items-center gap-2 h-8 px-2.5 rounded-lg bg-[#111215] border border-white/[0.08] focus-within:border-[#5b8ef0] transition-colors">
-          <Search className="w-3.5 h-3.5 text-[#686c77] shrink-0" strokeWidth={1.6} />
+        <div className="flex-1 flex items-center gap-2 h-8 px-2.5 rounded-lg bg-[#111317] border border-white/[0.08] focus-within:border-[#4d88ff] transition-colors">
+          <Search className="w-3.5 h-3.5 text-[#9aa3b2] shrink-0" strokeWidth={1.6} />
           <input
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder={`Поиск (${totalCount})`}
-            className="w-full min-w-0 bg-transparent text-[12px] text-[#f2f3f5] placeholder:text-[#686c77] outline-none"
+            className="w-full min-w-0 bg-transparent text-[13px] text-[#f3f5f8] placeholder:text-[#9aa3b2] outline-none"
           />
           {query && (
             <button
               type="button"
               onClick={() => setQuery('')}
-              className="text-[#686c77] hover:text-[#f2f3f5] cursor-pointer"
+              className="text-[#9aa3b2] hover:text-[#f3f5f8] cursor-pointer"
               aria-label="Очистить поиск"
             >
               <X className="w-3.5 h-3.5" strokeWidth={1.6} />
@@ -3897,7 +4193,7 @@ export const ElementsTab: React.FC = React.memo(() => {
             setTransformMode('select');
           }}
           disabled={!blueprint}
-          className="flex items-center justify-center h-8 w-8 rounded-lg border bg-[#1d1f25] hover:bg-[#262932] border-white/[0.08] text-[#9ea2ad] hover:text-[#f2f3f5] transition-colors disabled:opacity-35 cursor-pointer shrink-0"
+          className="flex items-center justify-center h-8 w-8 rounded-lg border bg-[#1f232b] hover:bg-[#272c36] border-white/[0.08] text-[#9aa3b2] hover:text-[#f3f5f8] transition-colors disabled:opacity-35 cursor-pointer shrink-0"
           title="Авто-озеленение вокруг здания (трава, цветы, кусты и деревья)"
           aria-label="Авто-озеленение вокруг здания"
         >
@@ -3907,11 +4203,11 @@ export const ElementsTab: React.FC = React.memo(() => {
           type="button"
           onClick={() => setPolygonBuilderOpen(true)}
           disabled={!blueprint}
-          className="flex items-center justify-center h-8 w-8 rounded-lg border bg-[#1d1f25] hover:bg-[#262932] border-white/[0.08] text-[#9ea2ad] hover:text-[#f2f3f5] transition-colors disabled:opacity-35 cursor-pointer shrink-0"
+          className="flex items-center justify-center h-8 w-8 rounded-lg border bg-[#1f232b] hover:bg-[#272c36] border-white/[0.08] text-[#9aa3b2] hover:text-[#f3f5f8] transition-colors disabled:opacity-35 cursor-pointer shrink-0"
           title="Сборка полигона (2D-контур → 3D меш)"
           aria-label="Сборка полигона"
         >
-          <Pentagon className="w-4 h-4 text-[#5b8ef0]" strokeWidth={1.6} />
+          <Pentagon className="w-4 h-4 text-[#4d88ff]" strokeWidth={1.6} />
         </button>
         <QuickAddMenu />
       </div>
@@ -3924,35 +4220,33 @@ export const ElementsTab: React.FC = React.memo(() => {
           role="switch"
           aria-checked={showHiddenOnly}
           onClick={() => setShowHiddenOnly((v) => !v)}
-          className={`w-full flex items-center justify-between gap-2 h-7 px-2 rounded-lg border text-[11px] transition-colors cursor-pointer ${
+          className={`w-full flex items-center justify-between gap-2 h-7 px-2 rounded-lg border text-[13px] transition-colors cursor-pointer ${
             showHiddenOnly
-              ? 'bg-[#262932] border-[#d89b44]/45 text-[#f2f3f5]'
-              : 'bg-[#111215] border-white/[0.08] text-[#9ea2ad] hover:text-[#f2f3f5] hover:border-white/[0.14]'
+              ? 'bg-[#272c36] border-[#e5a93c]/45 text-[#f3f5f8]'
+              : 'bg-[#111317] border-white/[0.08] text-[#9aa3b2] hover:text-[#f3f5f8] hover:border-white/[0.14]'
           }`}
           title="Показать в списке только скрытые элементы"
         >
           <span className="flex items-center gap-1.5 min-w-0">
             <EyeOff
               className={`w-3.5 h-3.5 shrink-0 ${
-                showHiddenOnly || hiddenCount > 0 ? 'text-[#d89b44]' : 'text-[#686c77]'
+                showHiddenOnly || hiddenCount > 0 ? 'text-[#e5a93c]' : 'text-[#9aa3b2]'
               }`}
               strokeWidth={1.6}
             />
             <span className="truncate font-medium">Показать скрытые элементы</span>
           </span>
-          <span className="flex items-center gap-1.5 shrink-0">
+          <span className="flex items-center gap-2 shrink-0">
             <span
-              className={`px-1.5 py-0.5 rounded text-[10px] font-mono tabular-nums leading-none ${
-                hiddenCount > 0
-                  ? 'bg-[#d89b44]/15 text-[#e6b365]'
-                  : 'bg-white/[0.05] text-[#686c77]'
+              className={`text-[13px] tabular-nums ${
+                hiddenCount > 0 ? 'text-[#e5a93c]' : 'text-[#9aa3b2]'
               }`}
             >
               {hiddenCount}
             </span>
             <span
-              className={`w-7 h-4 rounded-full p-0.5 transition-colors flex items-center ${
-                showHiddenOnly ? 'bg-[#d89b44] justify-end' : 'bg-[#2a2d36] justify-start'
+              className={`w-7 h-4 rounded-full p-0.5 transition-colors duration-150 flex items-center ${
+                showHiddenOnly ? 'bg-[#e5a93c] justify-end' : 'bg-[#2a2d36] justify-start'
               }`}
             >
               <span className="w-3 h-3 rounded-full bg-white shadow-sm" />
@@ -3964,7 +4258,7 @@ export const ElementsTab: React.FC = React.memo(() => {
       {/* Outliner List */}
       <div className="flex-1 min-h-[160px] overflow-y-auto px-2 py-2 space-y-2">
         {rootGroupNodes.length === 0 && orphanElements.length === 0 ? (
-          <div className="py-10 px-3 text-center text-[12px] text-[#686c77]">
+          <div className="py-10 px-3 text-center text-[13px] text-[#9aa3b2]">
             {showHiddenOnly
               ? query
                 ? 'Скрытых элементов по запросу не найдено'
@@ -3993,12 +4287,12 @@ export const ElementsTab: React.FC = React.memo(() => {
                     key={group.id}
                     className={`rounded-lg border transition-colors ${
                       isGroupSelected
-                        ? 'border-[#5b8ef0]/45 bg-[#5b8ef0]/[0.06]'
+                        ? 'border-[#4d88ff]/45 bg-[#4d88ff]/[0.06]'
                         : isNested
-                          ? 'border-[#5b8ef0]/15 bg-[#151822]/70'
+                          ? 'border-[#4d88ff]/15 bg-[#151822]/70'
                           : isCategory
                             ? 'border-white/[0.05] bg-white/[0.01]'
-                            : 'border-[#5b8ef0]/20 bg-[#5b8ef0]/[0.025]'
+                            : 'border-[#4d88ff]/20 bg-[#4d88ff]/[0.025]'
                     }`}
                   >
                     <div
@@ -4013,12 +4307,12 @@ export const ElementsTab: React.FC = React.memo(() => {
                           setSelectedGroup(group.id);
                         }
                       }}
-                      className={`group/hdr flex items-center gap-1.5 h-8 px-1.5 rounded-lg text-[12px] cursor-pointer select-none transition-colors ${
+                      className={`group/hdr flex items-center gap-1.5 h-8 px-1.5 rounded-lg text-[13px] cursor-pointer select-none transition-colors ${
                         isGroupSelected
-                          ? 'bg-[#262932] text-[#f2f3f5]'
+                          ? 'bg-[#272c36] text-[#f3f5f8]'
                           : ancestorSelected
-                            ? 'bg-[#5b8ef0]/[0.09] text-[#dce4f5]'
-                            : 'text-[#c5c9d4] hover:bg-white/[0.04]'
+                            ? 'bg-[#4d88ff]/[0.09] text-[#dce4f5]'
+                            : 'text-[#f3f5f8] hover:bg-white/[0.04]'
                       } ${effectivelyHidden ? 'opacity-55' : ''}`}
                     >
                       <button
@@ -4027,7 +4321,7 @@ export const ElementsTab: React.FC = React.memo(() => {
                           e.stopPropagation();
                           toggleGroup(group.id);
                         }}
-                        className="h-5 w-5 rounded flex items-center justify-center text-[#686c77] hover:text-[#f2f3f5] shrink-0 cursor-pointer"
+                        className="h-5 w-5 rounded flex items-center justify-center text-[#9aa3b2] hover:text-[#f3f5f8] shrink-0 cursor-pointer"
                         aria-label={isCollapsed ? 'Развернуть группу' : 'Свернуть группу'}
                       >
                         {isCollapsed ? (
@@ -4040,21 +4334,21 @@ export const ElementsTab: React.FC = React.memo(() => {
                       {!isCategory ? (
                         <Layers
                           className={`w-3.5 h-3.5 shrink-0 ${
-                            isGroupSelected ? 'text-[#5b8ef0]' : 'text-[#7ba4ee]'
+                            isGroupSelected ? 'text-[#4d88ff]' : 'text-[#7ba4ee]'
                           }`}
                           strokeWidth={1.6}
                         />
                       ) : isCollapsed ? (
                         <Folder
                           className={`w-3.5 h-3.5 shrink-0 ${
-                            isGroupSelected ? 'text-[#5b8ef0]' : 'text-[#8997b3]'
+                            isGroupSelected ? 'text-[#4d88ff]' : 'text-[#8997b3]'
                           }`}
                           strokeWidth={1.6}
                         />
                       ) : (
                         <FolderOpen
                           className={`w-3.5 h-3.5 shrink-0 ${
-                            isGroupSelected ? 'text-[#5b8ef0]' : 'text-[#8997b3]'
+                            isGroupSelected ? 'text-[#4d88ff]' : 'text-[#8997b3]'
                           }`}
                           strokeWidth={1.6}
                         />
@@ -4075,7 +4369,7 @@ export const ElementsTab: React.FC = React.memo(() => {
                               if (e.key === 'Enter') commitInlineGroupRename();
                               else if (e.key === 'Escape') setRenamingGroupId(null);
                             }}
-                            className="w-full min-w-0 h-6 px-1.5 rounded bg-[#111215] border border-[#5b8ef0] text-[11.5px] text-[#f2f3f5] outline-none"
+                            className="w-full min-w-0 h-6 px-1.5 rounded bg-[#111317] border border-[#4d88ff] text-[13px] text-[#f3f5f8] outline-none"
                           />
                           <button
                             type="button"
@@ -4083,7 +4377,7 @@ export const ElementsTab: React.FC = React.memo(() => {
                               e.preventDefault();
                               commitInlineGroupRename();
                             }}
-                            className="h-5 w-5 rounded flex items-center justify-center text-[#5b8ef0] hover:bg-white/[0.06] cursor-pointer"
+                            className="h-5 w-5 rounded flex items-center justify-center text-[#4d88ff] hover:bg-white/[0.06] cursor-pointer"
                             aria-label="Сохранить название группы"
                           >
                             <Check className="w-3 h-3" strokeWidth={1.8} />
@@ -4099,15 +4393,15 @@ export const ElementsTab: React.FC = React.memo(() => {
                           className="flex-1 truncate font-medium leading-none"
                           title={
                             isCategory
-                              ? 'Клик — выбрать категорию как группу · двойной клик — переименовать'
-                              : 'Клик — выбрать группу · двойной клик — переименовать'
+                              ? 'Клик: выбрать категорию как группу · двойной клик: переименовать'
+                              : 'Клик: выбрать группу · двойной клик: переименовать'
                           }
                         >
                           {group.name}
                         </span>
                       )}
 
-                      <span className="text-[10px] font-mono tabular-nums text-[#686c77] shrink-0">
+                      <span className="text-[13px] tabular-nums text-[#9aa3b2] shrink-0">
                         {totalMatchingElements}
                       </span>
 
@@ -4126,7 +4420,7 @@ export const ElementsTab: React.FC = React.memo(() => {
                               setRenamingGroupId(group.id);
                               setRenameGroupDraft(group.name);
                             }}
-                            className="h-6 w-6 rounded flex items-center justify-center text-[#9ea2ad] hover:text-[#f2f3f5] hover:bg-white/[0.06] cursor-pointer"
+                            className="h-6 w-6 rounded flex items-center justify-center text-[#9aa3b2] hover:text-[#f3f5f8] hover:bg-white/[0.06] cursor-pointer"
                             title="Переименовать"
                             aria-label="Переименовать группу"
                           >
@@ -4139,12 +4433,12 @@ export const ElementsTab: React.FC = React.memo(() => {
                             e.stopPropagation();
                             toggleGroupVisibility(group.id);
                           }}
-                          className="h-6 w-6 rounded flex items-center justify-center text-[#9ea2ad] hover:text-[#f2f3f5] hover:bg-white/[0.06] cursor-pointer"
+                          className="h-6 w-6 rounded flex items-center justify-center text-[#9aa3b2] hover:text-[#f3f5f8] hover:bg-white/[0.06] cursor-pointer"
                           title={group.hidden ? 'Показать группу (H)' : 'Скрыть группу (H)'}
                           aria-label={group.hidden ? 'Показать группу' : 'Скрыть группу'}
                         >
                           {group.hidden ? (
-                            <EyeOff className="w-3.5 h-3.5 text-[#d89b44]" strokeWidth={1.5} />
+                            <EyeOff className="w-3.5 h-3.5 text-[#e5a93c]" strokeWidth={1.5} />
                           ) : (
                             <Eye className="w-3.5 h-3.5" strokeWidth={1.5} />
                           )}
@@ -4155,7 +4449,7 @@ export const ElementsTab: React.FC = React.memo(() => {
                             e.stopPropagation();
                             duplicateGroup(group.id);
                           }}
-                          className="h-6 w-6 rounded flex items-center justify-center text-[#9ea2ad] hover:text-[#f2f3f5] hover:bg-white/[0.06] cursor-pointer"
+                          className="h-6 w-6 rounded flex items-center justify-center text-[#9aa3b2] hover:text-[#f3f5f8] hover:bg-white/[0.06] cursor-pointer"
                           title="Дублировать группу (Ctrl+J / Ctrl+D)"
                           aria-label="Дублировать группу"
                         >
@@ -4168,7 +4462,7 @@ export const ElementsTab: React.FC = React.memo(() => {
                               e.stopPropagation();
                               ungroup(group.id);
                             }}
-                            className="h-6 w-6 rounded flex items-center justify-center text-[#9ea2ad] hover:text-[#f2f3f5] hover:bg-white/[0.06] cursor-pointer"
+                            className="h-6 w-6 rounded flex items-center justify-center text-[#9aa3b2] hover:text-[#f3f5f8] hover:bg-white/[0.06] cursor-pointer"
                             title="Разгруппировать (Ctrl+Shift+G)"
                             aria-label="Разгруппировать"
                           >
@@ -4181,7 +4475,7 @@ export const ElementsTab: React.FC = React.memo(() => {
                             e.stopPropagation();
                             deleteGroup(group.id);
                           }}
-                          className="h-6 w-6 rounded flex items-center justify-center text-[#9ea2ad] hover:text-[#e06c75] hover:bg-white/[0.06] cursor-pointer"
+                          className="h-6 w-6 rounded flex items-center justify-center text-[#9aa3b2] hover:text-[#e05d5d] hover:bg-white/[0.06] cursor-pointer"
                           title="Удалить группу и её элементы (Del)"
                           aria-label="Удалить группу"
                         >
@@ -4260,26 +4554,25 @@ export const ElementsTab: React.FC = React.memo(() => {
 
       {/* Multi-Group Batch Action Bar */}
       {selectedGroupIds.length >= 2 && (
-        <div className="px-3 py-2 border-t border-white/[0.08] bg-[#161922] flex items-center justify-between gap-2 shrink-0">
-          <span className="text-[11.5px] font-medium text-[#dce4f5] shrink-0">
+        <div className="px-3 py-2 border-t border-white/[0.08] bg-[#181b21] flex items-center justify-between gap-2 shrink-0">
+          <span className="text-[13px] font-medium text-[#dce4f5] shrink-0">
             Выбрано групп:{' '}
-            <span className="font-mono tabular-nums">{selectedGroupIds.length}</span>
+            <span className="tabular-nums">{selectedGroupIds.length}</span>
           </span>
           <div className="flex items-center gap-1 min-w-0">
             <button
               type="button"
               onClick={() => createGroupFromSelection()}
-              className="h-7 px-2 rounded-md bg-[#5b8ef0] hover:bg-[#6d9bf3] text-[#0f1012] text-[11px] font-semibold flex items-center gap-1 transition-colors cursor-pointer truncate"
+              className="h-7 px-2.5 rounded-md bg-[#4d88ff] hover:bg-[#3c78f2] text-white text-[13px] font-medium flex items-center gap-1.5 transition-colors duration-150 cursor-pointer truncate"
               title="Объединить выбранные группы в супер-группу (Ctrl+G)"
             >
-              <Layers className="w-3 h-3 shrink-0" strokeWidth={2} />
+              <Layers className="w-3.5 h-3.5 shrink-0" strokeWidth={2} />
               <span className="truncate">Объединить в группу</span>
-              <span className="text-[9.5px] opacity-75 font-mono shrink-0">Ctrl+G</span>
             </button>
             <button
               type="button"
               onClick={() => toggleSelectionVisibility()}
-              className="h-7 w-7 rounded-md bg-[#1d1f25] hover:bg-[#262932] border border-white/[0.08] flex items-center justify-center text-[#9ea2ad] hover:text-[#f2f3f5] cursor-pointer shrink-0"
+              className="h-7 w-7 rounded-md bg-[#1f232b] hover:bg-[#272c36] border border-white/[0.08] flex items-center justify-center text-[#9aa3b2] hover:text-[#f3f5f8] cursor-pointer shrink-0"
               title="Скрыть / показать выбранные группы (H)"
             >
               <EyeOff className="w-3.5 h-3.5" strokeWidth={1.5} />
@@ -4287,7 +4580,7 @@ export const ElementsTab: React.FC = React.memo(() => {
             <button
               type="button"
               onClick={() => duplicateSelection()}
-              className="h-7 w-7 rounded-md bg-[#1d1f25] hover:bg-[#262932] border border-white/[0.08] flex items-center justify-center text-[#9ea2ad] hover:text-[#f2f3f5] cursor-pointer shrink-0"
+              className="h-7 w-7 rounded-md bg-[#1f232b] hover:bg-[#272c36] border border-white/[0.08] flex items-center justify-center text-[#9aa3b2] hover:text-[#f3f5f8] cursor-pointer shrink-0"
               title="Дублировать выбранные группы (Ctrl+J / Ctrl+D)"
             >
               <Copy className="w-3.5 h-3.5" strokeWidth={1.5} />
@@ -4295,7 +4588,7 @@ export const ElementsTab: React.FC = React.memo(() => {
             <button
               type="button"
               onClick={() => deleteSelection()}
-              className="h-7 w-7 rounded-md bg-[#1d1f25] hover:bg-[#262932] border border-white/[0.08] flex items-center justify-center text-[#9ea2ad] hover:text-[#e06c75] cursor-pointer shrink-0"
+              className="h-7 w-7 rounded-md bg-[#1f232b] hover:bg-[#272c36] border border-white/[0.08] flex items-center justify-center text-[#9aa3b2] hover:text-[#e05d5d] cursor-pointer shrink-0"
               title="Удалить выбранные группы (Del)"
             >
               <Trash2 className="w-3.5 h-3.5" strokeWidth={1.5} />
@@ -4306,29 +4599,28 @@ export const ElementsTab: React.FC = React.memo(() => {
 
       {/* Multi-Select Element Batch Action Bar */}
       {selectedGroupIds.length === 0 && !selectedGroup && selectedElementIds.length >= 2 && (
-        <div className="px-3 py-2 border-t border-white/[0.08] bg-[#161922] flex items-center justify-between gap-2 shrink-0">
-          <span className="text-[11.5px] font-medium text-[#dce4f5]">
-            Выбрано: <span className="font-mono tabular-nums">{selectedElementIds.length}</span>
+        <div className="px-3 py-2 border-t border-white/[0.08] bg-[#181b21] flex items-center justify-between gap-2 shrink-0">
+          <span className="text-[13px] font-medium text-[#dce4f5]">
+            Выбрано: <span className="tabular-nums">{selectedElementIds.length}</span>
           </span>
           <div className="flex items-center gap-1">
             <button
               type="button"
               onClick={() => createGroupFromSelection()}
-              className="h-7 px-2 rounded-md bg-[#5b8ef0] hover:bg-[#6d9bf3] text-[#0f1012] text-[11px] font-semibold flex items-center gap-1 transition-colors cursor-pointer"
+              className="h-7 px-2.5 rounded-md bg-[#4d88ff] hover:bg-[#3c78f2] text-white text-[13px] font-medium flex items-center gap-1.5 transition-colors duration-150 cursor-pointer"
               title={
                 multiSelectLcaGroup
                   ? `Создать кастомную подгруппу внутри «${multiSelectLcaGroup.name}» (Ctrl+G)`
                   : 'Объединить выбранные элементы в группу (Ctrl+G)'
               }
             >
-              <Layers className="w-3 h-3" strokeWidth={2} />
+              <Layers className="w-3.5 h-3.5" strokeWidth={2} />
               <span>{multiSelectLcaGroup ? 'Подгруппа' : 'Группа'}</span>
-              <span className="text-[9.5px] opacity-75 font-mono">Ctrl+G</span>
             </button>
             <button
               type="button"
               onClick={() => toggleSelectionVisibility()}
-              className="h-7 w-7 rounded-md bg-[#1d1f25] hover:bg-[#262932] border border-white/[0.08] flex items-center justify-center text-[#9ea2ad] hover:text-[#f2f3f5] cursor-pointer"
+              className="h-7 w-7 rounded-md bg-[#1f232b] hover:bg-[#272c36] border border-white/[0.08] flex items-center justify-center text-[#9aa3b2] hover:text-[#f3f5f8] cursor-pointer"
               title="Скрыть / показать выбранные (H)"
             >
               <EyeOff className="w-3.5 h-3.5" strokeWidth={1.5} />
@@ -4336,7 +4628,7 @@ export const ElementsTab: React.FC = React.memo(() => {
             <button
               type="button"
               onClick={() => duplicateSelection()}
-              className="h-7 w-7 rounded-md bg-[#1d1f25] hover:bg-[#262932] border border-white/[0.08] flex items-center justify-center text-[#9ea2ad] hover:text-[#f2f3f5] cursor-pointer"
+              className="h-7 w-7 rounded-md bg-[#1f232b] hover:bg-[#272c36] border border-white/[0.08] flex items-center justify-center text-[#9aa3b2] hover:text-[#f3f5f8] cursor-pointer"
               title="Дублировать выбранные (Ctrl+J / Ctrl+D)"
             >
               <Copy className="w-3.5 h-3.5" strokeWidth={1.5} />
@@ -4344,7 +4636,7 @@ export const ElementsTab: React.FC = React.memo(() => {
             <button
               type="button"
               onClick={() => deleteSelection()}
-              className="h-7 w-7 rounded-md bg-[#1d1f25] hover:bg-[#262932] border border-white/[0.08] flex items-center justify-center text-[#9ea2ad] hover:text-[#e06c75] cursor-pointer"
+              className="h-7 w-7 rounded-md bg-[#1f232b] hover:bg-[#272c36] border border-white/[0.08] flex items-center justify-center text-[#9aa3b2] hover:text-[#e05d5d] cursor-pointer"
               title="Удалить выбранные (Del)"
             >
               <Trash2 className="w-3.5 h-3.5" strokeWidth={1.5} />

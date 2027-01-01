@@ -236,9 +236,9 @@ export const ReferencePreview: React.FC = React.memo(() => {
         width: layout.width,
         height: referenceUrl ? layout.height : 'auto',
       }}
-      className={`studio-popover absolute z-20 flex flex-col rounded-xl bg-[#16171b]/[0.96] border shadow-xl shadow-black/45 overflow-hidden select-none transition-colors ${
+      className={`studio-popover absolute z-20 flex flex-col rounded-xl bg-[#181b21]/[0.96] border shadow-xl shadow-black/45 overflow-hidden select-none transition-colors duration-150 ${
         draggingFile || activeDrag
-          ? 'border-[#5b8ef0]'
+          ? 'border-[#4d88ff]'
           : layout.pinned
             ? 'border-white/[0.12]'
             : 'border-white/[0.10]'
@@ -256,10 +256,10 @@ export const ReferencePreview: React.FC = React.memo(() => {
         }}
         title={
           layout.pinned
-            ? 'Окно закреплено — нажмите значок булавки, чтобы перемещать'
-            : 'Перетащите за заголовок для перемещения · двойной клик — вернуть в угол'
+            ? 'Окно закреплено. Нажмите значок булавки, чтобы перемещать'
+            : 'Перетащите за заголовок для перемещения, двойной клик для возврата в угол'
         }
-        className={`h-8 px-2.5 border-b border-white/[0.08] flex items-center justify-between gap-1 shrink-0 touch-none ${
+        className={`h-9 px-3 border-b border-white/[0.08] flex items-center justify-between gap-1 shrink-0 touch-none ${
           layout.pinned
             ? 'cursor-default'
             : activeDrag === 'move'
@@ -269,9 +269,9 @@ export const ReferencePreview: React.FC = React.memo(() => {
       >
         <span className="flex items-center gap-1.5 min-w-0">
           {!layout.pinned && (
-            <GripHorizontal className="w-3.5 h-3.5 text-[#686c77] shrink-0" strokeWidth={1.6} />
+            <GripHorizontal className="w-3.5 h-3.5 text-[#9aa3b2] shrink-0" strokeWidth={1.6} />
           )}
-          <span className="text-[12px] font-medium text-[#f2f3f5] truncate">Референс</span>
+          <span className="text-[13px] font-medium text-[#f3f5f8] truncate">Референс</span>
         </span>
 
         <div className="flex items-center gap-0.5 shrink-0">
@@ -279,10 +279,10 @@ export const ReferencePreview: React.FC = React.memo(() => {
             type="button"
             aria-pressed={layout.pinned}
             onClick={() => setLayout((prev) => ({ ...prev, pinned: !prev.pinned }))}
-            className={`h-6 w-6 rounded-md flex items-center justify-center transition-colors cursor-pointer ${
+            className={`h-6 w-6 rounded-md flex items-center justify-center transition-colors duration-150 cursor-pointer ${
               layout.pinned
-                ? 'bg-[#262932] text-[#5b8ef0] hover:text-[#7aa5f8]'
-                : 'text-[#9ea2ad] hover:text-[#f2f3f5] hover:bg-white/[0.06]'
+                ? 'bg-[#272c36] text-[#4d88ff] hover:text-[#8eb5ff]'
+                : 'text-[#9aa3b2] hover:text-[#f3f5f8] hover:bg-[#1f232b]'
             }`}
             title={
               layout.pinned
@@ -302,7 +302,7 @@ export const ReferencePreview: React.FC = React.memo(() => {
             <button
               type="button"
               onClick={toggleQuickSize}
-              className="h-6 w-6 rounded-md flex items-center justify-center text-[#9ea2ad] hover:text-[#f2f3f5] hover:bg-white/[0.06] transition-colors cursor-pointer"
+              className="h-6 w-6 rounded-md flex items-center justify-center text-[#9aa3b2] hover:text-[#f3f5f8] hover:bg-[#1f232b] transition-colors duration-150 cursor-pointer"
               title={isExpanded ? 'Компактный размер' : 'Увеличить окно референса'}
               aria-label={isExpanded ? 'Уменьшить референс' : 'Увеличить референс'}
             >
@@ -318,7 +318,7 @@ export const ReferencePreview: React.FC = React.memo(() => {
             type="button"
             disabled={uploading}
             onClick={() => fileInputRef.current?.click()}
-            className="h-6 w-6 rounded-md flex items-center justify-center text-[#9ea2ad] hover:text-[#f2f3f5] hover:bg-white/[0.06] transition-colors disabled:opacity-40 cursor-pointer"
+            className="h-6 w-6 rounded-md flex items-center justify-center text-[#9aa3b2] hover:text-[#f3f5f8] hover:bg-[#1f232b] transition-colors duration-150 disabled:opacity-40 cursor-pointer"
             title="Загрузить или заменить изображение (PNG, JPEG, WEBP)"
             aria-label="Загрузить референс"
           >
@@ -329,7 +329,7 @@ export const ReferencePreview: React.FC = React.memo(() => {
             <button
               type="button"
               onClick={() => void clearReferenceImage()}
-              className="h-6 w-6 rounded-md flex items-center justify-center text-[#9ea2ad] hover:text-[#e06c75] hover:bg-white/[0.06] transition-colors cursor-pointer"
+              className="h-6 w-6 rounded-md flex items-center justify-center text-[#9aa3b2] hover:text-[#e05d5d] hover:bg-[#1f232b] transition-colors duration-150 cursor-pointer"
               title="Удалить референс"
               aria-label="Удалить референс"
             >
@@ -340,7 +340,7 @@ export const ReferencePreview: React.FC = React.memo(() => {
           <button
             type="button"
             onClick={() => setOpen(false)}
-            className="h-6 w-6 rounded-md flex items-center justify-center text-[#9ea2ad] hover:text-[#f2f3f5] hover:bg-white/[0.06] transition-colors cursor-pointer"
+            className="h-6 w-6 rounded-md flex items-center justify-center text-[#9aa3b2] hover:text-[#f3f5f8] hover:bg-[#1f232b] transition-colors duration-150 cursor-pointer"
             title="Скрыть карточку референса"
             aria-label="Скрыть референс"
           >
@@ -363,7 +363,7 @@ export const ReferencePreview: React.FC = React.memo(() => {
       {/* Image Body or Upload Dropzone */}
       {referenceUrl ? (
         <>
-          <div className="flex-1 min-h-0 bg-[#0f1012] flex items-center justify-center overflow-hidden p-1">
+          <div className="flex-1 min-h-0 bg-[#111317] flex items-center justify-center overflow-hidden p-1">
             <img
               src={referenceUrl}
               alt="Референс здания"
@@ -373,8 +373,8 @@ export const ReferencePreview: React.FC = React.memo(() => {
             />
           </div>
 
-          <div className="px-2.5 py-1.5 border-t border-white/[0.08] flex items-center gap-2 shrink-0 pr-5">
-            <span className="text-[11px] text-[#686c77] shrink-0">Прозрачность</span>
+          <div className="px-3 py-2 border-t border-white/[0.08] flex items-center gap-2 shrink-0 pr-5">
+            <span className="text-[13px] text-[#9aa3b2] shrink-0">Прозрачность</span>
             <input
               type="range"
               min={30}
@@ -396,8 +396,8 @@ export const ReferencePreview: React.FC = React.memo(() => {
                 suffix="%"
                 onChange={(v) => setOpacity(Math.round(v))}
                 ariaLabel="Прозрачность референса"
-                widthClass="w-11"
-                textClassName="text-[10.5px] text-[#f2f3f5]"
+                widthClass="w-12"
+                textClassName="text-[13px] text-[#f3f5f8]"
               />
               <ParamResetButton
                 modified={opacityModified}
@@ -414,14 +414,14 @@ export const ReferencePreview: React.FC = React.memo(() => {
         <button
           type="button"
           onClick={() => fileInputRef.current?.click()}
-          className="w-full p-5 flex flex-col items-center justify-center gap-2 text-center hover:bg-white/[0.02] transition-colors cursor-pointer"
+          className="w-full p-5 flex flex-col items-center justify-center gap-2 text-center hover:bg-[#1f232b]/50 transition-colors duration-150 cursor-pointer"
         >
-          <ImagePlus className="w-5 h-5 text-[#686c77]" strokeWidth={1.5} />
+          <ImagePlus className="w-5 h-5 text-[#9aa3b2]" strokeWidth={1.5} />
           <div className="space-y-0.5">
-            <div className="text-[12px] font-medium text-[#f2f3f5]">
+            <div className="text-[13px] font-medium text-[#f3f5f8]">
               {uploading ? 'Загрузка...' : 'Загрузить референс'}
             </div>
-            <div className="text-[11px] text-[#686c77]">
+            <div className="text-[13px] text-[#9aa3b2]">
               Перетащите PNG, JPEG или WEBP
             </div>
           </div>

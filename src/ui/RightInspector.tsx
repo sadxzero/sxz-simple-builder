@@ -12,11 +12,11 @@ import { LightingTab } from './LightingTab';
 import { BlueprintMcpTab } from './BlueprintMcpTab';
 import { ParamSearchBar, ParamSearchResults } from './ParamSearchBar';
 
-const TABS: Array<{ id: InspectorTab; label: string }> = [
-  { id: 'elements', label: 'Элементы' },
+const TABS: Array<{ id: InspectorTab; label: string; quiet?: boolean }> = [
+  { id: 'elements', label: 'Сцена' },
   { id: 'materials', label: 'Материалы' },
   { id: 'lighting', label: 'Свет' },
-  { id: 'blueprint', label: 'MCP' },
+  { id: 'blueprint', label: 'Проект', quiet: true },
 ];
 
 export const RightInspector: React.FC = React.memo(() => {
@@ -85,8 +85,8 @@ export const RightInspector: React.FC = React.memo(() => {
 
   return (
     <aside
-      style={{ width: inspectorWidth }}
-      className="relative shrink-0 h-full bg-[#16171b] border-l border-white/[0.08] flex flex-col min-h-0 select-none z-20"
+      style={{ '--inspector-w': `${inspectorWidth}px` } as React.CSSProperties}
+      className="fixed md:relative right-0 top-[52px] bottom-0 md:top-auto md:bottom-auto z-30 md:z-20 shrink-0 h-[calc(100dvh-52px)] md:h-full w-[min(320px,88vw)] md:w-[var(--inspector-w)] bg-[#181b21] border-l border-white/[0.08] flex flex-col min-h-0 select-none shadow-2xl shadow-black/60 md:shadow-none"
     >
       {/* Left-edge width resize sash (double-click resets to 320px) */}
       <div
@@ -101,12 +101,12 @@ export const RightInspector: React.FC = React.memo(() => {
         onPointerUp={handleResizePointerEnd}
         onPointerCancel={handleResizePointerEnd}
         onDoubleClick={() => setInspectorWidth(DEFAULT_INSPECTOR_WIDTH)}
-        title="Потяните для изменения ширины панели · двойной клик — стандартная ширина"
-        className="group absolute top-0 bottom-0 -left-1.5 w-3 cursor-col-resize z-30 flex items-center justify-center touch-none"
+        title="Потяните для изменения ширины панели, двойной клик для сброса"
+        className="group hidden md:flex absolute top-0 bottom-0 -left-1.5 w-3 cursor-col-resize z-30 items-center justify-center touch-none"
       >
         <span
-          className={`w-[2px] h-full transition-colors ${
-            resizing ? 'bg-[#5b8ef0]' : 'bg-transparent group-hover:bg-[#5b8ef0]/70'
+          className={`w-[2px] h-full transition-colors duration-150 ${
+            resizing ? 'bg-[#4d88ff]' : 'bg-transparent group-hover:bg-[#4d88ff]/70'
           }`}
         />
       </div>
@@ -130,13 +130,19 @@ export const RightInspector: React.FC = React.memo(() => {
                 setActiveTab(tab.id);
               }}
               aria-current={active ? 'page' : undefined}
-              className={`relative flex-1 flex items-center justify-center px-1 text-[12px] font-medium transition-colors cursor-pointer ${
-                active ? 'text-[#f2f3f5]' : 'text-[#686c77] hover:text-[#9ea2ad]'
+              className={`relative flex items-center justify-center px-2 text-[14px] font-medium transition-colors duration-150 cursor-pointer ${
+                tab.quiet ? 'shrink-0 px-2.5' : 'flex-1'
+              } ${
+                active
+                  ? 'text-[#f3f5f8]'
+                  : tab.quiet
+                    ? 'text-[#9aa3b2]/75 hover:text-[#f3f5f8]'
+                    : 'text-[#9aa3b2] hover:text-[#f3f5f8]'
               }`}
             >
               <span>{tab.label}</span>
               {active && (
-                <span className="absolute bottom-0 inset-x-2 h-[2px] rounded-full bg-[#5b8ef0]" />
+                <span className="absolute bottom-0 inset-x-2 h-[2px] rounded-full bg-[#4d88ff]" />
               )}
             </button>
           );

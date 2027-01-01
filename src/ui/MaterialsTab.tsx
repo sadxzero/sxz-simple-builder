@@ -372,30 +372,22 @@ const PaletteSlotRow: React.FC<PaletteSlotRowProps> = React.memo(
       onMouseEnter={() => onHover(slot)}
       onMouseLeave={() => onHover(null)}
       onDoubleClick={() => onDoubleClick?.(slot)}
-      className={`flex items-center justify-between gap-1.5 h-8 px-2 rounded-lg text-[12px] transition-colors cursor-pointer ${
+      className={`flex items-center justify-between gap-2 h-8 px-2.5 rounded-lg text-[13px] transition-colors duration-150 cursor-pointer ${
         isActive
-          ? 'bg-[#262932] text-[#f2f3f5] ring-1 ring-inset ring-white/[0.10]'
-          : 'text-[#9ea2ad] hover:bg-white/[0.04] hover:text-[#f2f3f5]'
+          ? 'bg-[#272c36] text-[#f3f5f8] ring-1 ring-inset ring-[#4d88ff]/45'
+          : 'text-[#9aa3b2] hover:bg-[#1f232b] hover:text-[#f3f5f8]'
       }`}
-      title={`${label} (${slot}) · ${count} эл. · двойной клик — переименовать`}
+      title={`${label} (${slot}), ${count} эл., двойной клик для переименования`}
     >
       <span className="flex items-center gap-2 min-w-0">
         <span
           className="w-3.5 h-3.5 rounded-[4px] ring-1 ring-inset ring-white/20 shrink-0"
           style={{ backgroundColor: swatch }}
         />
-        <span className="truncate">{label}</span>
+        <span className={`truncate ${isModified ? 'font-medium text-[#f3f5f8]' : ''}`}>{label}</span>
       </span>
-      <span className="flex items-center gap-1 shrink-0">
-        {isModified && (
-          <span
-            className="w-1.5 h-1.5 rounded-full bg-[#5b8ef0] shrink-0"
-            title="Переопределён вручную"
-          />
-        )}
-        <span className="text-[10px] font-mono tabular-nums text-[#686c77] min-w-[14px] text-right">
-          {count}
-        </span>
+      <span className="text-[13px] tabular-nums text-[#9aa3b2] min-w-[16px] text-right shrink-0">
+        {count}
       </span>
     </button>
   ),
@@ -427,34 +419,25 @@ const PaletteShaderRow: React.FC<{
       type="button"
       onClick={() => onSelect(item.id)}
       onMouseEnter={onHoverClearSlot}
-      className={`flex items-center justify-between gap-1.5 h-8 px-2 rounded-lg text-[11.5px] transition-colors cursor-pointer ${
+      className={`flex items-center justify-between gap-2 h-8 px-2.5 rounded-lg text-[13px] transition-colors duration-150 cursor-pointer ${
         isActive
-          ? 'bg-[#262932] text-[#f2f3f5] ring-1 ring-inset ring-white/[0.14]'
-          : 'text-[#9ea2ad] hover:bg-white/[0.04] hover:text-[#f2f3f5]'
+          ? 'bg-[#272c36] text-[#f3f5f8] ring-1 ring-inset ring-[#4d88ff]/45'
+          : 'text-[#9aa3b2] hover:bg-[#1f232b] hover:text-[#f3f5f8]'
       }`}
-      title={`${item.name} · ${item.typeBadge} (${item.type})`}
+      title={`${item.name} · ${item.typeBadge}`}
     >
       <span className="flex items-center gap-1.5 min-w-0">
         <span
-          className="w-3.5 h-3.5 rounded-full ring-1 ring-inset ring-white/25 shrink-0 flex items-center justify-center"
-          style={{
-            backgroundColor: item.swatch,
-            boxShadow: `0 0 6px ${item.swatch}66`,
-          }}
+          className="w-3.5 h-3.5 rounded-full ring-1 ring-inset ring-white/25 shrink-0"
+          style={{ backgroundColor: item.swatch }}
         />
-        <Icon className={`w-3 h-3 shrink-0 ${iconColor}`} strokeWidth={1.7} />
-        <span className="truncate">{item.name}</span>
-      </span>
-      <span className="flex items-center gap-1 shrink-0">
-        {item.isModified && (
-          <span
-            className="w-1.5 h-1.5 rounded-full bg-[#5b8ef0] shrink-0"
-            title="Переопределён вручную"
-          />
-        )}
-        <span className="text-[9.5px] text-[#686c77] truncate max-w-[54px]">
-          {item.typeBadge}
+        <Icon className={`w-3.5 h-3.5 shrink-0 ${iconColor}`} strokeWidth={1.7} />
+        <span className={`truncate ${item.isModified ? 'font-medium text-[#f3f5f8]' : ''}`}>
+          {item.name}
         </span>
+      </span>
+      <span className="text-[13px] text-[#9aa3b2] truncate max-w-[68px] shrink-0">
+        {item.typeBadge}
       </span>
     </button>
   );
@@ -482,8 +465,11 @@ export const MaterialsTab: React.FC = React.memo(() => {
   const [activeSlot, setActiveSlot] = useState<MaterialSlotName>(initialTarget.activeSlot);
   const [editingSlotLabel, setEditingSlotLabel] = useState(false);
   const [slotLabelDraft, setSlotLabelDraft] = useState('');
+  const [styleSurfaceOpen, setStyleSurfaceOpen] = useState(true);
+  const [styleBrushOpen, setStyleBrushOpen] = useState(false);
+  const [styleGlowOpen, setStyleGlowOpen] = useState(false);
 
-  // Granular selectors — NEVER subscribe to full studioState or call mergeBlueprintWithStudioState!
+  // Granular selectors: NEVER subscribe to full studioState or call mergeBlueprintWithStudioState!
   const blueprint = useStudioStore((s) => s.blueprint);
   const blueprintPalette = blueprint?.palette;
   const blueprintDefaultMaterials = blueprint?.defaultMaterialOverrides;
@@ -835,7 +821,7 @@ export const MaterialsTab: React.FC = React.memo(() => {
   }, [slotLabelDraft, getDefaultSlotLabel, activeSlot, setMaterialLabel]);
 
   if (!blueprintPalette || !materialOverrides) {
-    return <div className="p-4 text-[12px] text-[#686c77]">Загрузка материалов...</div>;
+    return <div className="p-4 text-[13px] text-[#9aa3b2]">Загрузка материалов...</div>;
   }
 
   const effectiveScope: MaterialEditScope =
@@ -895,27 +881,27 @@ export const MaterialsTab: React.FC = React.memo(() => {
   );
 
   const projectPaletteSection = (
-    <section className="p-3 space-y-2.5">
+    <section className="p-4 space-y-3">
       <div className="flex items-center justify-between gap-2">
-        <span className="text-[11px] font-medium text-[#9ea2ad]">
-          Палитра проекта
-        </span>
+        <h2 className="text-[15px] font-semibold text-[#f3f5f8]">
+          Палитра материалов
+        </h2>
         <button
           type="button"
           onClick={() => setScope('scene')}
-          className={`h-6 px-2 rounded-full text-[10.5px] font-medium tabular-nums transition-colors cursor-pointer ${
+          className={`text-[13px] font-medium tabular-nums transition-colors duration-150 cursor-pointer ${
             effectiveScope === 'scene'
-              ? 'bg-[#fbbf24]/15 text-[#fbbf24] ring-1 ring-inset ring-[#fbbf24]/45'
-              : 'bg-[#1d1f25] text-[#9ea2ad] hover:text-[#f2f3f5] ring-1 ring-inset ring-white/[0.08]'
+              ? 'text-[#4d88ff]'
+              : 'text-[#9aa3b2] hover:text-[#f3f5f8]'
           }`}
-          title="Редактировать все материалы сцены одновременно (также включается при клике по пустому пространству)"
+          title="Редактировать все материалы сцены одновременно"
         >
-          Вся сцена · {sceneSlotCount} мат.
+          Выбрать всю сцену ({sceneSlotCount})
         </button>
       </div>
 
       {usedMaterialSlots.length === 0 && projectShaderItems.length === 0 ? (
-        <div className="py-3 text-center text-[11px] text-[#686c77]">
+        <div className="py-3 text-center text-[13px] text-[#9aa3b2]">
           На сцене нет видимых материалов
         </div>
       ) : (
@@ -952,12 +938,10 @@ export const MaterialsTab: React.FC = React.memo(() => {
           )}
 
           {projectShaderItems.length > 0 && (
-            <div className="pt-2 border-t border-white/[0.06] space-y-1.5">
-              <div className="flex items-center justify-between text-[10.5px] text-[#7a8294]">
-                <span className="font-medium">SFX и шейдеры</span>
-                <span className="font-mono tabular-nums text-[10px] text-[#686c77]">
-                  {projectShaderItems.length}
-                </span>
+            <div className="pt-2.5 border-t border-white/[0.08] space-y-2">
+              <div className="flex items-center justify-between text-[13px] text-[#9aa3b2]">
+                <span className="font-medium">Свет и вода</span>
+                <span className="tabular-nums">{projectShaderItems.length}</span>
               </div>
               <div className="grid grid-cols-2 gap-1">
                 {projectShaderItems.map((item) => (
@@ -977,9 +961,9 @@ export const MaterialsTab: React.FC = React.memo(() => {
 
       {/* Per-building material slot display name editor */}
       {effectiveScope === 'slot' && usedMaterialSlots.length > 0 && (
-        <div className="pt-2 border-t border-white/[0.06] flex items-center justify-between gap-2">
+        <div className="pt-2.5 border-t border-white/[0.08] flex items-center justify-between gap-2">
           {editingSlotLabel ? (
-            <div className="flex-1 flex items-center gap-1 min-w-0">
+            <div className="flex-1 flex items-center gap-1.5 min-w-0">
               <input
                 type="text"
                 autoFocus
@@ -992,7 +976,7 @@ export const MaterialsTab: React.FC = React.memo(() => {
                 }}
                 placeholder={activeSlotDefaultLabel}
                 aria-label="Название материала"
-                className="flex-1 min-w-0 h-7 px-2 rounded-md bg-[#111215] border border-[#5b8ef0] text-[12px] text-[#f2f3f5] outline-none"
+                className="flex-1 min-w-0 h-8 px-2.5 rounded-md bg-[#111317] border border-[#4d88ff] text-[13px] text-[#f3f5f8] outline-none"
               />
               <button
                 type="button"
@@ -1000,10 +984,10 @@ export const MaterialsTab: React.FC = React.memo(() => {
                   e.preventDefault();
                   commitSlotRename();
                 }}
-                className="h-7 w-7 rounded-md bg-[#262932] flex items-center justify-center text-[#5b8ef0] hover:text-[#82afff] cursor-pointer"
+                className="h-8 w-8 rounded-md bg-[#272c36] flex items-center justify-center text-[#4d88ff] hover:text-[#8eb5ff] cursor-pointer"
                 aria-label="Сохранить название материала"
               >
-                <Check className="w-3.5 h-3.5" strokeWidth={1.8} />
+                <Check className="w-4 h-4" strokeWidth={1.8} />
               </button>
             </div>
           ) : (
@@ -1014,15 +998,15 @@ export const MaterialsTab: React.FC = React.memo(() => {
                 className="flex-1 min-w-0 flex items-center gap-1.5 text-left group cursor-pointer"
                 title="Переименовать этот слот материала для текущего здания"
               >
-                <span className="text-[12px] font-medium text-[#f2f3f5] truncate group-hover:text-[#82afff] transition-colors">
+                <span className="text-[14px] font-medium text-[#f3f5f8] truncate group-hover:text-[#4d88ff] transition-colors duration-150">
                   {activeSlotLabel}
                 </span>
                 <Pencil
-                  className="w-3 h-3 text-[#686c77] group-hover:text-[#9ea2ad] shrink-0"
+                  className="w-3.5 h-3.5 text-[#9aa3b2] group-hover:text-[#f3f5f8] shrink-0"
                   strokeWidth={1.6}
                 />
               </button>
-              <div className="flex items-center gap-1 shrink-0">
+              <div className="flex items-center gap-1.5 shrink-0">
                 <ParamResetButton
                   modified={activeSlotRenamed}
                   onReset={() => setMaterialLabel(activeSlot, null)}
@@ -1030,7 +1014,7 @@ export const MaterialsTab: React.FC = React.memo(() => {
                   defaultLabel={activeSlotDefaultLabel}
                   paramId={`materialLabel.${activeSlot}`}
                 />
-                <span className="text-[10px] font-mono text-[#686c77]">{activeSlot}</span>
+                <span className="text-[13px] text-[#9aa3b2]">{activeSlot}</span>
               </div>
             </>
           )}
@@ -1081,13 +1065,13 @@ export const MaterialsTab: React.FC = React.memo(() => {
         <section className="p-3 space-y-3">
           <div className="flex items-center justify-between gap-2 py-0.5">
             <div className="min-w-0">
-              <div className="flex items-center gap-1.5 text-[12px] font-medium text-[#f2f3f5] truncate">
+              <div className="flex items-center gap-1.5 text-[13px] font-medium text-[#f3f5f8] truncate">
                 <Sparkles className="w-3.5 h-3.5 text-[#58c4ff] shrink-0" strokeWidth={1.6} />
                 <span className="truncate">{selectedElement.name}</span>
               </div>
-              <div className="text-[11px] text-[#686c77]">Процедурный VFX-эффект</div>
+              <div className="text-[13px] text-[#9aa3b2]">Процедурный VFX-эффект</div>
             </div>
-            <span className="text-[10px] font-mono text-[#686c77] shrink-0">energy_vfx</span>
+            <span className="text-[13px] tabular-nums text-[#9aa3b2] shrink-0">energy_vfx</span>
           </div>
         </section>
 
@@ -1097,7 +1081,7 @@ export const MaterialsTab: React.FC = React.memo(() => {
 
         <section className="p-3 space-y-3">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[12px] text-[#9ea2ad]">Цвет разряда</span>
+            <span className="text-[13px] text-[#9aa3b2]">Цвет разряда</span>
             <div className="flex items-center gap-1.5">
               <ParamResetButton
                 modified={isParamModified(curColor, defaultVfxColor)}
@@ -1116,7 +1100,7 @@ export const MaterialsTab: React.FC = React.memo(() => {
           </div>
 
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[12px] text-[#9ea2ad]">Цвет ядра</span>
+            <span className="text-[13px] text-[#9aa3b2]">Цвет ядра</span>
             <div className="flex items-center gap-1.5">
               <ParamResetButton
                 modified={isParamModified(curCore, defaultCoreColor)}
@@ -1135,8 +1119,8 @@ export const MaterialsTab: React.FC = React.memo(() => {
           </div>
 
           <div className="space-y-1.5">
-            <div className="flex items-center justify-between text-[11px]">
-              <span className="text-[#9ea2ad]">Сила свечения</span>
+            <div className="flex items-center justify-between text-[13px]">
+              <span className="text-[#9aa3b2]">Сила свечения</span>
               <div className="flex items-center gap-0.5">
                 <EditableNumber
                   value={curGlow}
@@ -1174,8 +1158,8 @@ export const MaterialsTab: React.FC = React.memo(() => {
           </div>
 
           <div className="space-y-1.5">
-            <div className="flex items-center justify-between text-[11px]">
-              <span className="text-[#9ea2ad]">Яркость подсветки</span>
+            <div className="flex items-center justify-between text-[13px]">
+              <span className="text-[#9aa3b2]">Яркость подсветки</span>
               <div className="flex items-center gap-0.5">
                 <EditableNumber
                   value={curLight}
@@ -1212,8 +1196,8 @@ export const MaterialsTab: React.FC = React.memo(() => {
 
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <div className="flex items-center justify-between text-[11px]">
-                <span className="text-[#9ea2ad]">Разряды</span>
+              <div className="flex items-center justify-between text-[13px]">
+                <span className="text-[#9aa3b2]">Разряды</span>
                 <div className="flex items-center gap-0.5">
                   <EditableNumber
                     value={curBolts}
@@ -1250,8 +1234,8 @@ export const MaterialsTab: React.FC = React.memo(() => {
             </div>
 
             <div className="space-y-1.5">
-              <div className="flex items-center justify-between text-[11px]">
-                <span className="text-[#9ea2ad]">Искры</span>
+              <div className="flex items-center justify-between text-[13px]">
+                <span className="text-[#9aa3b2]">Искры</span>
                 <div className="flex items-center gap-0.5">
                   <EditableNumber
                     value={curSparks}
@@ -1299,7 +1283,7 @@ export const MaterialsTab: React.FC = React.memo(() => {
                 customMaterial: undefined,
               })
             }
-            className="w-full flex items-center justify-center gap-1.5 h-8 rounded-lg text-[12px] font-medium bg-[#1d1f25] hover:bg-[#262932] border border-white/[0.08] text-[#9ea2ad] hover:text-[#f2f3f5] transition-colors disabled:opacity-35 cursor-pointer"
+            className="w-full flex items-center justify-center gap-1.5 h-8 rounded-lg text-[13px] font-medium bg-[#1f232b] hover:bg-[#272c36] border border-white/[0.08] text-[#9aa3b2] hover:text-[#f3f5f8] transition-colors disabled:opacity-35 cursor-pointer"
           >
             <RotateCcw className="w-3.5 h-3.5" strokeWidth={1.5} />
             <span>Сбросить VFX</span>
@@ -1368,24 +1352,24 @@ export const MaterialsTab: React.FC = React.memo(() => {
         <section className="p-3 space-y-3">
           <div className="flex items-center justify-between gap-2 py-0.5">
             <div className="min-w-0">
-              <div className="flex items-center gap-1.5 text-[12px] font-medium text-[#f2f3f5] truncate">
+              <div className="flex items-center gap-1.5 text-[13px] font-medium text-[#f3f5f8] truncate">
                 <Waves className="w-3.5 h-3.5 text-[#52e1ff] shrink-0" strokeWidth={1.6} />
                 <span className="truncate">{selectedElement.name}</span>
               </div>
-              <div className="text-[11px] text-[#686c77]">Стилизованный шейдер воды</div>
+              <div className="text-[13px] text-[#9aa3b2]">Стилизованный шейдер воды</div>
             </div>
-            <span className="text-[10px] font-mono text-[#686c77] shrink-0">water_surface</span>
+            <span className="text-[13px] tabular-nums text-[#9aa3b2] shrink-0">water_surface</span>
           </div>
-          <div className="grid grid-cols-3 gap-1 p-0.5 rounded-lg bg-[#111215] border border-white/[0.08]">
+          <div className="grid grid-cols-3 gap-1 p-0.5 rounded-lg bg-[#111317] border border-white/[0.08]">
             {(['pond', 'pool', 'waterfall'] as const).map((shape) => (
               <button
                 key={shape}
                 type="button"
                 onClick={() => updateWaterParam({ shape })}
-                className={`h-6 rounded-md text-[11px] font-medium transition-colors cursor-pointer ${
+                className={`h-6 rounded-md text-[13px] font-medium transition-colors cursor-pointer ${
                   curShape === shape
-                    ? 'bg-[#262932] text-[#f2f3f5]'
-                    : 'text-[#9ea2ad] hover:text-[#f2f3f5]'
+                    ? 'bg-[#272c36] text-[#f3f5f8]'
+                    : 'text-[#9aa3b2] hover:text-[#f3f5f8]'
                 }`}
               >
                 {WATER_SHAPE_LABELS[shape]}
@@ -1405,7 +1389,7 @@ export const MaterialsTab: React.FC = React.memo(() => {
             { key: 'foamColor' as const, label: 'Пена и блики', val: curFoam, def: baseWater.foamColor },
           ].map((c) => (
             <div key={c.key} className="flex items-center justify-between gap-2">
-              <span className="text-[12px] text-[#9ea2ad]">{c.label}</span>
+              <span className="text-[13px] text-[#9aa3b2]">{c.label}</span>
               <div className="flex items-center gap-1.5">
                 <ParamResetButton
                   modified={isParamModified(c.val, c.def)}
@@ -1429,8 +1413,8 @@ export const MaterialsTab: React.FC = React.memo(() => {
               const pct = ((s.val - s.min) / (s.max - s.min)) * 100;
               return (
                 <div key={s.key} className="space-y-1">
-                  <div className="flex items-center justify-between text-[10.5px]">
-                    <span className="text-[#9ea2ad] truncate">{s.label}</span>
+                  <div className="flex items-center justify-between text-[13px]">
+                    <span className="text-[#9aa3b2] truncate">{s.label}</span>
                     <div className="flex items-center gap-0.5 shrink-0">
                       <EditableNumber
                         value={s.val}
@@ -1443,7 +1427,7 @@ export const MaterialsTab: React.FC = React.memo(() => {
                         onChange={(v) => updateWaterParam({ [s.key]: v })}
                         ariaLabel={s.label}
                         widthClass="w-11"
-                        textClassName="text-[10.5px] text-[#f2f3f5]"
+                        textClassName="text-[13px] text-[#f3f5f8]"
                       />
                       <ParamResetButton
                         modified={isParamModified(s.val, s.def, 0.005)}
@@ -1480,7 +1464,7 @@ export const MaterialsTab: React.FC = React.memo(() => {
             type="button"
             disabled={!hasWaterEdit}
             onClick={() => applyElementOverride(selectedElement.id, { paramsPatch: undefined })}
-            className="w-full flex items-center justify-center gap-1.5 h-8 rounded-lg text-[12px] font-medium bg-[#1d1f25] hover:bg-[#262932] border border-white/[0.08] text-[#9ea2ad] hover:text-[#f2f3f5] transition-colors disabled:opacity-35 cursor-pointer"
+            className="w-full flex items-center justify-center gap-1.5 h-8 rounded-lg text-[13px] font-medium bg-[#1f232b] hover:bg-[#272c36] border border-white/[0.08] text-[#9aa3b2] hover:text-[#f3f5f8] transition-colors disabled:opacity-35 cursor-pointer"
           >
             <RotateCcw className="w-3.5 h-3.5" strokeWidth={1.5} />
             <span>Сбросить воду</span>
@@ -1549,24 +1533,24 @@ export const MaterialsTab: React.FC = React.memo(() => {
         <section className="p-3 space-y-3">
           <div className="flex items-center justify-between gap-2 py-0.5">
             <div className="min-w-0">
-              <div className="flex items-center gap-1.5 text-[12px] font-medium text-[#f2f3f5] truncate">
+              <div className="flex items-center gap-1.5 text-[13px] font-medium text-[#f3f5f8] truncate">
                 <Sun className="w-3.5 h-3.5 text-[#ffbe55] shrink-0" strokeWidth={1.6} />
                 <span className="truncate">{selectedElement.name}</span>
               </div>
-              <div className="text-[11px] text-[#686c77]">Объёмное свечение (Glow)</div>
+              <div className="text-[13px] text-[#9aa3b2]">Объёмное свечение (Glow)</div>
             </div>
-            <span className="text-[10px] font-mono text-[#686c77] shrink-0">light_glow</span>
+            <span className="text-[13px] tabular-nums text-[#9aa3b2] shrink-0">light_glow</span>
           </div>
-          <div className="grid grid-cols-2 gap-1 p-0.5 rounded-lg bg-[#111215] border border-white/[0.08]">
+          <div className="grid grid-cols-2 gap-1 p-0.5 rounded-lg bg-[#111317] border border-white/[0.08]">
             {LIGHT_GLOW_STYLES.map((st) => (
               <button
                 key={st}
                 type="button"
                 onClick={() => updateGlowParam({ style: st })}
-                className={`h-6 rounded-md text-[11px] font-medium transition-colors cursor-pointer ${
+                className={`h-6 rounded-md text-[13px] font-medium transition-colors cursor-pointer ${
                   curStyle === st
-                    ? 'bg-[#262932] text-[#f2f3f5]'
-                    : 'text-[#9ea2ad] hover:text-[#f2f3f5]'
+                    ? 'bg-[#272c36] text-[#f3f5f8]'
+                    : 'text-[#9aa3b2] hover:text-[#f3f5f8]'
                 }`}
               >
                 {LIGHT_GLOW_STYLE_LABELS[st]}
@@ -1585,7 +1569,7 @@ export const MaterialsTab: React.FC = React.memo(() => {
             { key: 'coreColor' as const, label: 'Цвет ядра', val: curCore, def: baseGlow.coreColor },
           ].map((c) => (
             <div key={c.key} className="flex items-center justify-between gap-2">
-              <span className="text-[12px] text-[#9ea2ad]">{c.label}</span>
+              <span className="text-[13px] text-[#9aa3b2]">{c.label}</span>
               <div className="flex items-center gap-1.5">
                 <ParamResetButton
                   modified={isParamModified(c.val, c.def)}
@@ -1609,8 +1593,8 @@ export const MaterialsTab: React.FC = React.memo(() => {
               const pct = ((s.val - s.min) / (s.max - s.min)) * 100;
               return (
                 <div key={s.key} className="space-y-1">
-                  <div className="flex items-center justify-between text-[11px]">
-                    <span className="text-[#9ea2ad] truncate">{s.label}</span>
+                  <div className="flex items-center justify-between text-[13px]">
+                    <span className="text-[#9aa3b2] truncate">{s.label}</span>
                     <div className="flex items-center gap-0.5 shrink-0">
                       <EditableNumber
                         value={s.val}
@@ -1654,7 +1638,7 @@ export const MaterialsTab: React.FC = React.memo(() => {
 
           <div className="pt-2 border-t border-white/[0.06] space-y-2.5">
             <label className="flex items-center justify-between gap-2 cursor-pointer">
-              <span className="text-[11.5px] text-[#f2f3f5]">Точечный свет (PointLight)</span>
+              <span className="text-[13px] text-[#f3f5f8]">Точечный свет (PointLight)</span>
               <input
                 type="checkbox"
                 checked={curCastLight}
@@ -1665,8 +1649,8 @@ export const MaterialsTab: React.FC = React.memo(() => {
             {curCastLight && (
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1">
-                  <div className="flex items-center justify-between text-[10.5px]">
-                    <span className="text-[#9ea2ad]">Сила</span>
+                  <div className="flex items-center justify-between text-[13px]">
+                    <span className="text-[#9aa3b2]">Сила</span>
                     <div className="flex items-center gap-0.5">
                       <EditableNumber
                         value={curLightIntensity}
@@ -1702,8 +1686,8 @@ export const MaterialsTab: React.FC = React.memo(() => {
                   />
                 </div>
                 <div className="space-y-1">
-                  <div className="flex items-center justify-between text-[10.5px]">
-                    <span className="text-[#9ea2ad]">Дистанция</span>
+                  <div className="flex items-center justify-between text-[13px]">
+                    <span className="text-[#9aa3b2]">Дистанция</span>
                     <div className="flex items-center gap-0.5">
                       <EditableNumber
                         value={curLightDistance}
@@ -1748,7 +1732,7 @@ export const MaterialsTab: React.FC = React.memo(() => {
             type="button"
             disabled={!hasGlowEdit}
             onClick={() => applyElementOverride(selectedElement.id, { paramsPatch: undefined })}
-            className="w-full flex items-center justify-center gap-1.5 h-8 rounded-lg text-[12px] font-medium bg-[#1d1f25] hover:bg-[#262932] border border-white/[0.08] text-[#9ea2ad] hover:text-[#f2f3f5] transition-colors disabled:opacity-35 cursor-pointer"
+            className="w-full flex items-center justify-center gap-1.5 h-8 rounded-lg text-[13px] font-medium bg-[#1f232b] hover:bg-[#272c36] border border-white/[0.08] text-[#9aa3b2] hover:text-[#f3f5f8] transition-colors disabled:opacity-35 cursor-pointer"
           >
             <RotateCcw className="w-3.5 h-3.5" strokeWidth={1.5} />
             <span>Сбросить свечение</span>
@@ -1821,24 +1805,24 @@ export const MaterialsTab: React.FC = React.memo(() => {
         <section className="p-3 space-y-3">
           <div className="flex items-center justify-between gap-2 py-0.5">
             <div className="min-w-0">
-              <div className="flex items-center gap-1.5 text-[12px] font-medium text-[#f2f3f5] truncate">
+              <div className="flex items-center gap-1.5 text-[13px] font-medium text-[#f3f5f8] truncate">
                 <Sparkles className="w-3.5 h-3.5 text-[#ffd966] shrink-0" strokeWidth={1.6} />
                 <span className="truncate">{selectedElement.name}</span>
               </div>
-              <div className="text-[11px] text-[#686c77]">GPU-шейдер частиц</div>
+              <div className="text-[13px] text-[#9aa3b2]">GPU-шейдер частиц</div>
             </div>
-            <span className="text-[10px] font-mono text-[#686c77] shrink-0">particle_vfx</span>
+            <span className="text-[13px] tabular-nums text-[#9aa3b2] shrink-0">particle_vfx</span>
           </div>
-          <div className="grid grid-cols-3 gap-1 p-0.5 rounded-lg bg-[#111215] border border-white/[0.08]">
+          <div className="grid grid-cols-3 gap-1 p-0.5 rounded-lg bg-[#111317] border border-white/[0.08]">
             {PARTICLE_VFX_STYLES.map((st) => (
               <button
                 key={st}
                 type="button"
                 onClick={() => updatePartParam({ style: st })}
-                className={`h-6 px-1 rounded-md text-[10.5px] font-medium truncate transition-colors cursor-pointer ${
+                className={`h-6 px-1 rounded-md text-[13px] font-medium truncate transition-colors cursor-pointer ${
                   curStyle === st
-                    ? 'bg-[#262932] text-[#f2f3f5]'
-                    : 'text-[#9ea2ad] hover:text-[#f2f3f5]'
+                    ? 'bg-[#272c36] text-[#f3f5f8]'
+                    : 'text-[#9aa3b2] hover:text-[#f3f5f8]'
                 }`}
               >
                 {PARTICLE_VFX_STYLE_LABELS[st]}
@@ -1857,7 +1841,7 @@ export const MaterialsTab: React.FC = React.memo(() => {
             { key: 'secondaryColor' as const, label: 'Второй цвет', val: curSecondary, def: basePart.secondaryColor },
           ].map((c) => (
             <div key={c.key} className="flex items-center justify-between gap-2">
-              <span className="text-[12px] text-[#9ea2ad]">{c.label}</span>
+              <span className="text-[13px] text-[#9aa3b2]">{c.label}</span>
               <div className="flex items-center gap-1.5">
                 <ParamResetButton
                   modified={isParamModified(c.val, c.def)}
@@ -1881,8 +1865,8 @@ export const MaterialsTab: React.FC = React.memo(() => {
               const pct = ((s.val - s.min) / (s.max - s.min)) * 100;
               return (
                 <div key={s.key} className="space-y-1">
-                  <div className="flex items-center justify-between text-[10.5px]">
-                    <span className="text-[#9ea2ad] truncate">{s.label}</span>
+                  <div className="flex items-center justify-between text-[13px]">
+                    <span className="text-[#9aa3b2] truncate">{s.label}</span>
                     <div className="flex items-center gap-0.5 shrink-0">
                       <EditableNumber
                         value={s.val}
@@ -1897,7 +1881,7 @@ export const MaterialsTab: React.FC = React.memo(() => {
                         }
                         ariaLabel={s.label}
                         widthClass="w-11"
-                        textClassName="text-[10.5px] text-[#f2f3f5]"
+                        textClassName="text-[13px] text-[#f3f5f8]"
                       />
                       <ParamResetButton
                         modified={isParamModified(s.val, s.def, 0.005)}
@@ -1941,7 +1925,7 @@ export const MaterialsTab: React.FC = React.memo(() => {
             type="button"
             disabled={!hasPartEdit}
             onClick={() => applyElementOverride(selectedElement.id, { paramsPatch: undefined })}
-            className="w-full flex items-center justify-center gap-1.5 h-8 rounded-lg text-[12px] font-medium bg-[#1d1f25] hover:bg-[#262932] border border-white/[0.08] text-[#9ea2ad] hover:text-[#f2f3f5] transition-colors disabled:opacity-35 cursor-pointer"
+            className="w-full flex items-center justify-center gap-1.5 h-8 rounded-lg text-[13px] font-medium bg-[#1f232b] hover:bg-[#272c36] border border-white/[0.08] text-[#9aa3b2] hover:text-[#f3f5f8] transition-colors disabled:opacity-35 cursor-pointer"
           >
             <RotateCcw className="w-3.5 h-3.5" strokeWidth={1.5} />
             <span>Сбросить частицы</span>
@@ -2372,6 +2356,30 @@ export const MaterialsTab: React.FC = React.memo(() => {
   const brushFacetsModified =
     currentOverrideStylizedLayer.brushFacets !== undefined &&
     isParamModified(stylizedLayer.brushFacets, baseStylizedLayer.brushFacets, 0.005);
+  const paintedSpecularModified =
+    currentOverrideStylizedLayer.paintedSpecular !== undefined &&
+    isParamModified(stylizedLayer.paintedSpecular, baseStylizedLayer.paintedSpecular, 0.005);
+  const chromaticSplashModified =
+    currentOverrideStylizedLayer.chromaticSplash !== undefined &&
+    isParamModified(stylizedLayer.chromaticSplash, baseStylizedLayer.chromaticSplash, 0.005);
+  const chiselSculptModified =
+    currentOverrideStylizedLayer.chiselSculpt !== undefined &&
+    isParamModified(stylizedLayer.chiselSculpt, baseStylizedLayer.chiselSculpt, 0.005);
+  const chippedPaintModified =
+    currentOverrideStylizedLayer.chippedPaint !== undefined &&
+    isParamModified(stylizedLayer.chippedPaint, baseStylizedLayer.chippedPaint, 0.005);
+  const chippedUndercoatModified =
+    currentOverrideStylizedLayer.chippedUndercoatColor !== undefined &&
+    isParamModified(stylizedLayer.chippedUndercoatColor, baseStylizedLayer.chippedUndercoatColor);
+  const groundDampnessModified =
+    currentOverrideStylizedLayer.groundDampness !== undefined &&
+    isParamModified(stylizedLayer.groundDampness, baseStylizedLayer.groundDampness, 0.005);
+  const grimeDripsModified =
+    currentOverrideStylizedLayer.grimeDrips !== undefined &&
+    isParamModified(stylizedLayer.grimeDrips, baseStylizedLayer.grimeDrips, 0.005);
+  const macroWashModified =
+    currentOverrideStylizedLayer.macroWash !== undefined &&
+    isParamModified(stylizedLayer.macroWash, baseStylizedLayer.macroWash, 0.005);
   const translucencyModified =
     currentOverrideStylizedLayer.translucency !== undefined &&
     isParamModified(stylizedLayer.translucency, baseStylizedLayer.translucency, 0.005);
@@ -2410,33 +2418,34 @@ export const MaterialsTab: React.FC = React.memo(() => {
     selectedElement?.type === 'stylized_tree' ||
     selectedElement?.type === 'stylized_bush' ||
     selectedElement?.type === 'flower_bed' ||
-    selectedElement?.type === 'foliage_scatter';
+    selectedElement?.type === 'foliage_scatter' ||
+    selectedElement?.type === 'ivy_scatter';
 
   return (
     <div className="divide-y divide-white/[0.08]">
-      {/* 1. Global Project Palette (ALWAYS visible — material slots + SFX/shader elements) */}
+      {/* 1. Global Project Palette (ALWAYS visible: material slots + SFX/shader elements) */}
       {projectPaletteSection}
 
       {/* 2. Whole-Scene Material Banner when editing all scene materials */}
       {effectiveScope === 'scene' && (
-        <section className="p-3 space-y-1 bg-[#fbbf24]/[0.06]">
-          <div className="flex items-center gap-1.5 text-[12px] font-medium text-[#fbbf24]">
-            <Layers className="w-3.5 h-3.5 shrink-0" strokeWidth={1.7} />
-            <span>Вся сцена · все материалы здания ({sceneSlotCount})</span>
+        <section className="px-4 py-3 space-y-1 bg-[#1f232b]/60">
+          <div className="flex items-center gap-2 text-[14px] font-medium text-[#f3f5f8]">
+            <Layers className="w-4 h-4 text-[#4d88ff] shrink-0" strokeWidth={1.7} />
+            <span>Вся сцена ({sceneSlotCount} материалов)</span>
           </div>
-          <p className="text-[11px] text-[#9ea2ad] leading-snug">
-            Изменения слоёв и ползунков применяются сразу ко всем элементам
+          <p className="text-[13px] text-[#9aa3b2] leading-snug">
+            Изменения ниже применяются сразу ко всем элементам здания
           </p>
         </section>
       )}
 
       {/* 2b. Active Selection Context Banner (explicit Shared Palette vs Unique Override toggle) */}
       {showSelectionBanner && (
-        <section className="p-3 space-y-2.5 bg-[#141720]/80">
+        <section className="p-3 space-y-2.5 bg-[#181b21]/80">
           {isProceduralSingleElement && selectedElement ? (
             <>
               <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5 min-w-0 text-[12px]">
+                <div className="flex items-center gap-1.5 min-w-0 text-[13px]">
                   {selectedElement.type === 'energy_vfx' ? (
                     <Sparkles className="w-3.5 h-3.5 text-[#58c4ff] shrink-0" strokeWidth={1.6} />
                   ) : selectedElement.type === 'light_glow' ? (
@@ -2446,17 +2455,17 @@ export const MaterialsTab: React.FC = React.memo(() => {
                   ) : (
                     <Waves className="w-3.5 h-3.5 text-[#52e1ff] shrink-0" strokeWidth={1.6} />
                   )}
-                  <span className="text-[#9ea2ad] shrink-0">Выбрано:</span>
-                  <span className="font-medium text-[#f2f3f5] truncate">{ctxTargetTitle}</span>
+                  <span className="text-[#9aa3b2] shrink-0">Выбрано:</span>
+                  <span className="font-medium text-[#f3f5f8] truncate">{ctxTargetTitle}</span>
                 </div>
-                <span className="text-[10px] font-mono text-[#686c77] shrink-0">
+                <span className="text-[13px] tabular-nums text-[#9aa3b2] shrink-0">
                   {selectedElement.type}
                 </span>
               </div>
               <button
                 type="button"
                 onClick={() => setScope('element')}
-                className="w-full h-7 px-2.5 rounded-md text-[11px] font-medium bg-[#262932] hover:bg-[#2f3340] text-[#f2f3f5] ring-1 ring-inset ring-[#5b8ef0]/35 transition-colors cursor-pointer"
+                className="w-full h-7 px-2.5 rounded-md text-[13px] font-medium bg-[#272c36] hover:bg-[#2f3340] text-[#f3f5f8] ring-1 ring-inset ring-[#4d88ff]/35 transition-colors cursor-pointer"
               >
                 {selectedElement.type === 'energy_vfx'
                   ? 'Открыть настройки VFX'
@@ -2470,31 +2479,31 @@ export const MaterialsTab: React.FC = React.memo(() => {
           ) : (
             <>
               <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5 min-w-0 text-[12px]">
+                <div className="flex items-center gap-1.5 min-w-0 text-[13px]">
                   {selectedGroup ? (
                     selectedGroup.source === 'category' || isCategoryGroupId(selectedGroup.id) ? (
-                      <Folder className="w-3.5 h-3.5 text-[#5b8ef0] shrink-0" strokeWidth={1.6} />
+                      <Folder className="w-3.5 h-3.5 text-[#4d88ff] shrink-0" strokeWidth={1.6} />
                     ) : (
-                      <Layers className="w-3.5 h-3.5 text-[#5b8ef0] shrink-0" strokeWidth={1.6} />
+                      <Layers className="w-3.5 h-3.5 text-[#4d88ff] shrink-0" strokeWidth={1.6} />
                     )
                   ) : isMultiGroup ? (
-                    <Layers className="w-3.5 h-3.5 text-[#5b8ef0] shrink-0" strokeWidth={1.6} />
+                    <Layers className="w-3.5 h-3.5 text-[#4d88ff] shrink-0" strokeWidth={1.6} />
                   ) : null}
-                  <span className="text-[#9ea2ad] shrink-0">Выбрано:</span>
-                  <span className="font-medium text-[#f2f3f5] truncate">{ctxTargetTitle}</span>
+                  <span className="text-[#9aa3b2] shrink-0">Выбрано:</span>
+                  <span className="font-medium text-[#f3f5f8] truncate">{ctxTargetTitle}</span>
                 </div>
               </div>
 
               {selectionSlotInfo.slot !== null && (
                 <>
-                  <div className="flex items-center justify-between gap-2 text-[11px]">
-                    <span className="flex items-center gap-1.5 text-[#9ea2ad] min-w-0">
+                  <div className="flex items-center justify-between gap-2 text-[13px]">
+                    <span className="flex items-center gap-1.5 text-[#9aa3b2] min-w-0">
                       <span>Материал:</span>
                       <span
                         className="w-2.5 h-2.5 rounded-full ring-1 ring-inset ring-white/25 shrink-0"
                         style={{ backgroundColor: ctxSlotSwatch }}
                       />
-                      <span className="text-[#f2f3f5] font-medium truncate">
+                      <span className="text-[#f3f5f8] font-medium truncate">
                         {selectionSlotInfo.mixed ? `Смешанные (${ctxSlotLabel}…)` : ctxSlotLabel}
                       </span>
                     </span>
@@ -2505,22 +2514,22 @@ export const MaterialsTab: React.FC = React.memo(() => {
                         if (next) handleReassignSelectionSlot(next);
                       }}
                       aria-label="Сменить слот материала для выбранного"
-                      className="h-6 px-1.5 rounded-md bg-[#111215] border border-white/[0.08] text-[11px] text-[#f2f3f5] outline-none focus:border-[#5b8ef0] shrink-0"
+                      className="h-6 px-1.5 rounded-md bg-[#111317] border border-white/[0.08] text-[13px] text-[#f3f5f8] outline-none focus:border-[#4d88ff] shrink-0"
                     >
                       {selectionSlotInfo.mixed && (
-                        <option value="" className="bg-[#16171b] text-[#9ea2ad]">
+                        <option value="" className="bg-[#181b21] text-[#9aa3b2]">
                           Назначить…
                         </option>
                       )}
                       {MATERIAL_SLOT_NAMES.map((slot) => (
-                        <option key={slot} value={slot} className="bg-[#16171b] text-[#f2f3f5]">
+                        <option key={slot} value={slot} className="bg-[#181b21] text-[#f3f5f8]">
                           {getSlotLabel(slot)}
                         </option>
                       ))}
                     </select>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-1 p-0.5 rounded-lg bg-[#111215] border border-white/[0.08]">
+                  <div className="grid grid-cols-2 gap-1 p-0.5 rounded-lg bg-[#111317] border border-white/[0.08]">
                     <button
                       type="button"
                       onClick={() => {
@@ -2529,10 +2538,10 @@ export const MaterialsTab: React.FC = React.memo(() => {
                         }
                         setScope('slot');
                       }}
-                      className={`min-h-[30px] px-2 py-1 rounded-md text-[10.5px] font-medium leading-tight text-center transition-colors cursor-pointer ${
+                      className={`min-h-[30px] px-2 py-1 rounded-md text-[13px] font-medium leading-tight text-center transition-colors cursor-pointer ${
                         effectiveScope === 'slot' && activeSlot === ctxSlot
-                          ? 'bg-[#262932] text-[#f2f3f5] ring-1 ring-inset ring-white/[0.10]'
-                          : 'text-[#9ea2ad] hover:text-[#f2f3f5]'
+                          ? 'bg-[#272c36] text-[#f3f5f8] ring-1 ring-inset ring-white/[0.10]'
+                          : 'text-[#9aa3b2] hover:text-[#f3f5f8]'
                       }`}
                       title={`Редактировать общий материал «${ctxSlotLabel}» для всех объектов в этом слоте`}
                     >
@@ -2541,10 +2550,10 @@ export const MaterialsTab: React.FC = React.memo(() => {
                     <button
                       type="button"
                       onClick={() => setScope(selectedGroup ? 'group' : 'element')}
-                      className={`min-h-[30px] px-2 py-1 rounded-md text-[10.5px] font-medium leading-tight text-center transition-colors cursor-pointer ${
+                      className={`min-h-[30px] px-2 py-1 rounded-md text-[13px] font-medium leading-tight text-center transition-colors cursor-pointer ${
                         effectiveScope === 'group' || effectiveScope === 'element'
-                          ? 'bg-[#262932] text-[#f2f3f5] ring-1 ring-inset ring-[#5b8ef0]/40'
-                          : 'text-[#9ea2ad] hover:text-[#f2f3f5]'
+                          ? 'bg-[#272c36] text-[#f3f5f8] ring-1 ring-inset ring-[#4d88ff]/40'
+                          : 'text-[#9aa3b2] hover:text-[#f3f5f8]'
                       }`}
                       title="Создать или изменить уникальный локальный материал только для выбранного"
                     >
@@ -2558,41 +2567,33 @@ export const MaterialsTab: React.FC = React.memo(() => {
         </section>
       )}
 
-      {/* 3 Independent Layer Accordion Cards */}
-      <section className="p-3 space-y-2.5">
-        {/* Layer 1: Цвет и градиент */}
-        <div className="rounded-lg bg-[#16171b] border border-white/[0.08] overflow-hidden">
-          <div className="flex items-center justify-between gap-2 px-3 py-2.5">
-            <label className="flex items-center gap-2 min-w-0 cursor-pointer flex-1">
-              <input
-                type="checkbox"
-                checked={colorLayer.enabled}
-                onChange={(e) => toggleLayerEnabled('colorLayer', e.target.checked)}
-                className="studio-check shrink-0"
-                aria-label="Слой «Цвет и градиент»"
-              />
-              <span className="text-[12px] font-medium text-[#f2f3f5] truncate">
-                Цвет и градиент
-              </span>
-            </label>
-            <div className="flex items-center gap-1.5 shrink-0">
-              <span className="text-[10px] text-[#686c77]">
-                {colorLayer.enabled ? FILL_MODE_LABELS[colorLayer.fillMode] : 'Выкл'}
-              </span>
-              {colorLayer.enabled ? (
-                <ChevronDown className="w-3.5 h-3.5 text-[#686c77]" strokeWidth={1.6} />
-              ) : (
-                <ChevronRight className="w-3.5 h-3.5 text-[#686c77]" strokeWidth={1.6} />
-              )}
-            </div>
-          </div>
+      {/* 3-Step Flat Material Editor: Цвет и тон -> Текстура поверхности -> Художественные эффекты */}
+      {/* Step 1: Цвет и тон */}
+      <section>
+        <div className="flex items-center justify-between gap-2 px-4 py-3">
+          <label className="flex items-center gap-2.5 min-w-0 cursor-pointer flex-1">
+            <input
+              type="checkbox"
+              checked={colorLayer.enabled}
+              onChange={(e) => toggleLayerEnabled('colorLayer', e.target.checked)}
+              className="studio-check shrink-0"
+              aria-label="Цвет и тон"
+            />
+            <span className="text-[15px] font-semibold text-[#f3f5f8] truncate">
+              Цвет и тон
+            </span>
+          </label>
+          <span className="text-[13px] text-[#9aa3b2] shrink-0">
+            {colorLayer.enabled ? FILL_MODE_LABELS[colorLayer.fillMode] : 'Выкл'}
+          </span>
+        </div>
 
-          {colorLayer.enabled && (
-            <div className="px-3 pb-3 pt-2 border-t border-white/[0.06] space-y-3">
+        {colorLayer.enabled && (
+          <div className="px-4 pb-4 space-y-3">
               {/* Fill mode selector */}
               <div className="space-y-1.5">
-                <div className="flex items-center justify-between text-[11px]">
-                  <span className="text-[#9ea2ad]">Режим заливки</span>
+                <div className="flex items-center justify-between text-[13px]">
+                  <span className="text-[#9aa3b2]">Режим заливки</span>
                   <ParamResetButton
                     modified={fillModeModified}
                     onReset={() => resetLayerField('colorLayer', 'fillMode')}
@@ -2601,7 +2602,7 @@ export const MaterialsTab: React.FC = React.memo(() => {
                     paramId="colorLayer.fillMode"
                   />
                 </div>
-                <div className="grid grid-cols-3 gap-1 p-0.5 rounded-lg bg-[#111215] border border-white/[0.08]">
+                <div className="grid grid-cols-3 gap-1 p-0.5 rounded-lg bg-[#111317] border border-white/[0.08]">
                   {(['solid', 'vertical_gradient', 'radial_gradient'] as const).map((mode) => {
                     const active = colorLayer.fillMode === mode;
                     return (
@@ -2609,10 +2610,10 @@ export const MaterialsTab: React.FC = React.memo(() => {
                         key={mode}
                         type="button"
                         onClick={() => commitLayerPatch('colorLayer', { fillMode: mode })}
-                        className={`h-6 px-1 rounded-md text-[10.5px] font-medium truncate transition-colors cursor-pointer ${
+                        className={`h-6 px-1 rounded-md text-[13px] font-medium truncate transition-colors cursor-pointer ${
                           active
-                            ? 'bg-[#262932] text-[#f2f3f5]'
-                            : 'text-[#9ea2ad] hover:text-[#f2f3f5]'
+                            ? 'bg-[#272c36] text-[#f3f5f8]'
+                            : 'text-[#9aa3b2] hover:text-[#f3f5f8]'
                         }`}
                       >
                         {FILL_MODE_LABELS[mode]}
@@ -2624,7 +2625,7 @@ export const MaterialsTab: React.FC = React.memo(() => {
 
               {colorLayer.fillMode === 'solid' ? (
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[12px] text-[#9ea2ad]">Базовый цвет</span>
+                  <span className="text-[13px] text-[#9aa3b2]">Базовый цвет</span>
                   <div className="flex items-center gap-1.5">
                     <ParamResetButton
                       modified={colorModified}
@@ -2644,7 +2645,7 @@ export const MaterialsTab: React.FC = React.memo(() => {
               ) : (
                 <div className="space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] text-[#9ea2ad]">
+                    <span className="text-[13px] text-[#9aa3b2]">
                       {colorLayer.fillMode === 'vertical_gradient' ? 'Верхний цвет' : 'Внешний цвет'}
                     </span>
                     <div className="flex items-center gap-1.5">
@@ -2667,7 +2668,7 @@ export const MaterialsTab: React.FC = React.memo(() => {
                     </div>
                   </div>
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] text-[#9ea2ad]">
+                    <span className="text-[13px] text-[#9aa3b2]">
                       {colorLayer.fillMode === 'vertical_gradient' ? 'Нижний цвет' : 'Центр'}
                     </span>
                     <div className="flex items-center gap-1.5">
@@ -2691,8 +2692,8 @@ export const MaterialsTab: React.FC = React.memo(() => {
                   </div>
                   <div className="grid grid-cols-2 gap-3">
                     <div className="space-y-1.5">
-                      <div className="flex items-center justify-between text-[11px]">
-                        <span className="text-[#9ea2ad]">Смещение</span>
+                      <div className="flex items-center justify-between text-[13px]">
+                        <span className="text-[#9aa3b2]">Смещение</span>
                         <div className="flex items-center gap-0.5">
                           <EditableNumber
                             value={colorLayer.gradientBias}
@@ -2734,8 +2735,8 @@ export const MaterialsTab: React.FC = React.memo(() => {
                       />
                     </div>
                     <div className="space-y-1.5">
-                      <div className="flex items-center justify-between text-[11px]">
-                        <span className="text-[#9ea2ad]">Контраст</span>
+                      <div className="flex items-center justify-between text-[13px]">
+                        <span className="text-[#9aa3b2]">Контраст</span>
                         <div className="flex items-center gap-0.5">
                           <EditableNumber
                             value={colorLayer.gradientContrast}
@@ -2780,48 +2781,54 @@ export const MaterialsTab: React.FC = React.memo(() => {
                 </div>
               )}
 
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between text-[11px]">
-                  <span className="text-[#9ea2ad]">Шероховатость</span>
-                  <div className="flex items-center gap-0.5">
-                    <EditableNumber
-                      value={currentRoughness}
-                      min={0}
-                      max={1}
-                      step={0.02}
-                      decimals={2}
-                      onChange={(roughness) => commitLayerPatch('colorLayer', { roughness })}
-                      ariaLabel="Шероховатость"
-                    />
-                    <ParamResetButton
-                      modified={roughnessModified}
-                      onReset={() => resetLayerField('colorLayer', 'roughness')}
-                      label="Шероховатость"
-                      defaultLabel={defaultRoughness.toFixed(2)}
-                      paramId="colorLayer.roughness"
-                    />
-                  </div>
+              {displayPbrLayer.enabled && Boolean(displayPbrLayer.texture?.url) ? (
+                <div className="text-[13px] text-[#9aa3b2] py-0.5">
+                  Шероховатость настраивается в разделе «Текстура поверхности».
                 </div>
-                <input
-                  type="range"
-                  min={0}
-                  max={1}
-                  step={0.02}
-                  value={currentRoughness}
-                  style={{ '--slider-pct': `${currentRoughness * 100}%` } as React.CSSProperties}
-                  onPointerDown={beginHistoryBatch}
-                  onPointerUp={endHistoryBatch}
-                  onBlur={endHistoryBatch}
-                  onChange={(e) =>
-                    commitLayerPatch('colorLayer', { roughness: parseFloat(e.target.value) })
-                  }
-                  className="studio-slider w-full"
-                />
-              </div>
+              ) : (
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between text-[13px]">
+                    <span className="text-[#9aa3b2]">Шероховатость</span>
+                    <div className="flex items-center gap-0.5">
+                      <EditableNumber
+                        value={currentRoughness}
+                        min={0}
+                        max={1}
+                        step={0.02}
+                        decimals={2}
+                        onChange={(roughness) => commitLayerPatch('colorLayer', { roughness })}
+                        ariaLabel="Шероховатость"
+                      />
+                      <ParamResetButton
+                        modified={roughnessModified}
+                        onReset={() => resetLayerField('colorLayer', 'roughness')}
+                        label="Шероховатость"
+                        defaultLabel={defaultRoughness.toFixed(2)}
+                        paramId="colorLayer.roughness"
+                      />
+                    </div>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={1}
+                    step={0.02}
+                    value={currentRoughness}
+                    style={{ '--slider-pct': `${currentRoughness * 100}%` } as React.CSSProperties}
+                    onPointerDown={beginHistoryBatch}
+                    onPointerUp={endHistoryBatch}
+                    onBlur={endHistoryBatch}
+                    onChange={(e) =>
+                      commitLayerPatch('colorLayer', { roughness: parseFloat(e.target.value) })
+                    }
+                    className="studio-slider w-full"
+                  />
+                </div>
+              )}
 
               <div className="space-y-1.5">
-                <div className="flex items-center justify-between text-[11px]">
-                  <span className="text-[#9ea2ad]">Металличность</span>
+                <div className="flex items-center justify-between text-[13px]">
+                  <span className="text-[#9aa3b2]">Металличность</span>
                   <div className="flex items-center gap-0.5">
                     <EditableNumber
                       value={currentMetalness}
@@ -2858,46 +2865,39 @@ export const MaterialsTab: React.FC = React.memo(() => {
                 />
               </div>
             </div>
-          )}
+        )}
+      </section>
+
+      {/* Step 2: Текстура поверхности */}
+      <section>
+        <div className="flex items-center justify-between gap-2 px-4 py-3">
+          <label className="flex items-center gap-2.5 min-w-0 cursor-pointer flex-1">
+            <input
+              type="checkbox"
+              checked={displayPbrLayer.enabled}
+              onChange={(e) => toggleLayerEnabled('pbrLayer', e.target.checked)}
+              className="studio-check shrink-0"
+              aria-label="Текстура поверхности"
+            />
+            <span className="text-[15px] font-semibold text-[#f3f5f8] truncate">
+              Текстура поверхности
+            </span>
+          </label>
+          <span className="text-[13px] text-[#9aa3b2] shrink-0">
+            {displayPbrLayer.enabled
+              ? displayPbrLayer.texture
+                ? displayPbrLayer.blendMode === 'replace'
+                  ? 'Замена'
+                  : 'Умножение'
+                : 'Не задана'
+              : 'Выкл'}
+          </span>
         </div>
 
-        {/* Layer 2: Авто-PBR текстура */}
-        <div className="rounded-lg bg-[#16171b] border border-white/[0.08] overflow-hidden">
-          <div className="flex items-center justify-between gap-2 px-3 py-2.5">
-            <label className="flex items-center gap-2 min-w-0 cursor-pointer flex-1">
-              <input
-                type="checkbox"
-                checked={displayPbrLayer.enabled}
-                onChange={(e) => toggleLayerEnabled('pbrLayer', e.target.checked)}
-                className="studio-check shrink-0"
-                aria-label="Слой «Авто-PBR текстура»"
-              />
-              <span className="text-[12px] font-medium text-[#f2f3f5] truncate">
-                Авто-PBR текстура
-              </span>
-            </label>
-            <div className="flex items-center gap-1.5 shrink-0">
-              <span className="text-[10px] text-[#686c77]">
-                {displayPbrLayer.enabled
-                  ? displayPbrLayer.texture
-                    ? displayPbrLayer.blendMode === 'replace'
-                      ? 'Замена'
-                      : 'Умнож.'
-                    : 'Пусто'
-                  : 'Выкл'}
-              </span>
-              {displayPbrLayer.enabled ? (
-                <ChevronDown className="w-3.5 h-3.5 text-[#686c77]" strokeWidth={1.6} />
-              ) : (
-                <ChevronRight className="w-3.5 h-3.5 text-[#686c77]" strokeWidth={1.6} />
-              )}
-            </div>
-          </div>
-
-          {displayPbrLayer.enabled && (
-            <div className="px-3 pb-3 pt-2 border-t border-white/[0.06] space-y-2">
+        {displayPbrLayer.enabled && (
+          <div className="px-4 pb-4 space-y-2.5">
               {isTextureInherited && (
-                <div className="text-[10.5px] text-[#7a8294]">
+                <div className="text-[13px] text-[#9aa3b2]">
                   {effectiveScope === 'group'
                     ? `Унаследована текстура слота «${getSlotLabel(effectiveSlot)}» (изменения применятся ко всей группе)`
                     : isMultiElement || isMultiGroup
@@ -2966,47 +2966,58 @@ export const MaterialsTab: React.FC = React.memo(() => {
                 onBeginBatch={beginHistoryBatch}
                 onEndBatch={endHistoryBatch}
               />
-            </div>
-          )}
+          </div>
+        )}
+      </section>
+
+      {/* Step 3: Художественные эффекты */}
+      <section>
+        <div className="flex items-center justify-between gap-2 px-4 py-3">
+          <label className="flex items-center gap-2.5 min-w-0 cursor-pointer flex-1">
+            <input
+              type="checkbox"
+              checked={stylizedLayer.enabled}
+              onChange={(e) => toggleLayerEnabled('stylizedLayer', e.target.checked)}
+              className="studio-check shrink-0"
+              aria-label="Художественные эффекты"
+            />
+            <span className="text-[15px] font-semibold text-[#f3f5f8] truncate">
+              Художественные эффекты
+            </span>
+          </label>
+          <span className="text-[13px] text-[#9aa3b2] shrink-0">
+            {stylizedLayer.enabled
+              ? stylizedLayer.proceduralSurface !== 'none'
+                ? PROCEDURAL_SURFACE_LABELS[stylizedLayer.proceduralSurface]
+                : HAND_PAINT_STYLE_LABELS[stylizedLayer.handPaintStyle]
+              : 'Выкл'}
+          </span>
         </div>
 
-        {/* Layer 3: Стилизованный шейдер (Single Hand-Paint!) */}
-        <div className="rounded-lg bg-[#16171b] border border-white/[0.08] overflow-hidden">
-          <div className="flex items-center justify-between gap-2 px-3 py-2.5">
-            <label className="flex items-center gap-2 min-w-0 cursor-pointer flex-1">
-              <input
-                type="checkbox"
-                checked={stylizedLayer.enabled}
-                onChange={(e) => toggleLayerEnabled('stylizedLayer', e.target.checked)}
-                className="studio-check shrink-0"
-                aria-label="Слой «Стилизованный шейдер»"
-              />
-              <span className="text-[12px] font-medium text-[#f2f3f5] truncate">
-                Стилизованный шейдер
-              </span>
-            </label>
-            <div className="flex items-center gap-1.5 shrink-0">
-              <span className="text-[10px] text-[#686c77]">
-                {stylizedLayer.enabled
-                  ? stylizedLayer.proceduralSurface !== 'none'
-                    ? PROCEDURAL_SURFACE_LABELS[stylizedLayer.proceduralSurface]
-                    : HAND_PAINT_STYLE_LABELS[stylizedLayer.handPaintStyle]
-                  : 'Выкл'}
-              </span>
-              {stylizedLayer.enabled ? (
-                <ChevronDown className="w-3.5 h-3.5 text-[#686c77]" strokeWidth={1.6} />
-              ) : (
-                <ChevronRight className="w-3.5 h-3.5 text-[#686c77]" strokeWidth={1.6} />
-              )}
-            </div>
-          </div>
-
-          {stylizedLayer.enabled && (
-            <div className="px-3 pb-3 pt-2 border-t border-white/[0.06] space-y-3">
+        {stylizedLayer.enabled && (
+          <div className="px-4 pb-4 space-y-3">
+              {/* Collapsible Sub-group A: Поверхность, роспись и износ */}
+              <div className="border-t border-white/[0.08] pt-2.5 space-y-2.5">
+                <button
+                  type="button"
+                  onClick={() => setStyleSurfaceOpen((v) => !v)}
+                  className="w-full flex items-center justify-between text-[14px] font-medium text-[#f3f5f8] cursor-pointer"
+                >
+                  <span className="flex items-center gap-1.5">
+                    {styleSurfaceOpen ? (
+                      <ChevronDown className="w-4 h-4 text-[#9aa3b2]" strokeWidth={1.6} />
+                    ) : (
+                      <ChevronRight className="w-4 h-4 text-[#9aa3b2]" strokeWidth={1.6} />
+                    )}
+                    <span>Роспись, фактура и износ</span>
+                  </span>
+                </button>
+                {styleSurfaceOpen && (
+                  <div className="space-y-3 pt-1">
               {/* Single Hand-Paint Control */}
               <div className="space-y-1.5">
-                <div className="flex items-center justify-between text-[11px]">
-                  <span className="text-[#9ea2ad]">Сила Hand-Paint</span>
+                <div className="flex items-center justify-between text-[13px]">
+                  <span className="text-[#9aa3b2]">Ручная роспись</span>
                   <div className="flex items-center gap-0.5">
                     <EditableNumber
                       value={stylizedLayer.handPaintStrength}
@@ -3023,12 +3034,12 @@ export const MaterialsTab: React.FC = React.memo(() => {
                           baseStylizedLayer.handPaintStrength,
                         )
                       }
-                      ariaLabel="Сила Hand-Paint"
+                      ariaLabel="Ручная роспись"
                     />
                     <ParamResetButton
                       modified={handPaintModified}
                       onReset={() => resetLayerField('stylizedLayer', 'handPaintStrength')}
-                      label="Сила Hand-Paint"
+                      label="Ручная роспись"
                       defaultLabel={`${Math.round(baseStylizedLayer.handPaintStrength * 100)}%`}
                       paramId="stylizedLayer.handPaintStrength"
                     />
@@ -3056,17 +3067,17 @@ export const MaterialsTab: React.FC = React.memo(() => {
               </div>
 
               <div className="space-y-1.5">
-                <div className="flex items-center justify-between text-[11px]">
-                  <span className="text-[#9ea2ad]">Характер мазков</span>
+                <div className="flex items-center justify-between text-[13px]">
+                  <span className="text-[#9aa3b2]">Стиль мазков</span>
                   <ParamResetButton
                     modified={handPaintStyleModified}
                     onReset={() => resetLayerField('stylizedLayer', 'handPaintStyle')}
-                    label="Характер мазков"
+                    label="Стиль мазков"
                     defaultLabel={HAND_PAINT_STYLE_LABELS[baseStylizedLayer.handPaintStyle]}
                     paramId="stylizedLayer.handPaintStyle"
                   />
                 </div>
-                <div className="grid grid-cols-4 gap-1 p-0.5 rounded-lg bg-[#111215] border border-white/[0.08]">
+                <div className="grid grid-cols-4 gap-1 p-0.5 rounded-lg bg-[#111317] border border-white/[0.08]">
                   {HAND_PAINT_STYLES.map((style) => {
                     const active = stylizedLayer.handPaintStyle === style;
                     return (
@@ -3080,10 +3091,10 @@ export const MaterialsTab: React.FC = React.memo(() => {
                             baseStylizedLayer.handPaintStyle,
                           )
                         }
-                        className={`h-6 rounded-md text-[10.5px] font-medium transition-colors cursor-pointer ${
+                        className={`h-6 rounded-md text-[13px] font-medium transition-colors cursor-pointer ${
                           active
-                            ? 'bg-[#262932] text-[#f2f3f5]'
-                            : 'text-[#9ea2ad] hover:text-[#f2f3f5]'
+                            ? 'bg-[#272c36] text-[#f3f5f8]'
+                            : 'text-[#9aa3b2] hover:text-[#f3f5f8]'
                         }`}
                       >
                         {HAND_PAINT_STYLE_LABELS[style]}
@@ -3097,8 +3108,8 @@ export const MaterialsTab: React.FC = React.memo(() => {
               {(effectiveScope === 'scene' || effectiveSlot !== 'crystal') && (
                 <>
                   <div className="pt-2 border-t border-white/[0.06] space-y-1.5">
-                    <div className="flex items-center justify-between text-[11px]">
-                      <span className="text-[#9ea2ad]">Паттерн 3D (без UV-швов)</span>
+                    <div className="flex items-center justify-between text-[13px]">
+                      <span className="text-[#9aa3b2]">Фактура поверхности</span>
                       <ParamResetButton
                         modified={procSurfaceModified}
                         onReset={() => resetLayerField('stylizedLayer', 'proceduralSurface')}
@@ -3107,7 +3118,7 @@ export const MaterialsTab: React.FC = React.memo(() => {
                         paramId="stylizedLayer.proceduralSurface"
                       />
                     </div>
-                    <div className="grid grid-cols-3 gap-1 p-0.5 rounded-lg bg-[#111215] border border-white/[0.08]">
+                    <div className="grid grid-cols-3 gap-1 p-0.5 rounded-lg bg-[#111317] border border-white/[0.08]">
                       {PROCEDURAL_SURFACE_TYPES.map((surface) => {
                         const active = stylizedLayer.proceduralSurface === surface;
                         return (
@@ -3121,10 +3132,10 @@ export const MaterialsTab: React.FC = React.memo(() => {
                                 baseStylizedLayer.proceduralSurface,
                               )
                             }
-                            className={`h-6 px-1 rounded-md text-[10.5px] font-medium truncate transition-colors cursor-pointer ${
+                            className={`h-6 px-1 rounded-md text-[13px] font-medium truncate transition-colors cursor-pointer ${
                               active
-                                ? 'bg-[#262932] text-[#f2f3f5]'
-                                : 'text-[#9ea2ad] hover:text-[#f2f3f5]'
+                                ? 'bg-[#272c36] text-[#f3f5f8]'
+                                : 'text-[#9aa3b2] hover:text-[#f3f5f8]'
                             }`}
                           >
                             {PROCEDURAL_SURFACE_LABELS[surface]}
@@ -3137,8 +3148,8 @@ export const MaterialsTab: React.FC = React.memo(() => {
                   {stylizedLayer.proceduralSurface !== 'none' && (
                     <div className="grid grid-cols-2 gap-3">
                       <div className="space-y-1.5">
-                        <div className="flex items-center justify-between text-[11px]">
-                          <span className="text-[#9ea2ad] truncate">Сила фактуры</span>
+                        <div className="flex items-center justify-between text-[13px]">
+                          <span className="text-[#9aa3b2] truncate">Сила фактуры</span>
                           <div className="flex items-center gap-0.5 shrink-0">
                             <EditableNumber
                               value={stylizedLayer.surfaceStrength}
@@ -3189,8 +3200,8 @@ export const MaterialsTab: React.FC = React.memo(() => {
                       </div>
 
                       <div className="space-y-1.5">
-                        <div className="flex items-center justify-between text-[11px]">
-                          <span className="text-[#9ea2ad] truncate">Масштаб</span>
+                        <div className="flex items-center justify-between text-[13px]">
+                          <span className="text-[#9aa3b2] truncate">Масштаб</span>
                           <div className="flex items-center gap-0.5 shrink-0">
                             <EditableNumber
                               value={stylizedLayer.surfaceScale}
@@ -3248,8 +3259,8 @@ export const MaterialsTab: React.FC = React.memo(() => {
 
               {/* Edge wear */}
               <div className="space-y-1.5">
-                <div className="flex items-center justify-between text-[11px]">
-                  <span className="text-[#9ea2ad]">Подсветка граней</span>
+                <div className="flex items-center justify-between text-[13px]">
+                  <span className="text-[#9aa3b2]">Подсветка граней</span>
                   <div className="flex items-center gap-0.5">
                     <EditableNumber
                       value={stylizedLayer.edgeWear}
@@ -3297,8 +3308,8 @@ export const MaterialsTab: React.FC = React.memo(() => {
               {/* Upward-normal top cover (moss / snow) */}
               <div className="space-y-2">
                 <div className="space-y-1.5">
-                  <div className="flex items-center justify-between text-[11px]">
-                    <span className="text-[#9ea2ad]">Покрытие верха (мох/снег)</span>
+                  <div className="flex items-center justify-between text-[13px]">
+                    <span className="text-[#9aa3b2]">Покрытие верха (мох/снег)</span>
                     <div className="flex items-center gap-0.5">
                       <EditableNumber
                         value={stylizedLayer.topCover}
@@ -3346,7 +3357,7 @@ export const MaterialsTab: React.FC = React.memo(() => {
                 {stylizedLayer.topCover > 0.005 && (
                   <div className="flex items-center justify-between gap-2 pl-1">
                     <div className="flex items-center gap-1.5">
-                      <span className="text-[11px] text-[#9ea2ad]">Цвет покрытия</span>
+                      <span className="text-[13px] text-[#9aa3b2]">Цвет покрытия</span>
                       <button
                         type="button"
                         onClick={() =>
@@ -3397,8 +3408,8 @@ export const MaterialsTab: React.FC = React.memo(() => {
 
               {/* Height gradient */}
               <div className="space-y-1.5">
-                <div className="flex items-center justify-between text-[11px]">
-                  <span className="text-[#9ea2ad]">Градиент высоты</span>
+                <div className="flex items-center justify-between text-[13px]">
+                  <span className="text-[#9aa3b2]">Градиент высоты</span>
                   <div className="flex items-center gap-0.5">
                     <EditableNumber
                       value={stylizedLayer.heightGradient}
@@ -3447,17 +3458,190 @@ export const MaterialsTab: React.FC = React.memo(() => {
                 />
               </div>
 
-              {/* Impasto normals (hidden on faceted crystal slot) & Translucency (SSS) */}
-              <div className="pt-2 border-t border-white/[0.06] space-y-2.5">
-                {(effectiveScope === 'scene' || effectiveSlot !== 'crystal') && (
-                  <>
-                    <div className="text-[11px] font-medium text-[#b6bac6]">
-                      Мазки нормалей (Импасто)
+              {/* Architectural Height-Lerp Weathering: Ground Dampness, Rain Grime Drips & Macro Painterly Wash */}
+              {(effectiveScope === 'scene' || effectiveSlot !== 'crystal') && (
+                <div className="pt-2 border-t border-white/[0.06] space-y-2.5">
+                  <div className="text-[13px] font-medium text-[#f3f5f8]">
+                    Архитектурный везеринг
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between text-[13px]">
+                      <span className="text-[#9aa3b2]">Сырость цоколя (по швам)</span>
+                      <div className="flex items-center gap-0.5">
+                        <EditableNumber
+                          value={stylizedLayer.groundDampness}
+                          min={0}
+                          max={1}
+                          step={0.05}
+                          decimals={0}
+                          displayScale={100}
+                          suffix="%"
+                          onChange={(v) =>
+                            setStylizedField('groundDampness', v, baseStylizedLayer.groundDampness)
+                          }
+                          ariaLabel="Сырость цоколя"
+                        />
+                        <ParamResetButton
+                          modified={groundDampnessModified}
+                          onReset={() => resetLayerField('stylizedLayer', 'groundDampness')}
+                          label="Сырость цоколя"
+                          defaultLabel={`${Math.round(baseStylizedLayer.groundDampness * 100)}%`}
+                          paramId="stylizedLayer.groundDampness"
+                        />
+                      </div>
                     </div>
+                    <input
+                      type="range"
+                      min={0}
+                      max={1}
+                      step={0.05}
+                      value={stylizedLayer.groundDampness}
+                      style={{ '--slider-pct': `${stylizedLayer.groundDampness * 100}%` } as React.CSSProperties}
+                      onPointerDown={beginHistoryBatch}
+                      onPointerUp={endHistoryBatch}
+                      onBlur={endHistoryBatch}
+                      onChange={(e) =>
+                        setStylizedField(
+                          'groundDampness',
+                          parseFloat(e.target.value),
+                          baseStylizedLayer.groundDampness,
+                        )
+                      }
+                      className="studio-slider w-full"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between text-[13px]">
+                        <span className="text-[#9aa3b2] truncate">Потёки дождя</span>
+                        <div className="flex items-center gap-0.5 shrink-0">
+                          <EditableNumber
+                            value={stylizedLayer.grimeDrips}
+                            min={0}
+                            max={1}
+                            step={0.05}
+                            decimals={0}
+                            displayScale={100}
+                            suffix="%"
+                            onChange={(v) =>
+                              setStylizedField('grimeDrips', v, baseStylizedLayer.grimeDrips)
+                            }
+                            ariaLabel="Потёки дождя"
+                            widthClass="w-10"
+                          />
+                          <ParamResetButton
+                            modified={grimeDripsModified}
+                            onReset={() => resetLayerField('stylizedLayer', 'grimeDrips')}
+                            label="Потёки дождя"
+                            defaultLabel={`${Math.round(baseStylizedLayer.grimeDrips * 100)}%`}
+                            paramId="stylizedLayer.grimeDrips"
+                          />
+                        </div>
+                      </div>
+                      <input
+                        type="range"
+                        min={0}
+                        max={1}
+                        step={0.05}
+                        value={stylizedLayer.grimeDrips}
+                        style={{ '--slider-pct': `${stylizedLayer.grimeDrips * 100}%` } as React.CSSProperties}
+                        onPointerDown={beginHistoryBatch}
+                        onPointerUp={endHistoryBatch}
+                        onBlur={endHistoryBatch}
+                        onChange={(e) =>
+                          setStylizedField(
+                            'grimeDrips',
+                            parseFloat(e.target.value),
+                            baseStylizedLayer.grimeDrips,
+                          )
+                        }
+                        className="studio-slider w-full"
+                      />
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between text-[13px]">
+                        <span className="text-[#9aa3b2] truncate">Макро-отмывка</span>
+                        <div className="flex items-center gap-0.5 shrink-0">
+                          <EditableNumber
+                            value={stylizedLayer.macroWash}
+                            min={0}
+                            max={1}
+                            step={0.05}
+                            decimals={0}
+                            displayScale={100}
+                            suffix="%"
+                            onChange={(v) =>
+                              setStylizedField('macroWash', v, baseStylizedLayer.macroWash)
+                            }
+                            ariaLabel="Макро-отмывка"
+                            widthClass="w-10"
+                          />
+                          <ParamResetButton
+                            modified={macroWashModified}
+                            onReset={() => resetLayerField('stylizedLayer', 'macroWash')}
+                            label="Макро-отмывка"
+                            defaultLabel={`${Math.round(baseStylizedLayer.macroWash * 100)}%`}
+                            paramId="stylizedLayer.macroWash"
+                          />
+                        </div>
+                      </div>
+                      <input
+                        type="range"
+                        min={0}
+                        max={1}
+                        step={0.05}
+                        value={stylizedLayer.macroWash}
+                        style={{ '--slider-pct': `${stylizedLayer.macroWash * 100}%` } as React.CSSProperties}
+                        onPointerDown={beginHistoryBatch}
+                        onPointerUp={endHistoryBatch}
+                        onBlur={endHistoryBatch}
+                        onChange={(e) =>
+                          setStylizedField(
+                            'macroWash',
+                            parseFloat(e.target.value),
+                            baseStylizedLayer.macroWash,
+                          )
+                        }
+                        className="studio-slider w-full"
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
+                  </div>
+                )}
+              </div>
+
+              {/* Collapsible Sub-group B: Мазки, блики и рельеф */}
+              <div className="pt-2.5 border-t border-white/[0.08] space-y-2.5">
+                <button
+                  type="button"
+                  onClick={() => setStyleBrushOpen((v) => !v)}
+                  className="w-full flex items-center justify-between text-[14px] font-medium text-[#f3f5f8] cursor-pointer"
+                >
+                  <span className="flex items-center gap-1.5">
+                    {styleBrushOpen ? (
+                      <ChevronDown className="w-4 h-4 text-[#9aa3b2]" strokeWidth={1.6} />
+                    ) : (
+                      <ChevronRight className="w-4 h-4 text-[#9aa3b2]" strokeWidth={1.6} />
+                    )}
+                    <span>Мазки, блики и рельеф</span>
+                  </span>
+                </button>
+                {styleBrushOpen && (
+                  <div className="space-y-3 pt-1">
+                    {(effectiveScope === 'scene' || effectiveSlot !== 'crystal') && (
+                      <>
+                        <div className="text-[13px] font-medium text-[#f3f5f8]">
+                          Мазки рельефа
+                        </div>
                     <div className="grid grid-cols-2 gap-3">
                       <div className="space-y-1.5">
-                        <div className="flex items-center justify-between text-[11px]">
-                          <span className="text-[#9ea2ad] truncate">Рельеф кисти</span>
+                        <div className="flex items-center justify-between text-[13px]">
+                          <span className="text-[#9aa3b2] truncate">Рельеф кисти</span>
                           <div className="flex items-center gap-0.5 shrink-0">
                             <EditableNumber
                               value={stylizedLayer.brushNormalStrength}
@@ -3510,8 +3694,8 @@ export const MaterialsTab: React.FC = React.memo(() => {
                       </div>
 
                       <div className="space-y-1.5">
-                        <div className="flex items-center justify-between text-[11px]">
-                          <span className="text-[#9ea2ad] truncate">Плоскости</span>
+                        <div className="flex items-center justify-between text-[13px]">
+                          <span className="text-[#9aa3b2] truncate">Плоскости</span>
                           <div className="flex items-center gap-0.5 shrink-0">
                             <EditableNumber
                               value={stylizedLayer.brushFacets}
@@ -3560,10 +3744,15 @@ export const MaterialsTab: React.FC = React.memo(() => {
                       </div>
                     </div>
 
-                    {(stylizedLayer.brushNormalStrength > 0.005 || stylizedLayer.brushFacets > 0.005) && (
+                    {(stylizedLayer.brushNormalStrength > 0.005 ||
+                      stylizedLayer.brushFacets > 0.005 ||
+                      stylizedLayer.paintedSpecular > 0.005 ||
+                      stylizedLayer.chromaticSplash > 0.005 ||
+                      stylizedLayer.chiselSculpt > 0.005 ||
+                      stylizedLayer.chippedPaint > 0.005) && (
                       <div className="space-y-1.5">
-                        <div className="flex items-center justify-between text-[11px]">
-                          <span className="text-[#9ea2ad]">Размер мазка</span>
+                        <div className="flex items-center justify-between text-[13px]">
+                          <span className="text-[#9aa3b2]">Размер мазка</span>
                           <div className="flex items-center gap-0.5">
                             <EditableNumber
                               value={stylizedLayer.brushNormalScale}
@@ -3614,12 +3803,248 @@ export const MaterialsTab: React.FC = React.memo(() => {
                         />
                       </div>
                     )}
+
+                    {/* Graphic Brush & Painted Specular */}
+                    <div className="pt-2 border-t border-white/[0.08] space-y-2">
+                      <div className="text-[13px] font-medium text-[#f3f5f8]">
+                        Графичный мазок и блик
+                      </div>
+                      <div className="grid grid-cols-2 gap-3">
+                        <div className="space-y-1.5">
+                          <div className="flex items-center justify-between text-[13px]">
+                            <span className="text-[#9aa3b2] truncate">Рисованный блик</span>
+                            <div className="flex items-center gap-0.5 shrink-0">
+                              <EditableNumber
+                                value={stylizedLayer.paintedSpecular}
+                                min={0}
+                                max={1}
+                                step={0.05}
+                                decimals={0}
+                                displayScale={100}
+                                suffix="%"
+                                onChange={(v) =>
+                                  setStylizedField('paintedSpecular', v, baseStylizedLayer.paintedSpecular)
+                                }
+                                ariaLabel="Рисованный блик"
+                                widthClass="w-10"
+                              />
+                              <ParamResetButton
+                                modified={paintedSpecularModified}
+                                onReset={() => resetLayerField('stylizedLayer', 'paintedSpecular')}
+                                label="Рисованный блик"
+                                defaultLabel={`${Math.round(baseStylizedLayer.paintedSpecular * 100)}%`}
+                                paramId="stylizedLayer.paintedSpecular"
+                              />
+                            </div>
+                          </div>
+                          <input
+                            type="range"
+                            min={0}
+                            max={1}
+                            step={0.05}
+                            value={stylizedLayer.paintedSpecular}
+                            style={{ '--slider-pct': `${stylizedLayer.paintedSpecular * 100}%` } as React.CSSProperties}
+                            onPointerDown={beginHistoryBatch}
+                            onPointerUp={endHistoryBatch}
+                            onBlur={endHistoryBatch}
+                            onChange={(e) =>
+                              setStylizedField('paintedSpecular', parseFloat(e.target.value), baseStylizedLayer.paintedSpecular)
+                            }
+                            className="studio-slider w-full"
+                          />
+                        </div>
+
+                        <div className="space-y-1.5">
+                          <div className="flex items-center justify-between text-[13px]">
+                            <span className="text-[#9aa3b2] truncate">Цветовые акценты</span>
+                            <div className="flex items-center gap-0.5 shrink-0">
+                              <EditableNumber
+                                value={stylizedLayer.chromaticSplash}
+                                min={0}
+                                max={1}
+                                step={0.05}
+                                decimals={0}
+                                displayScale={100}
+                                suffix="%"
+                                onChange={(v) =>
+                                  setStylizedField('chromaticSplash', v, baseStylizedLayer.chromaticSplash)
+                                }
+                                ariaLabel="Цветовые акценты"
+                                widthClass="w-10"
+                              />
+                              <ParamResetButton
+                                modified={chromaticSplashModified}
+                                onReset={() => resetLayerField('stylizedLayer', 'chromaticSplash')}
+                                label="Цветовые акценты"
+                                defaultLabel={`${Math.round(baseStylizedLayer.chromaticSplash * 100)}%`}
+                                paramId="stylizedLayer.chromaticSplash"
+                              />
+                            </div>
+                          </div>
+                          <input
+                            type="range"
+                            min={0}
+                            max={1}
+                            step={0.05}
+                            value={stylizedLayer.chromaticSplash}
+                            style={{ '--slider-pct': `${stylizedLayer.chromaticSplash * 100}%` } as React.CSSProperties}
+                            onPointerDown={beginHistoryBatch}
+                            onPointerUp={endHistoryBatch}
+                            onBlur={endHistoryBatch}
+                            onChange={(e) =>
+                              setStylizedField('chromaticSplash', parseFloat(e.target.value), baseStylizedLayer.chromaticSplash)
+                            }
+                            className="studio-slider w-full"
+                          />
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Sculpted Clay, Chisel Marks & Chipped Paint */}
+                    <div className="pt-2 border-t border-white/[0.08] space-y-2">
+                      <div className="text-[13px] font-medium text-[#f3f5f8]">
+                        Рельеф и сколы краски
+                      </div>
+                      <div className="grid grid-cols-2 gap-3">
+                        <div className="space-y-1.5">
+                          <div className="flex items-center justify-between text-[13px]">
+                            <span className="text-[#9aa3b2] truncate">Стамеска / Глина</span>
+                            <div className="flex items-center gap-0.5 shrink-0">
+                              <EditableNumber
+                                value={stylizedLayer.chiselSculpt}
+                                min={0}
+                                max={1}
+                                step={0.05}
+                                decimals={0}
+                                displayScale={100}
+                                suffix="%"
+                                onChange={(v) =>
+                                  setStylizedField('chiselSculpt', v, baseStylizedLayer.chiselSculpt)
+                                }
+                                ariaLabel="Рельеф стамески"
+                                widthClass="w-10"
+                              />
+                              <ParamResetButton
+                                modified={chiselSculptModified}
+                                onReset={() => resetLayerField('stylizedLayer', 'chiselSculpt')}
+                                label="Рельеф стамески"
+                                defaultLabel={`${Math.round(baseStylizedLayer.chiselSculpt * 100)}%`}
+                                paramId="stylizedLayer.chiselSculpt"
+                              />
+                            </div>
+                          </div>
+                          <input
+                            type="range"
+                            min={0}
+                            max={1}
+                            step={0.05}
+                            value={stylizedLayer.chiselSculpt}
+                            style={{ '--slider-pct': `${stylizedLayer.chiselSculpt * 100}%` } as React.CSSProperties}
+                            onPointerDown={beginHistoryBatch}
+                            onPointerUp={endHistoryBatch}
+                            onBlur={endHistoryBatch}
+                            onChange={(e) =>
+                              setStylizedField('chiselSculpt', parseFloat(e.target.value), baseStylizedLayer.chiselSculpt)
+                            }
+                            className="studio-slider w-full"
+                          />
+                        </div>
+
+                        <div className="space-y-1.5">
+                          <div className="flex items-center justify-between text-[13px]">
+                            <span className="text-[#9aa3b2] truncate">Сколы краски</span>
+                            <div className="flex items-center gap-0.5 shrink-0">
+                              <EditableNumber
+                                value={stylizedLayer.chippedPaint}
+                                min={0}
+                                max={1}
+                                step={0.05}
+                                decimals={0}
+                                displayScale={100}
+                                suffix="%"
+                                onChange={(v) =>
+                                  setStylizedField('chippedPaint', v, baseStylizedLayer.chippedPaint)
+                                }
+                                ariaLabel="Сколы краски"
+                                widthClass="w-10"
+                              />
+                              <ParamResetButton
+                                modified={chippedPaintModified}
+                                onReset={() => resetLayerField('stylizedLayer', 'chippedPaint')}
+                                label="Сколы краски"
+                                defaultLabel={`${Math.round(baseStylizedLayer.chippedPaint * 100)}%`}
+                                paramId="stylizedLayer.chippedPaint"
+                              />
+                            </div>
+                          </div>
+                          <input
+                            type="range"
+                            min={0}
+                            max={1}
+                            step={0.05}
+                            value={stylizedLayer.chippedPaint}
+                            style={{ '--slider-pct': `${stylizedLayer.chippedPaint * 100}%` } as React.CSSProperties}
+                            onPointerDown={beginHistoryBatch}
+                            onPointerUp={endHistoryBatch}
+                            onBlur={endHistoryBatch}
+                            onChange={(e) =>
+                              setStylizedField('chippedPaint', parseFloat(e.target.value), baseStylizedLayer.chippedPaint)
+                            }
+                            className="studio-slider w-full"
+                          />
+                        </div>
+                      </div>
+                      {stylizedLayer.chippedPaint > 0.005 && (
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[13px] text-[#9aa3b2]">Цвет подложки скола</span>
+                          <div className="flex items-center gap-1 shrink-0">
+                            <ParamResetButton
+                              modified={chippedUndercoatModified}
+                              onReset={() => resetLayerField('stylizedLayer', 'chippedUndercoatColor')}
+                              label="Цвет подложки скола"
+                              defaultLabel={baseStylizedLayer.chippedUndercoatColor.toLowerCase()}
+                              paramId="stylizedLayer.chippedUndercoatColor"
+                            />
+                            <EditableHexColor
+                              value={stylizedLayer.chippedUndercoatColor}
+                              fallback="#c9a67c"
+                              compact
+                              onChange={(hex) =>
+                                setStylizedField('chippedUndercoatColor', hex, baseStylizedLayer.chippedUndercoatColor)
+                              }
+                              ariaLabel="Цвет подложки скола"
+                            />
+                          </div>
+                        </div>
+                      )}
+                    </div>
                   </>
                 )}
+                  </div>
+                )}
+              </div>
 
+              {/* Collapsible Sub-group C: Просвечивание, листва и свечение */}
+              <div className="pt-2.5 border-t border-white/[0.08] space-y-2.5">
+                <button
+                  type="button"
+                  onClick={() => setStyleGlowOpen((v) => !v)}
+                  className="w-full flex items-center justify-between text-[14px] font-medium text-[#f3f5f8] cursor-pointer"
+                >
+                  <span className="flex items-center gap-1.5">
+                    {styleGlowOpen ? (
+                      <ChevronDown className="w-4 h-4 text-[#9aa3b2]" strokeWidth={1.6} />
+                    ) : (
+                      <ChevronRight className="w-4 h-4 text-[#9aa3b2]" strokeWidth={1.6} />
+                    )}
+                    <span>Просвечивание, листва и свечение</span>
+                  </span>
+                </button>
+                {styleGlowOpen && (
+                  <div className="space-y-3 pt-1">
                 <div className="space-y-1.5">
-                  <div className="flex items-center justify-between text-[11px]">
-                    <span className="text-[#9ea2ad]">Просвечивание (SSS)</span>
+                  <div className="flex items-center justify-between text-[13px]">
+                    <span className="text-[#9aa3b2]">Просвечивание листвы</span>
                     <div className="flex items-center gap-0.5">
                       <EditableNumber
                         value={stylizedLayer.translucency}
@@ -3632,12 +4057,12 @@ export const MaterialsTab: React.FC = React.memo(() => {
                         onChange={(v) =>
                           setStylizedField('translucency', v, baseStylizedLayer.translucency)
                         }
-                        ariaLabel="Просвечивание (SSS)"
+                        ariaLabel="Просвечивание листвы"
                       />
                       <ParamResetButton
                         modified={translucencyModified}
                         onReset={() => resetLayerField('stylizedLayer', 'translucency')}
-                        label="Просвечивание (SSS)"
+                        label="Просвечивание листвы"
                         defaultLabel={`${Math.round(baseStylizedLayer.translucency * 100)}%`}
                         paramId="stylizedLayer.translucency"
                       />
@@ -3665,18 +4090,17 @@ export const MaterialsTab: React.FC = React.memo(() => {
                     className="studio-slider w-full"
                   />
                 </div>
-              </div>
 
               {/* Foliage Tone Range (shown on foliage/grass slots & foliage elements) */}
               {showFoliageToneRange && (
                 <div className="pt-2 border-t border-white/[0.06] space-y-2.5">
-                  <div className="text-[11px] font-medium text-[#b6bac6]">
+                  <div className="text-[13px] font-medium text-[#f3f5f8]">
                     Диапазон тонов листвы
                   </div>
                   <div className="grid grid-cols-2 gap-x-3 gap-y-2.5">
                     <div className="space-y-1">
-                      <div className="flex items-center justify-between text-[10.5px]">
-                        <span className="text-[#9ea2ad] truncate">Разброс оттенка</span>
+                      <div className="flex items-center justify-between text-[13px]">
+                        <span className="text-[#9aa3b2] truncate">Разброс оттенка</span>
                         <div className="flex items-center gap-0.5 shrink-0">
                           <EditableNumber
                             value={stylizedLayer.foliageHueRange}
@@ -3696,7 +4120,7 @@ export const MaterialsTab: React.FC = React.memo(() => {
                             }
                             ariaLabel="Разброс оттенка"
                             widthClass="w-10"
-                            textClassName="text-[10.5px] text-[#f2f3f5]"
+                            textClassName="text-[13px] text-[#f3f5f8]"
                           />
                           <ParamResetButton
                             modified={foliageHueModified}
@@ -3732,8 +4156,8 @@ export const MaterialsTab: React.FC = React.memo(() => {
                     </div>
 
                     <div className="space-y-1">
-                      <div className="flex items-center justify-between text-[10.5px]">
-                        <span className="text-[#9ea2ad] truncate">Насыщенность</span>
+                      <div className="flex items-center justify-between text-[13px]">
+                        <span className="text-[#9aa3b2] truncate">Насыщенность</span>
                         <div className="flex items-center gap-0.5 shrink-0">
                           <EditableNumber
                             value={stylizedLayer.foliageSatRange}
@@ -3752,7 +4176,7 @@ export const MaterialsTab: React.FC = React.memo(() => {
                             }
                             ariaLabel="Разброс насыщенности"
                             widthClass="w-10"
-                            textClassName="text-[10.5px] text-[#f2f3f5]"
+                            textClassName="text-[13px] text-[#f3f5f8]"
                           />
                           <ParamResetButton
                             modified={foliageSatModified}
@@ -3787,8 +4211,8 @@ export const MaterialsTab: React.FC = React.memo(() => {
                     </div>
 
                     <div className="space-y-1">
-                      <div className="flex items-center justify-between text-[10.5px]">
-                        <span className="text-[#9ea2ad] truncate">Разброс яркости</span>
+                      <div className="flex items-center justify-between text-[13px]">
+                        <span className="text-[#9aa3b2] truncate">Разброс яркости</span>
                         <div className="flex items-center gap-0.5 shrink-0">
                           <EditableNumber
                             value={stylizedLayer.foliageValRange}
@@ -3807,7 +4231,7 @@ export const MaterialsTab: React.FC = React.memo(() => {
                             }
                             ariaLabel="Разброс яркости"
                             widthClass="w-10"
-                            textClassName="text-[10.5px] text-[#f2f3f5]"
+                            textClassName="text-[13px] text-[#f3f5f8]"
                           />
                           <ParamResetButton
                             modified={foliageValModified}
@@ -3842,8 +4266,8 @@ export const MaterialsTab: React.FC = React.memo(() => {
                     </div>
 
                     <div className="space-y-1">
-                      <div className="flex items-center justify-between text-[10.5px]">
-                        <span className="text-[#9ea2ad] truncate">Градиент кроны</span>
+                      <div className="flex items-center justify-between text-[13px]">
+                        <span className="text-[#9aa3b2] truncate">Градиент кроны</span>
                         <div className="flex items-center gap-0.5 shrink-0">
                           <EditableNumber
                             value={stylizedLayer.foliageCrownGradient}
@@ -3862,7 +4286,7 @@ export const MaterialsTab: React.FC = React.memo(() => {
                             }
                             ariaLabel="Градиент кроны"
                             widthClass="w-10"
-                            textClassName="text-[10.5px] text-[#f2f3f5]"
+                            textClassName="text-[13px] text-[#f3f5f8]"
                           />
                           <ParamResetButton
                             modified={foliageCrownModified}
@@ -3902,8 +4326,8 @@ export const MaterialsTab: React.FC = React.memo(() => {
               {/* Layer 3 Emissive HDR Glow (triggers SelectiveBloomPass cleanly!) */}
               <div className="pt-2 border-t border-white/[0.06] space-y-2">
                 <div className="space-y-1.5">
-                  <div className="flex items-center justify-between text-[11px]">
-                    <span className="text-[#9ea2ad]">Свечение материала (Bloom)</span>
+                  <div className="flex items-center justify-between text-[13px]">
+                    <span className="text-[#9aa3b2]">Свечение материала</span>
                     <div className="flex items-center gap-0.5">
                       <EditableNumber
                         value={curEmissiveGlow}
@@ -3918,7 +4342,7 @@ export const MaterialsTab: React.FC = React.memo(() => {
                             commitLayerPatch('stylizedLayer', { emissiveGlowIntensity: v });
                           }
                         }}
-                        ariaLabel="Свечение материала (Bloom)"
+                        ariaLabel="Свечение материала"
                       />
                       <ParamResetButton
                         modified={emissiveGlowModified}
@@ -3953,7 +4377,7 @@ export const MaterialsTab: React.FC = React.memo(() => {
 
                 {curEmissiveGlow > 0.01 && (
                   <div className="flex items-center justify-between gap-2 pl-1">
-                    <span className="text-[11px] text-[#9ea2ad]">Цвет свечения</span>
+                    <span className="text-[13px] text-[#9aa3b2]">Цвет свечения</span>
                     <div className="flex items-center gap-1">
                       <ParamResetButton
                         modified={emissiveColorModified}
@@ -3975,20 +4399,22 @@ export const MaterialsTab: React.FC = React.memo(() => {
                   </div>
                 )}
               </div>
+                  </div>
+                )}
+              </div>
             </div>
-          )}
-        </div>
+        )}
       </section>
 
       {/* Reset Action */}
-      <section className="p-3">
+      <section className="p-4">
         <button
           type="button"
           disabled={!hasCustomOverride}
           onClick={resetCurrent}
-          className="w-full flex items-center justify-center gap-1.5 h-8 rounded-lg text-[12px] font-medium bg-[#1d1f25] hover:bg-[#262932] border border-white/[0.08] text-[#9ea2ad] hover:text-[#f2f3f5] transition-colors disabled:opacity-35 cursor-pointer"
+          className="w-full flex items-center justify-center gap-1.5 h-9 rounded-lg text-[14px] font-medium bg-[#1f232b] hover:bg-[#272c36] border border-white/[0.08] text-[#f3f5f8] transition-colors duration-150 disabled:opacity-35 cursor-pointer"
         >
-          <RotateCcw className="w-3.5 h-3.5" strokeWidth={1.5} />
+          <RotateCcw className="w-4 h-4" strokeWidth={1.6} />
           <span>{effectiveScope === 'scene' ? 'Сбросить все материалы' : 'Сбросить материал'}</span>
         </button>
       </section>

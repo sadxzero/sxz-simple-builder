@@ -217,8 +217,8 @@ const CompactSlider: React.FC<CompactSliderProps> = React.memo(({
 
   return (
     <div className="space-y-1.5">
-      <div className="flex items-center justify-between gap-1 text-[11px]">
-        <span className="text-[#9ea2ad] truncate">{label}</span>
+      <div className="flex items-center justify-between gap-1 text-[13px]">
+        <span className="text-[#9aa3b2] truncate">{label}</span>
         <div className="flex items-center gap-0.5 shrink-0">
           <EditableNumber
             value={value}
@@ -286,16 +286,41 @@ export const TexturePBRPanel: React.FC<TexturePBRPanelProps> = React.memo(({
   const loadedImageRef = useRef<{ url: string; img: HTMLImageElement } | null>(null);
 
   const storePreviews = useStudioStore((s) => s.pbrPreviews);
+  const storePreviewUrls = useStudioStore(
+    (s) => (s as { pbrPreviewTextureUrls?: Record<string, string> }).pbrPreviewTextureUrls,
+  );
 
   const matchedStorePreviews: PBRPreviewMaps | undefined = (() => {
-    const keys = [targetKey, ...altKeys, texture?.url].filter(Boolean) as string[];
+    if (!texture?.url) return undefined;
+    const keys = [targetKey, ...altKeys, texture.url].filter(Boolean) as string[];
     for (const k of keys) {
-      if (storePreviews[k]) return storePreviews[k];
+      const entry = storePreviews[k];
+      if (!entry) continue;
+      if (k !== texture.url && storePreviewUrls && storePreviewUrls[k] !== texture.url) {
+        continue;
+      }
+      return entry;
     }
     return undefined;
   })();
 
-  const hasStorePreviews = Boolean(matchedStorePreviews);
+  const hasStorePreviews = Boolean(
+    matchedStorePreviews &&
+      (matchedStorePreviews.normal ||
+        matchedStorePreviews.roughness ||
+        matchedStorePreviews.ao ||
+        matchedStorePreviews.height),
+  );
+
+  // R4 Lazy Preview Hook: request engine-side thumbnails only when TexturePBRPanel is displaying an active texture
+  useEffect(() => {
+    if (!texture?.url || lockTextureFile || hasStorePreviews) return;
+    (
+      useStudioStore.getState() as {
+        requestPBRPreviews?: (k: string, u: string) => void;
+      }
+    ).requestPBRPreviews?.(targetKey, texture.url);
+  }, [targetKey, texture?.url, lockTextureFile, hasStorePreviews]);
 
   useEffect(() => {
     // Skip CPU fallback thumbnail synthesis whenever SceneManager has already pushed engine previews
@@ -374,25 +399,25 @@ export const TexturePBRPanel: React.FC<TexturePBRPanelProps> = React.memo(({
   };
 
   const inner = (
-    <div className={embedded ? 'space-y-3' : 'p-3 space-y-3'}>
+    <div className={embedded ? 'space-y-3' : 'p-4 space-y-3'}>
       {lockTextureFile ? (
-        <div className="rounded-lg bg-[#111215] border border-white/[0.08] px-2.5 py-2 flex items-start gap-2">
-          <Lock className="w-3.5 h-3.5 text-[#9ea2ad] shrink-0 mt-0.5" strokeWidth={1.5} />
-          <div className="text-[10.5px] leading-relaxed text-[#9ea2ad]">
+        <div className="py-2 flex items-start gap-2 border-b border-white/[0.08]">
+          <Lock className="w-4 h-4 text-[#9aa3b2] shrink-0 mt-0.5" strokeWidth={1.5} />
+          <div className="text-[13px] leading-relaxed text-[#9aa3b2]">
             {texture ? (
               <>
-                <span className="text-[#f2f3f5] font-medium">
+                <span className="text-[#f3f5f8] font-medium">
                   Текстуры закреплены за своими материалами
                   {texturedTargetCount !== undefined && texturedTargetCount > 0
                     ? ` (${texturedTargetCount})`
                     : ''}
                   .
                 </span>{' '}
-                Ползунки ниже меняют UV и авто-PBR для всех элементов с текстурой без замены файлов.
+                Ползунки ниже меняют развёртку и рельеф для всех материалов с текстурой без замены файлов.
               </>
             ) : (
               <span>
-                В сцене нет назначенных PBR-текстур. Выберите конкретный материал в палитре или элемент во вьюпорте, чтобы загрузить файл.
+                В сцене нет назначенных текстур. Выберите конкретный материал в палитре или элемент во вьюпорте, чтобы загрузить файл.
               </span>
             )}
           </div>
@@ -400,28 +425,28 @@ export const TexturePBRPanel: React.FC<TexturePBRPanelProps> = React.memo(({
       ) : (
         <>
           <div className="flex items-center justify-between">
-            <span className={embedded ? 'text-[11px] font-medium text-[#9ea2ad]' : 'text-[12px] font-medium text-[#f2f3f5]'}>
-              {embedded ? 'Файл текстуры' : 'Текстура и авто-PBR'}
+            <span className={embedded ? 'text-[13px] font-medium text-[#9aa3b2]' : 'text-[14px] font-medium text-[#f3f5f8]'}>
+              {embedded ? 'Файл текстуры' : 'Текстура и рельеф'}
             </span>
             {texture && (
               <div className="flex items-center gap-0.5">
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
-                  className="h-6 w-6 rounded flex items-center justify-center text-[#9ea2ad] hover:text-[#f2f3f5] hover:bg-white/[0.06] cursor-pointer"
+                  className="h-7 w-7 rounded flex items-center justify-center text-[#9aa3b2] hover:text-[#f3f5f8] hover:bg-[#1f232b] transition-colors duration-150 cursor-pointer"
                   title="Заменить текстуру"
                   aria-label="Заменить текстуру"
                 >
-                  <RefreshCw className="w-3.5 h-3.5" strokeWidth={1.5} />
+                  <RefreshCw className="w-3.5 h-3.5" strokeWidth={1.6} />
                 </button>
                 <button
                   type="button"
                   onClick={() => onChangeTexture(undefined)}
-                  className="h-6 w-6 rounded flex items-center justify-center text-[#9ea2ad] hover:text-[#e06c75] hover:bg-white/[0.06] cursor-pointer"
+                  className="h-7 w-7 rounded flex items-center justify-center text-[#9aa3b2] hover:text-[#e05d5d] hover:bg-[#1f232b] transition-colors duration-150 cursor-pointer"
                   title="Удалить текстуру"
                   aria-label="Удалить текстуру"
                 >
-                  <Trash2 className="w-3.5 h-3.5" strokeWidth={1.5} />
+                  <Trash2 className="w-3.5 h-3.5" strokeWidth={1.6} />
                 </button>
               </div>
             )}
@@ -451,23 +476,23 @@ export const TexturePBRPanel: React.FC<TexturePBRPanelProps> = React.memo(({
               setDragging(false);
               void handleFile(e.dataTransfer.files?.[0]);
             }}
-            className={`rounded-lg border border-dashed px-3 py-3 text-center cursor-pointer transition-colors ${
+            className={`rounded-lg border border-dashed px-3 py-3 text-center cursor-pointer transition-colors duration-150 ${
               dragging
-                ? 'bg-[#262932] border-[#5b8ef0] text-[#f2f3f5]'
-                : 'bg-[#111215] border-white/[0.12] hover:border-white/[0.22] text-[#9ea2ad]'
+                ? 'bg-[#272c36] border-[#4d88ff] text-[#f3f5f8]'
+                : 'bg-[#111317] border-white/[0.12] hover:border-white/[0.24] text-[#9aa3b2]'
             }`}
           >
             <div className="flex flex-col items-center gap-1">
-              <Upload className="w-4 h-4 text-[#9ea2ad]" strokeWidth={1.5} />
-              <div className="text-[12px] font-medium text-[#f2f3f5]">
+              <Upload className="w-4 h-4 text-[#9aa3b2]" strokeWidth={1.6} />
+              <div className="text-[13px] font-medium text-[#f3f5f8]">
                 {uploading
-                  ? 'Генерация PBR-карт...'
+                  ? 'Генерация карт рельефа...'
                   : texture
                     ? 'Заменить текстуру'
                     : 'Загрузить PNG / JPEG'}
               </div>
-              <div className="text-[11px] text-[#686c77]">
-                Автогенерация Normal, Rough, AO и Height
+              <div className="text-[13px] text-[#9aa3b2]">
+                Автоматические карты нормалей, шероховатости и теней
               </div>
             </div>
           </div>
@@ -480,14 +505,14 @@ export const TexturePBRPanel: React.FC<TexturePBRPanelProps> = React.memo(({
           {!lockTextureFile && (
             <div className="grid grid-cols-5 gap-1.5">
               {[
-                { label: 'Albedo', src: texture.url },
-                { label: 'Normal', src: activePreviews?.normal },
-                { label: 'Rough', src: activePreviews?.roughness },
-                { label: 'AO', src: activePreviews?.ao },
-                { label: 'Height', src: activePreviews?.height },
+                { label: 'Цвет', src: texture.url },
+                { label: 'Нормали', src: activePreviews?.normal },
+                { label: 'Шерох.', src: activePreviews?.roughness },
+                { label: 'Тени', src: activePreviews?.ao },
+                { label: 'Высота', src: activePreviews?.height },
               ].map((item) => (
                 <div key={item.label} className="space-y-1 text-center">
-                  <div className="aspect-square rounded-md overflow-hidden bg-[#111215] border border-white/[0.08]">
+                  <div className="aspect-square rounded-md overflow-hidden bg-[#111317] border border-white/[0.08]">
                     {item.src ? (
                       <img
                         src={item.src}
@@ -495,10 +520,10 @@ export const TexturePBRPanel: React.FC<TexturePBRPanelProps> = React.memo(({
                         className="w-full h-full object-cover block"
                       />
                     ) : (
-                      <div className="w-full h-full bg-[#1d1f25]" />
+                      <div className="w-full h-full bg-[#1f232b]" />
                     )}
                   </div>
-                  <div className="text-[10px] text-[#686c77] truncate">{item.label}</div>
+                  <div className="text-[13px] text-[#9aa3b2] truncate">{item.label}</div>
                 </div>
               ))}
             </div>
@@ -506,7 +531,7 @@ export const TexturePBRPanel: React.FC<TexturePBRPanelProps> = React.memo(({
 
           {/* UV Mapping */}
           <div className={`space-y-2.5 ${lockTextureFile ? '' : 'pt-3 border-t border-white/[0.08]'}`}>
-            <div className="text-[11px] font-medium text-[#9ea2ad]">UV-развёртка</div>
+            <div className="text-[13px] font-medium text-[#f3f5f8]">Развёртка текстуры (UV)</div>
             <div className="grid grid-cols-2 gap-x-3 gap-y-2.5">
               <CompactSlider
                 label="Повтор X"
@@ -592,14 +617,14 @@ export const TexturePBRPanel: React.FC<TexturePBRPanelProps> = React.memo(({
             />
           </div>
 
-          {/* Auto-PBR Controls */}
+          {/* Texture Surface Controls (bumpScale removed per R2) */}
           <div className="space-y-2.5 pt-3 border-t border-white/[0.08]">
-            <div className="text-[11px] font-medium text-[#9ea2ad]">Параметры авто-PBR</div>
+            <div className="text-[13px] font-medium text-[#f3f5f8]">Рельеф и шероховатость</div>
 
             <div className="flex items-end gap-2">
               <div className="flex-1 min-w-0">
                 <CompactSlider
-                  label="Сила Normal"
+                  label="Глубина рельефа"
                   value={texture.normalStrength}
                   defaultValue={DEFAULT_CUSTOM_TEXTURE_CONFIG.normalStrength}
                   defaultLabel={DEFAULT_CUSTOM_TEXTURE_CONFIG.normalStrength.toFixed(1)}
@@ -618,7 +643,7 @@ export const TexturePBRPanel: React.FC<TexturePBRPanelProps> = React.memo(({
                   }
                 />
               </div>
-              <label className="flex items-center gap-1 h-7 text-[11px] text-[#9ea2ad] cursor-pointer shrink-0">
+              <label className="flex items-center gap-1.5 h-7 text-[13px] text-[#9aa3b2] cursor-pointer shrink-0">
                 <input
                   type="checkbox"
                   checked={texture.normalInvertY}
@@ -645,7 +670,7 @@ export const TexturePBRPanel: React.FC<TexturePBRPanelProps> = React.memo(({
 
             <div className="grid grid-cols-2 gap-x-3 gap-y-2.5">
               <CompactSlider
-                label="Roughness"
+                label="Шероховатость"
                 value={texture.roughnessLevel}
                 defaultValue={DEFAULT_CUSTOM_TEXTURE_CONFIG.roughnessLevel}
                 paramId="texture.roughnessLevel"
@@ -662,7 +687,7 @@ export const TexturePBRPanel: React.FC<TexturePBRPanelProps> = React.memo(({
                 }
               />
               <CompactSlider
-                label="Контраст R."
+                label="Контраст шерох."
                 value={texture.roughnessContrast}
                 defaultValue={DEFAULT_CUSTOM_TEXTURE_CONFIG.roughnessContrast}
                 paramId="texture.roughnessContrast"
@@ -678,55 +703,40 @@ export const TexturePBRPanel: React.FC<TexturePBRPanelProps> = React.memo(({
                   })
                 }
               />
-              <CompactSlider
-                label="Сила AO"
-                value={texture.aoStrength}
-                defaultValue={DEFAULT_CUSTOM_TEXTURE_CONFIG.aoStrength}
-                paramId="texture.aoStrength"
-                min={0}
-                max={3}
-                step={0.05}
-                onBeginBatch={onBeginBatch}
-                onEndBatch={onEndBatch}
-                onChange={(v) => patchTextureParam({ aoStrength: v })}
-                onReset={() =>
-                  patchTextureParam({ aoStrength: DEFAULT_CUSTOM_TEXTURE_CONFIG.aoStrength })
-                }
-              />
-              <CompactSlider
-                label="Рельеф Bump"
-                value={texture.bumpScale}
-                defaultValue={DEFAULT_CUSTOM_TEXTURE_CONFIG.bumpScale}
-                paramId="texture.bumpScale"
-                eps={0.0005}
-                min={0}
-                max={0.2}
-                step={0.005}
-                onBeginBatch={onBeginBatch}
-                onEndBatch={onEndBatch}
-                onChange={(v) => patchTextureParam({ bumpScale: v })}
-                onReset={() =>
-                  patchTextureParam({ bumpScale: DEFAULT_CUSTOM_TEXTURE_CONFIG.bumpScale })
-                }
-              />
             </div>
+
+            <CompactSlider
+              label="Тени в трещинах (AO)"
+              value={texture.aoStrength}
+              defaultValue={DEFAULT_CUSTOM_TEXTURE_CONFIG.aoStrength}
+              paramId="texture.aoStrength"
+              min={0}
+              max={3}
+              step={0.05}
+              onBeginBatch={onBeginBatch}
+              onEndBatch={onEndBatch}
+              onChange={(v) => patchTextureParam({ aoStrength: v })}
+              onReset={() =>
+                patchTextureParam({ aoStrength: DEFAULT_CUSTOM_TEXTURE_CONFIG.aoStrength })
+              }
+            />
 
             {onChangeBlendMode && (
               <div className="pt-2 border-t border-white/[0.08] space-y-2.5">
                 <div className="space-y-1.5">
-                  <div className="flex items-center justify-between text-[11px]">
-                    <span className="text-[#9ea2ad]">Режим смешивания</span>
+                  <div className="flex items-center justify-between text-[13px]">
+                    <span className="text-[#9aa3b2]">Режим наложения</span>
                     <ParamResetButton
                       modified={blendMode !== defaultBlendMode}
                       onReset={() =>
                         onResetBlendMode ? onResetBlendMode() : onChangeBlendMode(defaultBlendMode)
                       }
-                      label="Режим смешивания"
+                      label="Режим наложения"
                       defaultLabel={defaultBlendMode === 'replace' ? 'Замена' : 'Умножение'}
                       paramId="pbrLayer.blendMode"
                     />
                   </div>
-                  <div className="grid grid-cols-2 gap-1 p-0.5 rounded-lg bg-[#111215] border border-white/[0.08]">
+                  <div className="grid grid-cols-2 gap-1 p-0.5 rounded-lg bg-[#111317] border border-white/[0.08]">
                     {([
                       { id: 'replace' as const, label: 'Замена' },
                       { id: 'multiply' as const, label: 'Умножение' },
@@ -737,10 +747,10 @@ export const TexturePBRPanel: React.FC<TexturePBRPanelProps> = React.memo(({
                           key={opt.id}
                           type="button"
                           onClick={() => onChangeBlendMode(opt.id)}
-                          className={`h-6 rounded-md text-[10.5px] font-medium transition-colors cursor-pointer ${
+                          className={`h-7 rounded-md text-[13px] font-medium transition-colors duration-150 cursor-pointer ${
                             active
-                              ? 'bg-[#262932] text-[#f2f3f5]'
-                              : 'text-[#9ea2ad] hover:text-[#f2f3f5]'
+                              ? 'bg-[#272c36] text-[#f3f5f8]'
+                              : 'text-[#9aa3b2] hover:text-[#f3f5f8]'
                           }`}
                         >
                           {opt.label}
@@ -774,8 +784,8 @@ export const TexturePBRPanel: React.FC<TexturePBRPanelProps> = React.memo(({
                       }
                     />
                     {!colorLayerEnabled && (
-                      <div className="text-[10px] text-[#686c77]">
-                        Слой «Цвет и градиент» выключен — текстура показана без тонировки.
+                      <div className="text-[13px] text-[#9aa3b2]">
+                        Раздел «Цвет и тон» выключен, текстура показана без тонировки.
                       </div>
                     )}
                   </div>

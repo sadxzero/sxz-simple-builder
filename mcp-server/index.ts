@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
+import { MATERIAL_SLOT_NAMES } from '../src/types/blueprint';
 import { createMcpToolHandlers, type McpToolsConfig } from './tools';
 
 // ============================================================================
@@ -113,7 +114,7 @@ export function createBuildingMcpServer(config: McpToolsConfig = {}): McpServer 
 
   const server = new McpServer({
     name: 'sxz-simple-builder',
-    version: '0.69.0',
+    version: '0.8.0',
   });
 
   // 1. list_buildings
@@ -536,7 +537,7 @@ export function createBuildingMcpServer(config: McpToolsConfig = {}): McpServer 
     },
   );
 
-  // 8d. scatter_foliage (Tiny Glade procedural landscaping around building)
+  // 8d. scatter_foliage (procedural landscaping around building)
   server.registerTool(
     'scatter_foliage',
     {
@@ -587,6 +588,58 @@ export function createBuildingMcpServer(config: McpToolsConfig = {}): McpServer 
     async (args) => {
       try {
         return formatToolResult(await handlers.scatter_foliage(args as never));
+      } catch (err) {
+        return formatToolError(err);
+      }
+    },
+  );
+
+  // 8d-2. scatter_ivy (Fast geometry-clinging procedural ivy on walls/roof/stone/wood/GLB)
+  server.registerTool(
+    'scatter_ivy',
+    {
+      description:
+        'Add, update, randomize seed, or remove fast GPU-instanced procedural ivy (ivy_scatter, <= 3 draw calls) that physically clings to real 3D building geometry (both native sxz elements and imported Sculta GLBs). Completely independent from foliage_scatter; supports targeting specific zones (walls, roof, stone, wood, all), building sides (front, rear, left, right, top), material slots, elements, or groups, with automatic window avoidance and hanging eave tendrils.',
+      inputSchema: {
+        slug: z.string().optional().describe('Target building slug; defaults to active building.'),
+        elementId: z.string().optional().describe('Ivy layer ID (default "ivy-scatter"; use distinct IDs like "ivy-walls", "ivy-roof" for multiple independent layers).'),
+        name: z.string().optional().describe('Element display name.'),
+        groupId: z.string().optional().describe('Target groupId (default "ivy").'),
+        action: z.enum(['upsert', 'remove']).optional().describe('"upsert" (default) or "remove".'),
+        seed: z.number().int().optional().describe('Deterministic growth seed.'),
+        randomizeSeed: z.boolean().optional().describe('Generate a fresh random seed automatically.'),
+        targetZones: z
+          .array(z.enum(['all', 'walls', 'roof', 'stone', 'wood']))
+          .optional()
+          .describe('Building zones where ivy attaches (e.g. ["walls"], ["roof"], ["stone", "walls"]).'),
+        targetSides: z
+          .array(z.enum(['front', 'rear', 'left', 'right', 'top']))
+          .optional()
+          .describe('Building sides allowed for ivy growth.'),
+        targetSlots: z.array(z.enum(MATERIAL_SLOT_NAMES)).optional().describe('Optional explicit material slot filter.'),
+        targetElementIds: z.array(z.string()).optional().describe('Optional explicit element IDs to attach to.'),
+        targetGroupIds: z.array(z.string()).optional().describe('Optional explicit group IDs to attach to.'),
+        growthDirection: z
+          .enum(['up', 'down', 'spread'])
+          .optional()
+          .describe('"up" (ground-up wall climbing), "down" (cascading from roof eaves/overhangs), or "spread" (organic patches).'),
+        strandCount: z.number().int().min(2).max(100).optional().describe('Number of primary vine strands (default 24).'),
+        climbLength: z.number().min(0.3).max(8.0).optional().describe('Max crawl length per strand in units (default 2.4).'),
+        branchiness: z.number().min(0).max(1).optional().describe('Lateral offshoot probability (0..1, default 0.48).'),
+        droop: z.number().min(0).max(1.8).optional().describe('Hanging tendril length off roof eaves/ledges (0..1.8, default 0.42).'),
+        leafDensity: z.number().min(0.2).max(2.5).optional().describe('Leaf cluster density multiplier (default 1.15).'),
+        leafSize: z.number().min(0.05).max(0.35).optional().describe('Leaf cluster size in units (default 0.15).'),
+        stemThickness: z.number().min(0.005).max(0.045).optional().describe('Woody stem radius (default 0.015).'),
+        surfaceOffset: z.number().min(0.005).max(0.08).optional().describe('Outward surface offset (default 0.022).'),
+        minHeightFrac: z.number().min(0).max(1).optional().describe('Normalized lower height bound (0..1).'),
+        maxHeightFrac: z.number().min(0).max(1).optional().describe('Normalized upper height bound (0..1).'),
+        avoidGlass: z.boolean().optional().describe('Steer around glass/crystal windows (default true).'),
+        flowerDensity: z.number().min(0).max(1).optional().describe('Tiny blossom density among leaves (0..1, default 0.14).'),
+      },
+    },
+    async (args) => {
+      try {
+        return formatToolResult(await handlers.scatter_ivy(args as never));
       } catch (err) {
         return formatToolError(err);
       }

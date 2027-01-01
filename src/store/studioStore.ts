@@ -142,6 +142,8 @@ export interface SceneController {
   getExportFrameRect?: (options: ExportOptions) => ViewfinderFrameRect | null;
   getGroundExclusionBoxes?: () => ExclusionBox2D[];
   waitUntilReady?: (timeoutMs?: number) => Promise<void>;
+  setAvailableTextures?: (slug: string | null, textures: string[]) => void;
+  requestPBRPreviews?: (targetKey: string, textureUrl: string) => Promise<PBRPreviewMaps | null>;
 }
 
 export const DEFAULT_EXPORT_OPTIONS: ExportOptions = ExportOptionsSchema.parse({
@@ -202,6 +204,7 @@ export interface StudioStoreState {
   showViewfinder: boolean;
   exportOptions: ExportOptions;
   pbrPreviews: Record<string, PBRPreviewMaps>;
+  pbrPreviewTextureUrls: Record<string, string>;
 
   // Bridge, portable & sync status
   portableMode: boolean;
@@ -275,7 +278,8 @@ export interface StudioStoreState {
   setShowViewfinder: (visible: boolean) => void;
   updateExportOptions: (patch: Partial<ExportOptions>) => void;
   resetExportOption: <K extends keyof ExportOptions>(key: K) => void;
-  setPBRPreviews: (targetKey: string, previews: PBRPreviewMaps) => void;
+  setPBRPreviews: (targetKey: string, previews: PBRPreviewMaps, textureUrl?: string) => void;
+  requestPBRPreviews: (targetKey: string, textureUrl: string) => void;
 
   // Actions: studio state mutations (undoable)
   beginHistoryBatch: () => void;
@@ -743,6 +747,13 @@ function inferElementMaterialSlots(el: BlueprintElement): MaterialSlotName[] {
         slots.add('accent');
       }
       break;
+    case 'ivy_scatter':
+      slots.add(el.materialSlot ?? 'foliage');
+      slots.add('wood');
+      if ((p.flowerDensity as number | undefined) !== 0) {
+        slots.add('accent');
+      }
+      break;
     case 'organic_timber':
       if (!el.materialSlot) slots.add('wood');
       break;
@@ -797,9 +808,22 @@ function inferElementMaterialSlots(el: BlueprintElement): MaterialSlotName[] {
     case 'prop':
     case 'custom_extrude':
     case 'custom_lathe':
-    case 'glb_mesh':
       if (!el.materialSlot) slots.add(el.type === 'prop' ? 'wood' : 'wall');
       break;
+    case 'glb_mesh': {
+      const slotMap = p.materialSlotMap;
+      if (slotMap && typeof slotMap === 'object' && !Array.isArray(slotMap)) {
+        for (const s of Object.values(slotMap as Record<string, unknown>)) {
+          if (typeof s === 'string' && VALID_SLOT_SET.has(s)) {
+            slots.add(s as MaterialSlotName);
+          }
+        }
+      }
+      if (slots.size === 0 && !el.materialSlot) {
+        slots.add('wall');
+      }
+      break;
+    }
     case 'energy_vfx':
     case 'water_surface':
     case 'light_glow':
@@ -1165,6 +1189,43 @@ export function createStudioStore(): StudioStore {
   const localReferences = new Map<string, string>();
   let baseReferenceFallback: string | null = null;
 
+  // Per-store in-memory LRU cache of server /api/buildings/:slug responses
+  interface CachedBuildingResponse {
+    blueprint: BuildingBlueprint;
+    studioState: StudioState;
+    textures: string[];
+    assets: string[];
+    referenceUrl: string | null;
+  }
+  const MAX_CLIENT_BUILDING_CACHE = 12;
+  const buildingResponseCache = new Map<string, CachedBuildingResponse>();
+  let prefetchTimer: ReturnType<typeof setTimeout> | null = null;
+  let loadBuildingSeq = 0;
+  let activeLoadAbortController: AbortController | null = null;
+
+  const abortInFlightLoad = () => {
+    loadBuildingSeq++;
+    if (activeLoadAbortController) {
+      activeLoadAbortController.abort();
+      activeLoadAbortController = null;
+    }
+  };
+
+  const cacheBuildingResponse = (slug: string, entry: CachedBuildingResponse) => {
+    if (buildingResponseCache.has(slug)) {
+      buildingResponseCache.delete(slug);
+    } else if (buildingResponseCache.size >= MAX_CLIENT_BUILDING_CACHE) {
+      const oldest = buildingResponseCache.keys().next().value;
+      if (oldest !== undefined) buildingResponseCache.delete(oldest);
+    }
+    buildingResponseCache.set(slug, entry);
+  };
+
+  const invalidateBuildingResponseCache = (slug?: string) => {
+    if (slug) buildingResponseCache.delete(slug);
+    else buildingResponseCache.clear();
+  };
+
   const stripUpdatedAt = (st: StudioState): string => {
     const { updatedAt: _u, ...rest } = st;
     return JSON.stringify(rest);
@@ -1380,8 +1441,17 @@ export function createStudioStore(): StudioStore {
             });
             if (res.ok) {
               const data = await res.json();
+              const parsedBp = BuildingBlueprintSchema.safeParse(data.blueprint);
               const parsedState = StudioStateSchema.safeParse(data.studioState);
-              if (parsedState.success) {
+              if (parsedBp.success && parsedState.success) {
+                const derived = deriveUsedMaterialSlotsFromData(parsedBp.data, parsedState.data);
+                set({
+                  blueprint: parsedBp.data,
+                  studioState: parsedState.data,
+                  usedMaterialSlots: derived.slots,
+                  materialSlotCounts: derived.counts,
+                });
+              } else if (parsedState.success) {
                 set({ studioState: parsedState.data });
               }
             }
@@ -1483,6 +1553,10 @@ export function createStudioStore(): StudioStore {
                 break;
               }
               case 'blueprint_updated': {
+                const msgSlug = typeof msg.slug === 'string' ? msg.slug : null;
+                if (msgSlug) {
+                  invalidateBuildingResponseCache(msgSlug);
+                }
                 const parsedBp = BuildingBlueprintSchema.safeParse(msg.blueprint);
                 const parsedStudio = StudioStateSchema.safeParse(msg.studioState);
                 if (!parsedBp.success) break;
@@ -1490,6 +1564,9 @@ export function createStudioStore(): StudioStore {
                 const incomingState = parsedStudio.success
                   ? parsedStudio.data
                   : createDefaultStudioState(incomingBp);
+                if (incomingBp.slug !== msgSlug) {
+                  invalidateBuildingResponseCache(incomingBp.slug);
+                }
 
                 const currentSlug = get().activeSlug;
                 if (!currentSlug || currentSlug === msg.slug) {
@@ -1551,8 +1628,15 @@ export function createStudioStore(): StudioStore {
                 break;
               }
               case 'studio_state_updated': {
-                if (msg.slug !== get().activeSlug) break;
-                if (batchSnapshot !== null || inFlightSaves > 0) break;
+                const msgSlug = typeof msg.slug === 'string' ? msg.slug : null;
+                if (msgSlug !== get().activeSlug) {
+                  if (msgSlug) invalidateBuildingResponseCache(msgSlug);
+                  break;
+                }
+                if (batchSnapshot !== null || inFlightSaves > 0) {
+                  if (msgSlug) invalidateBuildingResponseCache(msgSlug);
+                  break;
+                }
                 if (
                   lastSavedServerUpdatedAt &&
                   msg.studioState?.updatedAt &&
@@ -1570,6 +1654,15 @@ export function createStudioStore(): StudioStore {
                     parsed.data,
                     baseReferenceFallback,
                   );
+                  if (msgSlug) {
+                    const cached = buildingResponseCache.get(msgSlug);
+                    if (cached) {
+                      cacheBuildingResponse(msgSlug, {
+                        ...cached,
+                        studioState: parsed.data,
+                      });
+                    }
+                  }
                   set({ studioState: parsed.data, referenceUrl: nextRef });
                 }
                 break;
@@ -1674,6 +1767,7 @@ export function createStudioStore(): StudioStore {
       showViewfinder: false,
       exportOptions: loadInitialExportOptions(),
       pbrPreviews: {},
+      pbrPreviewTextureUrls: {},
 
       portableMode: Boolean(IS_PORTABLE_BUILD),
       bridgeStatus: {
@@ -1698,6 +1792,7 @@ export function createStudioStore(): StudioStore {
       sceneController: null,
 
       loadBuildingLocal: (blueprint, studioState, referenceUrl) => {
+        abortInFlightLoad();
         const validatedBp = BuildingBlueprintSchema.parse(blueprint);
         const validatedState = studioState
           ? StudioStateSchema.parse(studioState)
@@ -1725,6 +1820,16 @@ export function createStudioStore(): StudioStore {
           ? existingBuildings.map((b) => (b.slug === validatedBp.slug ? summary : b))
           : [...existingBuildings, summary];
 
+        const storage = getSafeStorage();
+        if (storage && get().portableMode) {
+          try {
+            storage.setItem(STORAGE_ACTIVE_SLUG_KEY, validatedBp.slug);
+          } catch {
+            // ignore storage failure
+          }
+        }
+        get().sceneController?.setAvailableTextures?.(null, []);
+
         const derived = deriveUsedMaterialSlotsFromData(validatedBp, validatedState);
         set({
           buildings: nextBuildings,
@@ -1736,6 +1841,8 @@ export function createStudioStore(): StudioStore {
           usedMaterialSlots: derived.slots,
           materialSlotCounts: derived.counts,
           hoveredMaterialSlot: null,
+          pbrPreviews: {},
+          pbrPreviewTextureUrls: {},
           selectedElementId: null,
           selectedElementIds: [],
           selectionAnchorId: null,
@@ -1746,17 +1853,9 @@ export function createStudioStore(): StudioStore {
           historyFuture: [],
           canUndo: false,
           canRedo: false,
+          isLoading: false,
           errorMessage: null,
         });
-
-        const storage = getSafeStorage();
-        if (storage && get().portableMode) {
-          try {
-            storage.setItem(STORAGE_ACTIVE_SLUG_KEY, validatedBp.slug);
-          } catch {
-            // ignore storage failure
-          }
-        }
       },
 
       initBridge: async () => {
@@ -1831,22 +1930,34 @@ export function createStudioStore(): StudioStore {
                 typeof ab.referenceUrl === 'string' && ab.referenceUrl.length > 0
                   ? ab.referenceUrl
                   : null;
+              const abTextures: string[] = Array.isArray(ab.textures) ? ab.textures : [];
+              const abAssets: string[] = Array.isArray(ab.assets) ? ab.assets : [];
+              cacheBuildingResponse(bp.slug, {
+                blueprint: bp,
+                studioState: st,
+                textures: abTextures,
+                assets: abAssets,
+                referenceUrl: serverRef,
+              });
               baseReferenceFallback = serverRef;
               const effectiveRef = resolveEffectiveReferenceUrl(bp, st, serverRef);
               batchSnapshot = null;
               batchDirty = false;
               const derived = deriveUsedMaterialSlotsFromData(bp, st);
+              get().sceneController?.setAvailableTextures?.(bp.slug, abTextures);
               set({
                 activeSlug: bp.slug,
                 blueprint: bp,
                 studioState: st,
-                textures: Array.isArray(ab.textures) ? ab.textures : [],
-                assets: Array.isArray(ab.assets) ? ab.assets : [],
+                textures: abTextures,
+                assets: abAssets,
                 referenceUrl: effectiveRef,
                 referencePreviewOpen: Boolean(effectiveRef),
                 usedMaterialSlots: derived.slots,
                 materialSlotCounts: derived.counts,
                 hoveredMaterialSlot: null,
+                pbrPreviews: {},
+                pbrPreviewTextureUrls: {},
                 selectedElementId: null,
                 selectedElementIds: [],
                 selectionAnchorId: null,
@@ -1874,6 +1985,38 @@ export function createStudioStore(): StudioStore {
             }
 
             connectWebSocket();
+            if (!disposed && buildings.length > 1 && typeof window !== 'undefined') {
+              if (prefetchTimer) clearTimeout(prefetchTimer);
+              prefetchTimer = setTimeout(() => {
+                prefetchTimer = null;
+                if (disposed || get().portableMode || !bridgeEnabled) return;
+                const current = get().activeSlug;
+                const nextSummary = buildings.find((b) => b.slug !== current);
+                if (!nextSummary || buildingResponseCache.has(nextSummary.slug)) return;
+                fetch(`/api/buildings/${encodeURIComponent(nextSummary.slug)}`)
+                  .then((r) => (r.ok ? r.json() : null))
+                  .then((nextData) => {
+                    if (disposed || !nextData?.blueprint) return;
+                    if (buildingResponseCache.has(nextSummary.slug)) return;
+                    const nBp = parseTrustedServerBlueprint(nextData.blueprint);
+                    const nSt = nextData.studioState
+                      ? StudioStateSchema.parse(nextData.studioState)
+                      : createDefaultStudioState(nBp);
+                    cacheBuildingResponse(nBp.slug, {
+                      blueprint: nBp,
+                      studioState: nSt,
+                      textures: Array.isArray(nextData.textures) ? nextData.textures : [],
+                      assets: Array.isArray(nextData.assets) ? nextData.assets : [],
+                      referenceUrl:
+                        typeof nextData.referenceUrl === 'string' &&
+                        nextData.referenceUrl.length > 0
+                          ? nextData.referenceUrl
+                          : null,
+                    });
+                  })
+                  .catch(() => {});
+              }, 900);
+            }
             return;
           }
 
@@ -1922,6 +2065,11 @@ export function createStudioStore(): StudioStore {
 
       disposeBridge: () => {
         disposed = true;
+        abortInFlightLoad();
+        if (prefetchTimer) {
+          clearTimeout(prefetchTimer);
+          prefetchTimer = null;
+        }
         if (saveTimer) {
           clearTimeout(saveTimer);
           saveTimer = null;
@@ -1954,6 +2102,12 @@ export function createStudioStore(): StudioStore {
       },
 
       loadBuilding: async (slug) => {
+        const requestId = ++loadBuildingSeq;
+        if (activeLoadAbortController) {
+          activeLoadAbortController.abort();
+          activeLoadAbortController = null;
+        }
+
         if (get().portableMode || !bridgeEnabled) {
           const bp = localBlueprints.get(slug);
           if (!bp) {
@@ -1966,13 +2120,83 @@ export function createStudioStore(): StudioStore {
           return true;
         }
 
+        // Flush pending autosave for the outgoing building before switching
+        const prevSlug = get().activeSlug;
+        if (prevSlug && prevSlug !== slug && saveTimer !== null) {
+          clearTimeout(saveTimer);
+          saveTimer = null;
+          const prevSt = get().studioState;
+          if (prevSt) {
+            const cachedPrev = buildingResponseCache.get(prevSlug);
+            if (cachedPrev) {
+              cacheBuildingResponse(prevSlug, { ...cachedPrev, studioState: prevSt });
+            }
+          }
+          void get().saveStudioStateNow();
+        }
+
+        const cached = buildingResponseCache.get(slug);
+        if (cached) {
+          cacheBuildingResponse(slug, cached);
+          const effectiveRef = resolveEffectiveReferenceUrl(
+            cached.blueprint,
+            cached.studioState,
+            cached.referenceUrl,
+          );
+          baseReferenceFallback = cached.referenceUrl;
+          batchSnapshot = null;
+          batchDirty = false;
+          const derived = deriveUsedMaterialSlotsFromData(cached.blueprint, cached.studioState);
+          get().sceneController?.setAvailableTextures?.(cached.blueprint.slug, cached.textures);
+          set({
+            activeSlug: cached.blueprint.slug,
+            blueprint: cached.blueprint,
+            studioState: cached.studioState,
+            textures: cached.textures,
+            assets: cached.assets,
+            referenceUrl: effectiveRef,
+            referencePreviewOpen: Boolean(effectiveRef),
+            usedMaterialSlots: derived.slots,
+            materialSlotCounts: derived.counts,
+            hoveredMaterialSlot: null,
+            pbrPreviews: {},
+            pbrPreviewTextureUrls: {},
+            selectedElementId: null,
+            selectedElementIds: [],
+            selectionAnchorId: null,
+            selectedGroupId: null,
+            selectedGroupIds: [],
+            hoveredElementId: null,
+            historyPast: [],
+            historyFuture: [],
+            canUndo: false,
+            canRedo: false,
+            isLoading: false,
+            errorMessage: null,
+          });
+          sendWs({ type: 'active_building', slug: cached.blueprint.slug });
+          return true;
+        }
+
+        const controller = new AbortController();
+        activeLoadAbortController = controller;
         set({ isLoading: true, errorMessage: null });
         try {
-          const res = await fetch(`/api/buildings/${encodeURIComponent(slug)}`);
+          const res = await fetch(`/api/buildings/${encodeURIComponent(slug)}`, {
+            signal: controller.signal,
+          });
+          if (requestId !== loadBuildingSeq) {
+            if (activeLoadAbortController === controller) activeLoadAbortController = null;
+            return false;
+          }
           if (!res.ok) {
             throw new Error(`Не удалось загрузить здание «${slug}» (HTTP ${res.status})`);
           }
           const data = await res.json();
+          if (requestId !== loadBuildingSeq) {
+            if (activeLoadAbortController === controller) activeLoadAbortController = null;
+            return false;
+          }
           const bp = parseTrustedServerBlueprint(data.blueprint);
           const st = data.studioState
             ? StudioStateSchema.parse(data.studioState)
@@ -1981,6 +2205,20 @@ export function createStudioStore(): StudioStore {
             typeof data.referenceUrl === 'string' && data.referenceUrl.length > 0
               ? data.referenceUrl
               : null;
+          const texturesList: string[] = Array.isArray(data.textures) ? data.textures : [];
+          const assetsList: string[] = Array.isArray(data.assets) ? data.assets : [];
+
+          if (activeLoadAbortController === controller) {
+            activeLoadAbortController = null;
+          }
+
+          cacheBuildingResponse(bp.slug, {
+            blueprint: bp,
+            studioState: st,
+            textures: texturesList,
+            assets: assetsList,
+            referenceUrl: serverRef,
+          });
 
           baseReferenceFallback = serverRef;
           const effectiveRef = resolveEffectiveReferenceUrl(bp, st, serverRef);
@@ -1988,17 +2226,20 @@ export function createStudioStore(): StudioStore {
           batchSnapshot = null;
           batchDirty = false;
           const derived = deriveUsedMaterialSlotsFromData(bp, st);
+          get().sceneController?.setAvailableTextures?.(bp.slug, texturesList);
           set({
             activeSlug: bp.slug,
             blueprint: bp,
             studioState: st,
-            textures: Array.isArray(data.textures) ? data.textures : [],
-            assets: Array.isArray(data.assets) ? data.assets : [],
+            textures: texturesList,
+            assets: assetsList,
             referenceUrl: effectiveRef,
             referencePreviewOpen: Boolean(effectiveRef),
             usedMaterialSlots: derived.slots,
             materialSlotCounts: derived.counts,
             hoveredMaterialSlot: null,
+            pbrPreviews: {},
+            pbrPreviewTextureUrls: {},
             selectedElementId: null,
             selectedElementIds: [],
             selectionAnchorId: null,
@@ -2014,6 +2255,12 @@ export function createStudioStore(): StudioStore {
           sendWs({ type: 'active_building', slug: bp.slug });
           return true;
         } catch (err) {
+          if (activeLoadAbortController === controller) {
+            activeLoadAbortController = null;
+          }
+          if (requestId !== loadBuildingSeq || (err instanceof Error && err.name === 'AbortError')) {
+            return false;
+          }
           const message = err instanceof Error ? err.message : String(err);
           set({ isLoading: false, errorMessage: message });
           get().pushToast('error', message);
@@ -2079,6 +2326,7 @@ export function createStudioStore(): StudioStore {
               throw new Error(errBody.error || `HTTP ${res.status}`);
             }
             const data = await res.json();
+            invalidateBuildingResponseCache(nextBp.slug);
             get().loadBuildingLocal(
               BuildingBlueprintSchema.parse(data.blueprint),
               StudioStateSchema.parse(data.studioState),
@@ -2115,6 +2363,7 @@ export function createStudioStore(): StudioStore {
 
         if (!bridgeEnabled) return;
 
+        invalidateBuildingResponseCache(slug);
         const payload: StudioState = {
           ...st,
           updatedAt: st.updatedAt ?? new Date().toISOString(),
@@ -2133,6 +2382,19 @@ export function createStudioStore(): StudioStore {
             if (body?.studioState?.updatedAt) {
               lastSavedServerUpdatedAt = body.studioState.updatedAt;
             }
+            const curBp = get().blueprint;
+            if (curBp && curBp.slug === slug) {
+              const savedSt = body?.studioState
+                ? (StudioStateSchema.safeParse(body.studioState).data ?? payload)
+                : payload;
+              cacheBuildingResponse(slug, {
+                blueprint: curBp,
+                studioState: savedSt,
+                textures: get().textures,
+                assets: get().assets,
+                referenceUrl: baseReferenceFallback,
+              });
+            }
             set({ lastSavedAt: new Date().toISOString() });
           }
         } catch {
@@ -2147,6 +2409,10 @@ export function createStudioStore(): StudioStore {
 
       registerSceneController: (controller) => {
         set({ sceneController: controller });
+        if (controller) {
+          const { activeSlug, textures, portableMode } = get();
+          controller.setAvailableTextures?.(portableMode ? null : activeSlug, textures);
+        }
       },
 
       setSelectedElement: (id) =>
@@ -2408,10 +2674,39 @@ export function createStudioStore(): StudioStore {
         writeStorageJson(STORAGE_EXPORT_OPTIONS_KEY, next);
       },
 
-      setPBRPreviews: (targetKey, previews) =>
+      setPBRPreviews: (targetKey, previews, textureUrl) =>
         set((s) => ({
           pbrPreviews: { ...s.pbrPreviews, [targetKey]: previews },
+          ...(textureUrl
+            ? {
+                pbrPreviewTextureUrls: {
+                  ...s.pbrPreviewTextureUrls,
+                  [targetKey]: textureUrl,
+                },
+              }
+            : {}),
         })),
+
+      requestPBRPreviews: (targetKey, textureUrl) => {
+        const prevUrl = get().pbrPreviewTextureUrls[targetKey];
+        if (prevUrl !== textureUrl) {
+          set((s) => {
+            const nextPreviews = { ...s.pbrPreviews };
+            delete nextPreviews[targetKey];
+            return {
+              pbrPreviews: nextPreviews,
+              pbrPreviewTextureUrls: {
+                ...s.pbrPreviewTextureUrls,
+                [targetKey]: textureUrl,
+              },
+            };
+          });
+        }
+        const ctrl = get().sceneController;
+        if (ctrl?.requestPBRPreviews) {
+          void ctrl.requestPBRPreviews(targetKey, textureUrl);
+        }
+      },
 
       beginHistoryBatch: () => {
         const current = get().studioState;
@@ -2667,6 +2962,10 @@ export function createStudioStore(): StudioStore {
               const data = await res.json();
               const url = String(data.url);
               baseReferenceFallback = url;
+              const cachedRef = buildingResponseCache.get(slug);
+              if (cachedRef) {
+                cacheBuildingResponse(slug, { ...cachedRef, referenceUrl: url });
+              }
               get().setReferenceImage(url);
               get().pushToast('success', 'Референс загружен');
               return { ok: true, url };
@@ -2705,6 +3004,10 @@ export function createStudioStore(): StudioStore {
         }
         if (slug) {
           localReferences.delete(slug);
+          const cachedRef = buildingResponseCache.get(slug);
+          if (cachedRef) {
+            cacheBuildingResponse(slug, { ...cachedRef, referenceUrl: null });
+          }
         }
         baseReferenceFallback = null;
         get().setReferenceImage(null);
@@ -5454,11 +5757,15 @@ export function createStudioStore(): StudioStore {
             });
             if (res.ok) {
               const data = await res.json();
-              set((s) => ({
-                textures: s.textures.includes(data.filename)
-                  ? s.textures
-                  : [...s.textures, data.filename],
-              }));
+              const nextTextures = get().textures.includes(data.filename)
+                ? get().textures
+                : [...get().textures, data.filename];
+              get().sceneController?.setAvailableTextures?.(slug, nextTextures);
+              set({ textures: nextTextures });
+              const cached = buildingResponseCache.get(slug);
+              if (cached) {
+                cacheBuildingResponse(slug, { ...cached, textures: nextTextures });
+              }
               return { filename: data.filename, url: data.url };
             }
           } catch {
@@ -5486,9 +5793,14 @@ export function createStudioStore(): StudioStore {
               const data = await res.json();
               filename = data.filename;
               url = data.url;
-              set((s) => ({
-                assets: s.assets.includes(data.filename) ? s.assets : [...s.assets, data.filename],
-              }));
+              const nextAssets = get().assets.includes(data.filename)
+                ? get().assets
+                : [...get().assets, data.filename];
+              set({ assets: nextAssets });
+              const cached = buildingResponseCache.get(slug);
+              if (cached) {
+                cacheBuildingResponse(slug, { ...cached, assets: nextAssets });
+              }
             } else {
               url = URL.createObjectURL(file);
             }
@@ -5561,14 +5873,21 @@ export function createStudioStore(): StudioStore {
             baseReferenceFallback = inheritedRef;
 
             const derived = deriveUsedMaterialSlotsFromData(bakedBp, freshState);
+            abortInFlightLoad();
+            invalidateBuildingResponseCache(bakedBp.slug);
+            const copiedTextures = [...get().textures];
+            get().sceneController?.setAvailableTextures?.(bakedBp.slug, copiedTextures);
             set({
               activeSlug: bakedBp.slug,
               blueprint: bakedBp,
               studioState: freshState,
+              textures: copiedTextures,
               referenceUrl: resolveEffectiveReferenceUrl(bakedBp, freshState, inheritedRef),
               usedMaterialSlots: derived.slots,
               materialSlotCounts: derived.counts,
               hoveredMaterialSlot: null,
+              pbrPreviews: {},
+              pbrPreviewTextureUrls: {},
               selectedElementId: null,
               selectedElementIds: [],
               selectionAnchorId: null,
@@ -5579,6 +5898,7 @@ export function createStudioStore(): StudioStore {
               historyFuture: [],
               canUndo: false,
               canRedo: false,
+              isLoading: false,
               lastSavedAt: new Date().toISOString(),
             });
 
@@ -5621,6 +5941,8 @@ export function createStudioStore(): StudioStore {
           baseReferenceFallback = inheritedRef;
 
           const derived = deriveUsedMaterialSlotsFromData(bakedBp, freshState);
+          abortInFlightLoad();
+          get().sceneController?.setAvailableTextures?.(null, []);
           set({
             activeSlug: bakedBp.slug,
             blueprint: bakedBp,
@@ -5629,6 +5951,8 @@ export function createStudioStore(): StudioStore {
             usedMaterialSlots: derived.slots,
             materialSlotCounts: derived.counts,
             hoveredMaterialSlot: null,
+            pbrPreviews: {},
+            pbrPreviewTextureUrls: {},
             selectedElementId: null,
             selectedElementIds: [],
             selectionAnchorId: null,
@@ -5639,6 +5963,7 @@ export function createStudioStore(): StudioStore {
             historyFuture: [],
             canUndo: false,
             canRedo: false,
+            isLoading: false,
             lastSavedAt: new Date().toISOString(),
           });
 
@@ -5668,6 +5993,7 @@ export function createStudioStore(): StudioStore {
         const st = get().studioState;
         if (!bp || !st) return;
 
+        invalidateBuildingResponseCache(bp.slug);
         const clean = createDefaultStudioState(bp);
         commitStudioState((current) => ({
           ...current,
@@ -5743,6 +6069,8 @@ export function createStudioStore(): StudioStore {
                 );
           const nextPrimary = nextGrpIds.length > 0 ? null : (nextIds[nextIds.length - 1] ?? null);
           const derived = deriveUsedMaterialSlotsFromData(nextBp, nextSt);
+          abortInFlightLoad();
+          invalidateBuildingResponseCache(nextBp.slug);
           set({
             activeSlug: nextBp.slug,
             blueprint: nextBp,
@@ -5754,6 +6082,7 @@ export function createStudioStore(): StudioStore {
             selectedElementIds: nextIds,
             selectedElementId: nextPrimary,
             selectionAnchorId: nextPrimary,
+            isLoading: false,
             lastSavedAt: new Date().toISOString(),
           });
           void get().fetchBuildings();
@@ -5783,6 +6112,7 @@ export function createStudioStore(): StudioStore {
               throw new Error(body.error || `HTTP ${res.status}`);
             }
             const data = await res.json();
+            invalidateBuildingResponseCache(nextBp.slug);
             get().loadBuildingLocal(
               BuildingBlueprintSchema.parse(data.blueprint),
               data.studioState ? StudioStateSchema.parse(data.studioState) : freshState,

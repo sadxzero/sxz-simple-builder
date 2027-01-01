@@ -11,6 +11,7 @@ import {
   ExportOptionsSchema,
   FoliageScatterParamsSchema,
   GENERATOR_TYPES,
+  IvyScatterParamsSchema,
   MATERIAL_SLOT_NAMES,
   ORNATE_CROWN_STYLES,
   PROCEDURAL_SURFACE_TYPES,
@@ -29,6 +30,7 @@ import {
   type ElementGroup,
   type ExportResolution,
   type FoliageScatterParams,
+  type IvyScatterParams,
   type LightingConfig,
   type MaterialColorLayer,
   type MaterialPbrLayer,
@@ -272,6 +274,44 @@ export interface ScatterFoliageResult {
   bridgeSynced: boolean;
 }
 
+export interface ScatterIvyInput {
+  slug?: string;
+  elementId?: string;
+  name?: string;
+  groupId?: string;
+  action?: 'upsert' | 'remove';
+  seed?: number;
+  randomizeSeed?: boolean;
+  targetZones?: IvyScatterParams['targetZones'];
+  targetSides?: IvyScatterParams['targetSides'];
+  targetSlots?: MaterialSlotName[];
+  targetElementIds?: string[];
+  targetGroupIds?: string[];
+  growthDirection?: IvyScatterParams['growthDirection'];
+  strandCount?: number;
+  climbLength?: number;
+  branchiness?: number;
+  droop?: number;
+  leafDensity?: number;
+  leafSize?: number;
+  stemThickness?: number;
+  surfaceOffset?: number;
+  minHeightFrac?: number;
+  maxHeightFrac?: number;
+  avoidGlass?: boolean;
+  flowerDensity?: number;
+}
+
+export interface ScatterIvyResult {
+  ok: true;
+  slug: string;
+  action: 'upsert' | 'remove';
+  elementId: string;
+  seed?: number;
+  params?: IvyScatterParams;
+  bridgeSynced: boolean;
+}
+
 export interface BuildPolygonMeshInput {
   slug?: string;
   elementId: string;
@@ -355,7 +395,8 @@ const GENERATOR_PARAM_GUIDE: Record<string, string> = {
   custom_extrude:
     '{ points: [[x,y], ...], depth?, bevelSize?, bevelThickness?, bevelSegments?, centerZ? }',
   custom_lathe: '{ profile: [[radius,y], ...], segments?, flatShaded?, uvMode?: "box"|"lathe" }',
-  glb_mesh: '{ url, targetHeight?, centerBottom? }',
+  glb_mesh:
+    '{ url, targetHeight?, centerBottom?, materialMappingMode?: "auto"|"explicit"|"preserve", materialSlotMap?: Record<string, MaterialSlot>, autoBoxUV?: boolean, uvScale?: number, lods?: [{ maxDetail: number, url: string }] } (use Sculta -> Crater -> sxz pipeline via scripts/crater-pipeline.py for pivot-centered modular GLBs, draw-call batching, 3D watertight QA, and native detailLevel multi-LOD)',
   energy_vfx:
     '{ style?: "lightning_ring"|"lightning_arcs"|"plasma_aura", radius?, outerRadius?, height?, boltCount?, branches?, thickness?, color?, coreColor?, glowOpacity?, lightIntensity?, lightDistance?, sparkCount?, animate?, seed? }',
   tapered_curve:
@@ -382,6 +423,8 @@ const GENERATOR_PARAM_GUIDE: Record<string, string> = {
     '{ sections: [{ y, points: [[x,z], ...], scale?, rotationY?, offsetX?, offsetZ? }, ...], capBottom?, capTop?, flatShaded? }',
   foliage_scatter:
     '{ seed?, density?, grassDensity?, bushDensity?, treeDensity?, flowerDensity?, exclusionShape?: "circle"|"ellipse"|"box", innerRadius?, innerMargin?, outerRadius?, footprintWidth?, footprintDepth?, scaleMin?, scaleMax?, clustering?, treeShapes?: ("round"|"layered"|"cypress"|"branching")[], hugWalls?, groundY? }',
+  ivy_scatter:
+    '{ seed?, targetZones?: ("all"|"walls"|"roof"|"stone"|"wood")[], targetSides?: ("front"|"rear"|"left"|"right"|"top")[], targetSlots?, targetElementIds?, targetGroupIds?, growthDirection?: "up"|"down"|"spread", strandCount?, climbLength?, branchiness?, droop?, leafDensity?, leafSize?, stemThickness?, surfaceOffset?, minHeightFrac?, maxHeightFrac?, avoidGlass?, flowerDensity? }',
 };
 
 // ============================================================================
@@ -733,13 +776,16 @@ export function createMcpToolHandlers(config: McpToolsConfig = {}) {
         },
         texturePipeline: {
           blueprintField: 'defaultMaterialOverrides (auto-loaded & bundled in portable builds; element colorOverride multiplies cleanly with neutral slot textures)',
-          generatorScript: 'python scripts/generate-handpaint-textures.py --out buildings/<slug>/textures --size 512 --seed 42',
-          builtInPresets: ['ashlar_stone.png', 'cliff_rock.png', 'gold_filigree.png', 'painted_dome.png', 'stylized_turf.png'],
-          crystalSlotNote: 'Use materialSlot="crystal" for glowing faceted gems/crystals (dedicated Fresnel jewel shader); keep gold metalness around 0.46-0.60 with luminous warm gold_filigree.png.',
+          generatorScript: 'node scripts/generate-textures.mjs --out buildings/<slug>/textures --preset medieval --size 512 --seed 42',
+          builtInPresets: ['plaster_wall.png', 'stone_wall.png', 'carved_trim.png', 'roof_shingles.png', 'terracotta_tiles.png', 'cliff_rock.png', 'wood_planks.png', 'meadow_turf.png', 'amber_glass.png'],
+          crystalSlotNote: 'Use materialSlot="crystal" for glowing faceted gems/crystals (dedicated Fresnel jewel shader); keep gold metalness around 0.46-0.60 with luminous warm trim.',
+        },
+        glbPipeline: {
+          cadTool: 'tools/sculta/sculta.exe eval --strict --critique --profile visual --scene --render exports/<slug>_quad.png --view quad --size 1024 --out exports/<slug>_raw.glb sculta/<slug>.sculta',
+          modularizeAndLodScript: 'node scripts/glb-pipeline.mjs exports/<slug>_raw.glb buildings/<slug>/assets --spec sculta/<slug>-modules.json --url-prefix /api/buildings/<slug>/assets --manifest sculta/<slug>-manifest.json --qa-out sculta/<slug>-qa.json --crease-angle 45',
+          zeroExternalDeps: 'Pure Node.js + sculta.exe (0 Python, 0 external runtimes; runs directly inside portable via runtime/node.exe app/glb-pipeline.cjs)',
         },
         turnaroundWorkflow: {
-          cropScript: 'python scripts/crop-reference-sheet.py <sheet.png> buildings/<slug>/reference-views --footprint <W>',
-          compareScript: 'python scripts/compare-views.py buildings/<slug>/reference-views <render_dir> exports/<slug>_compare.png',
           batchCaptureTool: 'capture_views (front, rear, left, right, top, trimetric_25_50 in one call)',
         },
         detailConsolidationRules: {
@@ -1651,6 +1697,98 @@ export function createMcpToolHandlers(config: McpToolsConfig = {}) {
         elementId,
         seed: scatterParams.seed,
         counts,
+        bridgeSynced: res.bridgeSynced,
+      };
+    },
+
+    async scatter_ivy(input: ScatterIvyInput): Promise<ScatterIvyResult> {
+      const slug = await resolveTargetSlug(input.slug);
+      const loaded = await storage.getBuilding(slug);
+      const action = input.action ?? 'upsert';
+      const elementId = input.elementId?.trim() || 'ivy-scatter';
+
+      if (action === 'remove') {
+        const exists = loaded.blueprint.elements.some((e) => e.id === elementId);
+        if (!exists) {
+          return { ok: true, slug, action: 'remove', elementId, bridgeSynced: false };
+        }
+        const res = await this.patch_elements({
+          slug,
+          operations: [{ op: 'remove', id: elementId }],
+        });
+        return {
+          ok: true,
+          slug,
+          action: 'remove',
+          elementId,
+          bridgeSynced: res.bridgeSynced,
+        };
+      }
+
+      const existingEl = loaded.blueprint.elements.find(
+        (e) => e.id === elementId && e.type === 'ivy_scatter',
+      );
+      const prevParams = existingEl ? (existingEl.params as Partial<IvyScatterParams>) : {};
+
+      const seed = input.randomizeSeed
+        ? Math.floor(1 + Math.random() * 999999)
+        : (input.seed ?? prevParams.seed ?? 108);
+
+      const ivyParams = IvyScatterParamsSchema.parse({
+        ...prevParams,
+        seed,
+        ...(input.targetZones !== undefined ? { targetZones: input.targetZones } : {}),
+        ...(input.targetSides !== undefined ? { targetSides: input.targetSides } : {}),
+        ...(input.targetSlots !== undefined ? { targetSlots: input.targetSlots } : {}),
+        ...(input.targetElementIds !== undefined ? { targetElementIds: input.targetElementIds } : {}),
+        ...(input.targetGroupIds !== undefined ? { targetGroupIds: input.targetGroupIds } : {}),
+        ...(input.growthDirection !== undefined ? { growthDirection: input.growthDirection } : {}),
+        ...(input.strandCount !== undefined ? { strandCount: input.strandCount } : {}),
+        ...(input.climbLength !== undefined ? { climbLength: input.climbLength } : {}),
+        ...(input.branchiness !== undefined ? { branchiness: input.branchiness } : {}),
+        ...(input.droop !== undefined ? { droop: input.droop } : {}),
+        ...(input.leafDensity !== undefined ? { leafDensity: input.leafDensity } : {}),
+        ...(input.leafSize !== undefined ? { leafSize: input.leafSize } : {}),
+        ...(input.stemThickness !== undefined ? { stemThickness: input.stemThickness } : {}),
+        ...(input.surfaceOffset !== undefined ? { surfaceOffset: input.surfaceOffset } : {}),
+        ...(input.minHeightFrac !== undefined ? { minHeightFrac: input.minHeightFrac } : {}),
+        ...(input.maxHeightFrac !== undefined ? { maxHeightFrac: input.maxHeightFrac } : {}),
+        ...(input.avoidGlass !== undefined ? { avoidGlass: input.avoidGlass } : {}),
+        ...(input.flowerDensity !== undefined ? { flowerDensity: input.flowerDensity } : {}),
+      });
+
+      const op: PatchOp = existingEl
+        ? {
+            op: 'update',
+            id: elementId,
+            patch: {
+              ...(input.name ? { name: input.name } : {}),
+              ...(input.groupId ? { groupId: input.groupId } : {}),
+              params: ivyParams,
+            },
+            clearOverride: true,
+          }
+        : {
+            op: 'add',
+            element: {
+              id: elementId,
+              name: input.name ?? 'Процедурный плющ на здании',
+              type: 'ivy_scatter',
+              category: 'foliage',
+              groupId: input.groupId ?? 'ivy',
+              position: [0, 0, 0],
+              params: ivyParams,
+            },
+          };
+
+      const res = await this.patch_elements({ slug, operations: [op] });
+      return {
+        ok: true,
+        slug,
+        action: 'upsert',
+        elementId,
+        seed: ivyParams.seed,
+        params: ivyParams,
         bridgeSynced: res.bridgeSynced,
       };
     },

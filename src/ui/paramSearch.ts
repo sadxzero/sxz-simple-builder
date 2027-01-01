@@ -5,8 +5,124 @@ export interface SubsequenceMatchResult {
 }
 
 export interface SearchableParameter {
+  id?: string;
   label: string;
   aliases?: string[];
+  /**
+   * Optional runtime availability gate. When `false`, the parameter is
+   * overridden or inactive under the current state and suppressed by `searchParameters`.
+   */
+  available?: boolean;
+  /** Optional explanation shown when callers inspect suppressed parameters. */
+  unavailableReason?: string;
+}
+
+export interface ParameterGateContext {
+  /** True when Layer 2 Auto-PBR texture (`pbrLayer.enabled && pbrLayer.texture?.url`) is active on the current scope. */
+  hasPbrTexture?: boolean;
+  /** Current `lighting.painterlyLighting` strength (0..1). */
+  painterlyLighting?: number;
+  /** Current selected element generator type. */
+  elementType?: string;
+  /** Current selected `arch_detail` variant. */
+  archDetailVariant?: string;
+}
+
+export interface ParameterAvailability {
+  available: boolean;
+  reason?: string;
+}
+
+/** Legacy / overridden parameter IDs that must never appear in active search results. */
+export const DEAD_PARAMETER_IDS: ReadonlySet<string> = new Set([
+  'texture.bumpScale',
+  'texture.handPaintBlend',
+  'lighting.foliageTranslucency',
+]);
+
+const NON_DEFORMABLE_ELEMENT_TYPES: ReadonlySet<string> = new Set([
+  'glb_mesh',
+  'foliage_scatter',
+  'ivy_scatter',
+  'energy_vfx',
+  'water_surface',
+  'light_glow',
+  'particle_vfx',
+]);
+
+/**
+ * Evaluates whether a parameter ID is active and meaningful for the given runtime context.
+ * Used to suppress dead, overridden, or inactive parameters from search results.
+ */
+export function getParameterAvailability(
+  id: string,
+  ctx?: ParameterGateContext,
+): ParameterAvailability {
+  if (DEAD_PARAMETER_IDS.has(id)) {
+    return { available: false, reason: 'Устаревший или неактивный параметр' };
+  }
+  if (id === 'colorLayer.roughness' && ctx?.hasPbrTexture) {
+    return {
+      available: false,
+      reason: 'При активной текстуре шероховатость задаётся в слое «Текстура поверхности»',
+    };
+  }
+  if (
+    (id === 'lighting.painterlyBands' || id === 'lighting.painterlyShadowColor') &&
+    ctx?.painterlyLighting !== undefined &&
+    ctx.painterlyLighting <= 0.005
+  ) {
+    return {
+      available: false,
+      reason: 'Доступно при силе живописного света больше 0',
+    };
+  }
+  if (
+    id.startsWith('elementDeform.') &&
+    ctx?.elementType !== undefined &&
+    NON_DEFORMABLE_ELEMENT_TYPES.has(ctx.elementType)
+  ) {
+    return {
+      available: false,
+      reason: 'Деформация формы не поддерживается для выбранного типа элемента',
+    };
+  }
+  if (
+    id === 'archDetail.count' &&
+    (ctx?.archDetailVariant === 'corbel' || ctx?.archDetailVariant === 'wall_lantern')
+  ) {
+    return {
+      available: false,
+      reason: 'Количество не используется для выбранного варианта детали',
+    };
+  }
+  if (
+    id === 'archDetail.seed' &&
+    ctx?.archDetailVariant !== undefined &&
+    ctx.archDetailVariant !== 'quoin_column' &&
+    ctx.archDetailVariant !== 'ivy_vine'
+  ) {
+    return {
+      available: false,
+      reason: 'Вариант генерации не используется для выбранной детали',
+    };
+  }
+  return { available: true };
+}
+
+export function isParameterAvailable(id: string, ctx?: ParameterGateContext): boolean {
+  return getParameterAvailability(id, ctx).available;
+}
+
+export function filterAvailableParameters<T extends SearchableParameter>(
+  items: readonly T[],
+  ctx?: ParameterGateContext,
+): T[] {
+  return items.filter((item) => {
+    if (item.available === false) return false;
+    if (item.id && !isParameterAvailable(item.id, ctx)) return false;
+    return true;
+  });
 }
 
 export interface ParameterSearchMatch<T extends SearchableParameter> {
@@ -192,10 +308,12 @@ export function subsequenceMatch(query: string, text: string): SubsequenceMatchR
 
 /**
  * Filters and ranks parameters by best ordered-subsequence match across `label` and optional `aliases`.
+ * Automatically suppresses parameters marked `available: false` or gated out by `ctx` / `DEAD_PARAMETER_IDS`.
  */
 export function searchParameters<T extends SearchableParameter>(
   query: string,
   items: readonly T[],
+  ctx?: ParameterGateContext,
 ): ParameterSearchMatch<T>[] {
   if (!normalizeQuery(query)) return [];
 
@@ -203,6 +321,9 @@ export function searchParameters<T extends SearchableParameter>(
 
   for (let i = 0; i < items.length; i++) {
     const item = items[i];
+    if (item.available === false) continue;
+    if (item.id && !isParameterAvailable(item.id, ctx)) continue;
+
     const labelRes = subsequenceMatch(query, item.label);
     let bestScore = labelRes.matched ? labelRes.score : -1;
     let bestIndices = labelRes.matched ? labelRes.indices : [];

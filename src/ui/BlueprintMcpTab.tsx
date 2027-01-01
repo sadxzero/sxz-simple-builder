@@ -77,138 +77,125 @@ export const BlueprintMcpTab: React.FC = React.memo(() => {
   return (
     <div className="divide-y divide-white/[0.08]">
       {/* Mode & Sync Status */}
-      <section className="p-3 space-y-3">
+      <section className="p-4 space-y-3">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-[12px] font-medium text-[#f2f3f5]">
-            {portableMode ? 'Портативный режим (офлайн)' : 'Статус Bridge и MCP'}
-          </span>
+          <h2 className="text-[15px] font-semibold text-[#f3f5f8]">
+            {portableMode ? 'Локальный режим' : 'Подключение и проект'}
+          </h2>
 
           {portableMode ? (
             <button
               type="button"
               onClick={() => void initBridge()}
-              className="flex items-center gap-1 text-[11px] text-[#686c77] hover:text-[#f2f3f5] transition-colors cursor-pointer"
-              title="Проверить подключение к локальному Bridge API"
+              className="flex items-center gap-1.5 text-[13px] text-[#9aa3b2] hover:text-[#f3f5f8] transition-colors duration-150 cursor-pointer"
+              title="Проверить подключение к локальному серверу"
             >
-              <RefreshCw className="w-3 h-3" strokeWidth={1.6} />
+              <RefreshCw className="w-3.5 h-3.5" strokeWidth={1.6} />
               <span>Проверить</span>
             </button>
           ) : (
-            <span className="inline-flex items-center gap-1.5 text-[11px] text-[#9ea2ad]">
-              <span
-                className={`w-1.5 h-1.5 rounded-full ${
-                  bridgeStatus.wsConnected
-                    ? 'bg-[#3fb984]'
-                    : bridgeStatus.connected
-                      ? 'bg-[#d89b44]'
-                      : 'bg-[#686c77]'
-                }`}
-              />
-              <span>
-                {bridgeStatus.wsConnected
-                  ? 'WS активен'
-                  : bridgeStatus.connected
-                    ? 'HTTP активен'
-                    : 'Нет связи'}
-              </span>
+            <span className="text-[13px] text-[#9aa3b2]">
+              {bridgeStatus.wsConnected
+                ? 'Синхронизация активна'
+                : bridgeStatus.connected
+                  ? 'HTTP активен'
+                  : 'Нет связи'}
             </span>
           )}
         </div>
 
         {isPortableAppWithMcp && (
-          <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-[#3fb984]/[0.10] border border-[#3fb984]/30 text-[11px] text-[#8be0b8]">
-            <span className="w-1.5 h-1.5 rounded-full bg-[#3fb984] shrink-0" />
-            <span className="font-medium">Портативное приложение (MCP активен)</span>
+          <div className="text-[13px] text-[#3fb97f]">
+            Портативное приложение (MCP активен)
           </div>
         )}
 
         {/* Telemetry Row */}
-        <div className="grid grid-cols-2 gap-3 text-[12px]">
+        <div className="grid grid-cols-2 gap-3 text-[13px]">
           <div>
-            <div className="text-[11px] text-[#686c77]">Сетка (W × D)</div>
-            <div className="font-mono tabular-nums text-[#f2f3f5] mt-0.5">
-              {blueprint ? `${blueprint.footprint.width} × ${blueprint.footprint.depth}` : '—'}
+            <div className="text-[#9aa3b2]">Площадка (Ш × Г)</div>
+            <div className="tabular-nums text-[#f3f5f8] font-medium mt-0.5">
+              {blueprint ? `${blueprint.footprint.width} × ${blueprint.footprint.depth}` : '-'}
             </div>
           </div>
           <div>
-            <div className="text-[11px] text-[#686c77]">
+            <div className="text-[#9aa3b2]">
               {portableMode ? 'Активных правок' : 'Клиенты · Правки'}
             </div>
-            <div className="font-mono tabular-nums text-[#f2f3f5] mt-0.5">
+            <div className="tabular-nums text-[#f3f5f8] font-medium mt-0.5">
               {portableMode ? editCount : `${bridgeStatus.connectedClients} · ${editCount}`}
             </div>
           </div>
         </div>
 
         {portableMode && (
-          <p className="text-[11px] text-[#686c77] leading-relaxed">
-            Чертежи, запечённые копии и референсы сохраняются локально в браузере. Используйте
-            экспорт JSON для обмена файлами.
+          <p className="text-[13px] text-[#9aa3b2] leading-relaxed">
+            Чертежи, копии сцен и референсы сохраняются локально в браузере. Для обмена файлами
+            используйте экспорт JSON в меню зданий.
           </p>
         )}
 
-        {/* Reset Manual Edits (Bake Copy and JSON Import/Export live in TopBar) */}
         <button
           type="button"
           disabled={!blueprint || editCount === 0}
           onClick={resetManualEdits}
-          className="w-full flex items-center justify-center gap-1.5 h-8 px-2 rounded-lg text-[12px] font-medium bg-[#1d1f25] hover:bg-[#262932] border border-white/[0.08] text-[#9ea2ad] hover:text-[#f2f3f5] transition-colors disabled:opacity-35 cursor-pointer"
-          title="Сбросить ручные правки конструктора"
+          className="w-full flex items-center justify-center gap-1.5 h-8 px-3 rounded-lg text-[14px] font-medium bg-[#1f232b] hover:bg-[#272c36] border border-white/[0.08] text-[#f3f5f8] transition-colors duration-150 disabled:opacity-35 cursor-pointer"
+          title="Сбросить ручные правки сцены"
         >
-          <RotateCcw className="w-3.5 h-3.5" strokeWidth={1.5} />
+          <RotateCcw className="w-3.5 h-3.5" strokeWidth={1.6} />
           <span>Сбросить правки</span>
         </button>
       </section>
 
-      {/* Server-Mode MCP Config Snippet (auto-detected for Portable App or workspace) */}
+      {/* Server-Mode MCP Config Snippet */}
       {!portableMode && (
-        <section className="p-3 space-y-2">
+        <section className="p-4 space-y-2.5">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[12px] font-medium text-[#f2f3f5]">Конфиг MCP</span>
+            <h3 className="text-[14px] font-medium text-[#f3f5f8]">Конфиг MCP</h3>
             <button
               type="button"
               onClick={() => void copyText(activeMcpSnippet, setCopiedMcp)}
-              className="flex items-center gap-1 h-6 px-2 rounded-md bg-[#1d1f25] hover:bg-[#262932] border border-white/[0.08] text-[11px] text-[#9ea2ad] hover:text-[#f2f3f5] transition-colors cursor-pointer"
+              className="flex items-center gap-1.5 h-7 px-2.5 rounded-md bg-[#1f232b] hover:bg-[#272c36] border border-white/[0.08] text-[13px] text-[#9aa3b2] hover:text-[#f3f5f8] transition-colors duration-150 cursor-pointer"
             >
               {copiedMcp ? (
                 <>
-                  <Check className="w-3 h-3 text-[#3fb984]" strokeWidth={1.8} />
+                  <Check className="w-3.5 h-3.5 text-[#3fb97f]" strokeWidth={1.8} />
                   <span>Скопировано</span>
                 </>
               ) : (
                 <>
-                  <Copy className="w-3 h-3" strokeWidth={1.5} />
+                  <Copy className="w-3.5 h-3.5" strokeWidth={1.6} />
                   <span>Копировать</span>
                 </>
               )}
             </button>
           </div>
           {isPortableAppWithMcp && (
-            <p className="text-[11px] text-[#686c77] leading-snug">
-              Путь к <span className="font-mono text-[#9ea2ad]">Run-MCP.cmd</span> определён
-              автоматически — скопируйте в настройки вашего AI-клиента.
+            <p className="text-[13px] text-[#9aa3b2] leading-snug">
+              Путь к Run-MCP.cmd определён автоматически. Скопируйте фрагмент в настройки вашего
+              клиента.
             </p>
           )}
-          <pre className="p-2.5 rounded-lg bg-[#111215] border border-white/[0.08] text-[10px] font-mono text-[#9ea2ad] overflow-x-auto leading-relaxed select-all">
+          <pre className="font-mono-code p-2.5 rounded-lg bg-[#111317] border border-white/[0.08] text-[13px] text-[#9aa3b2] overflow-x-auto leading-relaxed select-all">
             {activeMcpSnippet}
           </pre>
         </section>
       )}
 
       {/* Editable Blueprint JSON Inspector */}
-      <section className="p-3 space-y-2.5">
+      <section className="p-4 space-y-2.5">
         <div className="flex items-center justify-between">
-          <span className="text-[12px] font-mono text-[#f2f3f5]">blueprint.json</span>
-          <div className="flex items-center gap-1">
+          <h3 className="text-[14px] font-medium text-[#f3f5f8]">Данные чертежа (JSON)</h3>
+          <div className="flex items-center gap-1.5">
             <button
               type="button"
               onClick={() => void copyText(jsonText, setCopiedJson)}
-              className="flex items-center gap-1 h-6 px-2 rounded-md bg-[#1d1f25] hover:bg-[#262932] border border-white/[0.08] text-[11px] text-[#9ea2ad] hover:text-[#f2f3f5] transition-colors cursor-pointer"
+              className="flex items-center gap-1.5 h-7 px-2.5 rounded-md bg-[#1f232b] hover:bg-[#272c36] border border-white/[0.08] text-[13px] text-[#9aa3b2] hover:text-[#f3f5f8] transition-colors duration-150 cursor-pointer"
             >
               {copiedJson ? (
-                <Check className="w-3 h-3 text-[#3fb984]" strokeWidth={1.8} />
+                <Check className="w-3.5 h-3.5 text-[#3fb97f]" strokeWidth={1.8} />
               ) : (
-                <Copy className="w-3 h-3" strokeWidth={1.5} />
+                <Copy className="w-3.5 h-3.5" strokeWidth={1.6} />
               )}
               <span>Копировать</span>
             </button>
@@ -220,7 +207,7 @@ export const BlueprintMcpTab: React.FC = React.memo(() => {
                   setJsonDirty(false);
                   setJsonError(null);
                 }}
-                className="h-6 px-2 rounded-md bg-[#1d1f25] hover:bg-[#262932] border border-white/[0.08] text-[11px] text-[#9ea2ad] cursor-pointer"
+                className="h-7 px-2.5 rounded-md bg-[#1f232b] hover:bg-[#272c36] border border-white/[0.08] text-[13px] text-[#9aa3b2] hover:text-[#f3f5f8] cursor-pointer"
               >
                 Отмена
               </button>
@@ -236,12 +223,12 @@ export const BlueprintMcpTab: React.FC = React.memo(() => {
           }}
           spellCheck={false}
           rows={12}
-          className="w-full p-2.5 rounded-lg bg-[#111215] border border-white/[0.08] focus:border-[#5b8ef0] text-[11px] font-mono text-[#f2f3f5] outline-none resize-y leading-snug"
+          className="font-mono-code w-full p-2.5 rounded-lg bg-[#111317] border border-white/[0.08] focus:border-[#4d88ff] text-[13px] text-[#f3f5f8] outline-none resize-y leading-snug"
         />
 
         {jsonError && (
-          <div className="flex items-start gap-2 text-[11px] text-[#e06c75]">
-            <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" strokeWidth={1.6} />
+          <div className="flex items-start gap-2 text-[13px] text-[#e05d5d]">
+            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" strokeWidth={1.6} />
             <span className="break-words">{jsonError}</span>
           </div>
         )}
@@ -250,7 +237,7 @@ export const BlueprintMcpTab: React.FC = React.memo(() => {
           type="button"
           disabled={!jsonText.trim() || applying}
           onClick={handleApplyJson}
-          className="w-full h-8 rounded-lg text-[12px] font-medium bg-[#f2f3f5] hover:bg-white text-[#111214] transition-colors disabled:opacity-35 cursor-pointer"
+          className="w-full h-9 rounded-lg text-[14px] font-medium bg-[#4d88ff] hover:bg-[#3c78f2] text-white transition-colors duration-150 disabled:opacity-35 cursor-pointer"
         >
           {applying ? 'Применение...' : 'Применить JSON'}
         </button>

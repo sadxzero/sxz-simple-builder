@@ -617,7 +617,7 @@ export function createBridgeServer(options: BridgeServerOptions = {}): BridgeSer
     const ext = path.extname(refPath).toLowerCase();
     res.type(CONTENT_TYPES[ext] ?? 'application/octet-stream');
     res.setHeader('Cache-Control', 'no-cache');
-    res.sendFile(refPath);
+    res.sendFile(refPath, { dotfiles: 'allow' });
   });
 
   app.post('/api/buildings/:slug/textures', optionalMultipartFile, async (req, res) => {
@@ -658,7 +658,8 @@ export function createBridgeServer(options: BridgeServerOptions = {}): BridgeSer
 
     const ext = path.extname(filePath).toLowerCase();
     res.type(CONTENT_TYPES[ext] ?? 'application/octet-stream');
-    res.sendFile(filePath);
+    res.setHeader('Cache-Control', 'public, max-age=0, must-revalidate');
+    res.sendFile(filePath, { dotfiles: 'allow' });
   });
 
   app.post('/api/buildings/:slug/assets', optionalMultipartFile, async (req, res) => {
@@ -699,7 +700,8 @@ export function createBridgeServer(options: BridgeServerOptions = {}): BridgeSer
 
     const ext = path.extname(filePath).toLowerCase();
     res.type(CONTENT_TYPES[ext] ?? 'application/octet-stream');
-    res.sendFile(filePath);
+    res.setHeader('Cache-Control', 'public, max-age=0, must-revalidate');
+    res.sendFile(filePath, { dotfiles: 'allow' });
   });
 
   app.post('/api/exports', async (req, res) => {
@@ -824,7 +826,7 @@ export function createBridgeServer(options: BridgeServerOptions = {}): BridgeSer
         next();
         return;
       }
-      res.sendFile(path.join(staticDir, 'index.html'), (err) => {
+      res.sendFile(path.join(staticDir, 'index.html'), { dotfiles: 'allow' }, (err) => {
         if (err) next(err);
       });
     });

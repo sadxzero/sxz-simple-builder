@@ -58,7 +58,7 @@ const ViewfinderOverlayCanvas: React.FC<ViewfinderOverlayProps> = React.memo(
     );
     const cameraLocked = useStudioStore((s) => s.studioState?.camera.locked ?? true);
 
-    // Imperative 60fps SVG/DOM sync — zero React state updates during camera pan/zoom/orbit!
+    // Imperative 60fps SVG/DOM sync: zero React state updates during camera pan/zoom/orbit!
     const syncFrame = useCallback(() => {
       const root = rootRef.current;
       const svg = svgRef.current;
@@ -170,7 +170,7 @@ const ViewfinderOverlayCanvas: React.FC<ViewfinderOverlayProps> = React.memo(
       cameraLocked,
     ]);
 
-    const presetLabel = cameraPreset === 'isometric' ? 'Изо 30°' : '25°/50°';
+    const presetLabel = cameraPreset === 'isometric' ? '30°/30°' : '25°/50°';
 
     return (
       <div
@@ -230,22 +230,22 @@ const ViewfinderOverlayCanvas: React.FC<ViewfinderOverlayProps> = React.memo(
           />
         </svg>
 
-        {/* Compact matte badge anchored to top-left corner of the 1:1 frame */}
+        {/* Compact matte label anchored to top-left corner of the 1:1 frame */}
         <div
           ref={badgeWrapRef}
-          className="absolute top-0 left-0 flex flex-wrap items-center gap-1.5 will-change-transform"
+          className="absolute top-0 left-0 flex flex-wrap items-center gap-2 will-change-transform"
         >
-          <div className="inline-flex items-center gap-1.5 h-7 px-2 rounded-lg bg-[#16171b]/[0.92] border border-white/[0.12] text-[11px] font-mono tabular-nums text-[#f2f3f5] shadow-lg shadow-black/40 whitespace-nowrap">
+          <div className="inline-flex items-center gap-2 h-7 px-2.5 rounded-lg bg-[#181b21]/[0.92] border border-white/[0.12] text-[13px] tabular-nums text-[#f3f5f8] shadow-lg shadow-black/40 whitespace-nowrap">
             <span>
               Кадр 1:1 · {resolution}×{resolution} · {presetLabel}
             </span>
-            <kbd className="studio-kbd">Tab</kbd>
+            <kbd className="text-[#9aa3b2] font-normal">Tab</kbd>
           </div>
 
           <span
             ref={mismatchPillRef}
             style={{ display: 'none' }}
-            className="items-center h-7 px-2 rounded-lg bg-[#16171b]/[0.94] border border-[#d89b44]/45 text-[11px] font-medium text-[#d89b44] shadow-lg shadow-black/35 whitespace-nowrap"
+            className="items-center h-7 px-2.5 rounded-lg bg-[#181b21]/[0.94] border border-[#e5a93c]/45 text-[13px] font-medium text-[#e5a93c] shadow-lg shadow-black/35 whitespace-nowrap"
           >
             Экспорт вернёт ракурс
           </span>

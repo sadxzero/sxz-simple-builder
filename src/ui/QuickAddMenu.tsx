@@ -813,6 +813,68 @@ const PRESETS: PresetDefinition[] = [
     }),
   },
   {
+    id: 'ivy_scatter_walls',
+    tab: 'nature',
+    label: 'Плющ на стенах',
+    hint: 'Ползёт по стенам и камню',
+    icon: Leaf,
+    create: () => ({
+      id: 'ivy-walls',
+      name: 'Плющ на стенах',
+      type: 'ivy_scatter',
+      category: 'foliage',
+      groupId: 'ivy',
+      minDetail: 20,
+      position: [0, 0, 0],
+      params: {
+        seed: Math.floor(Math.random() * 9999) + 1,
+        targetZones: ['walls', 'stone'],
+        targetSides: ['front', 'rear', 'left', 'right', 'top'],
+        growthDirection: 'up',
+        strandCount: 24,
+        climbLength: 2.4,
+        branchiness: 0.5,
+        droop: 0.35,
+        leafDensity: 1.15,
+        leafSize: 0.15,
+        avoidGlass: true,
+        flowerDensity: 0.14,
+      },
+    }),
+  },
+  {
+    id: 'ivy_scatter_roof',
+    tab: 'nature',
+    label: 'Плющ на крыше',
+    hint: 'Свисает со скатов и свесов',
+    icon: Leaf,
+    create: () => ({
+      id: 'ivy-roof',
+      name: 'Плющ на крыше',
+      type: 'ivy_scatter',
+      category: 'foliage',
+      groupId: 'ivy',
+      minDetail: 20,
+      position: [0, 0, 0],
+      params: {
+        seed: Math.floor(Math.random() * 9999) + 1,
+        targetZones: ['roof'],
+        targetSides: ['front', 'rear', 'left', 'right', 'top'],
+        growthDirection: 'down',
+        strandCount: 20,
+        climbLength: 2.0,
+        branchiness: 0.45,
+        droop: 0.65,
+        leafDensity: 1.2,
+        leafSize: 0.15,
+        minHeightFrac: 0.45,
+        maxHeightFrac: 1.0,
+        avoidGlass: true,
+        flowerDensity: 0.12,
+      },
+    }),
+  },
+  {
     id: 'stylized_tree',
     tab: 'nature',
     label: 'Дерево',
@@ -1217,7 +1279,11 @@ export const QuickAddMenu: React.FC = () => {
     }
     if (preset.create) {
       addUserElement(preset.create(basePlinthHeight));
-      setTransformMode(preset.id === 'foliage_scatter' ? 'select' : 'translate');
+      setTransformMode(
+        preset.id === 'foliage_scatter' || preset.id.startsWith('ivy_scatter')
+          ? 'select'
+          : 'translate',
+      );
       setOpen(false);
     }
   };
@@ -1244,10 +1310,10 @@ export const QuickAddMenu: React.FC = () => {
         type="button"
         onClick={() => setOpen((v) => !v)}
         disabled={!blueprint}
-        className={`flex items-center justify-center h-8 w-8 rounded-lg border transition-colors disabled:opacity-35 cursor-pointer ${
+        className={`flex items-center justify-center h-8 w-8 rounded-lg border transition-colors duration-150 disabled:opacity-35 cursor-pointer ${
           open
-            ? 'bg-[#262932] border-[#5b8ef0]/45 text-[#f2f3f5]'
-            : 'bg-[#1d1f25] hover:bg-[#262932] border-white/[0.08] text-[#9ea2ad] hover:text-[#f2f3f5]'
+            ? 'bg-[#272c36] border-[#4d88ff]/45 text-[#f3f5f8]'
+            : 'bg-[#1f232b] hover:bg-[#272c36] border-white/[0.08] text-[#9aa3b2] hover:text-[#f3f5f8]'
         }`}
         title="Добавить элемент, полигон или модель GLB"
         aria-label="Добавить элемент"
@@ -1264,18 +1330,18 @@ export const QuickAddMenu: React.FC = () => {
       />
 
       {open && (
-        <div className="studio-popover absolute right-0 top-full mt-1.5 z-50 w-[294px] rounded-xl bg-[#16171b] border border-white/[0.10] shadow-xl shadow-black/60 overflow-hidden">
-          <div className="px-3 py-2 border-b border-white/[0.08] flex items-center justify-between">
-            <span className="text-[11px] font-medium text-[#9ea2ad]">
+        <div className="studio-popover absolute right-0 top-full mt-1.5 z-50 w-[320px] rounded-xl bg-[#181b21] border border-white/[0.10] shadow-xl shadow-black/60 overflow-hidden">
+          <div className="px-3.5 py-2.5 border-b border-white/[0.08] flex items-center justify-between">
+            <span className="text-[13px] font-medium text-[#f3f5f8]">
               Добавить на сцену
             </span>
-            <span className="text-[10px] font-mono text-[#686c77]">
+            <span className="text-[13px] tabular-nums text-[#9aa3b2]">
               {visiblePresets.length}
             </span>
           </div>
 
-          {/* Category pills */}
-          <div className="px-2 py-1.5 border-b border-white/[0.08] flex flex-wrap gap-1 bg-[#121317]">
+          {/* Category segmented wrap */}
+          <div className="px-2.5 py-2 border-b border-white/[0.08] flex flex-wrap gap-1 bg-[#111317]">
             {CATEGORY_TABS.map((tab) => {
               const isActive = tab.id === activeTab;
               return (
@@ -1283,10 +1349,10 @@ export const QuickAddMenu: React.FC = () => {
                   key={tab.id}
                   type="button"
                   onClick={() => setActiveTab(tab.id)}
-                  className={`h-6 px-2 rounded-md text-[10.5px] font-medium transition-colors cursor-pointer ${
+                  className={`h-7 px-2.5 rounded-md text-[13px] font-medium transition-colors duration-150 cursor-pointer ${
                     isActive
-                      ? 'bg-[#5b8ef0] text-[#0f1012]'
-                      : 'bg-[#1a1c22] text-[#9ea2ad] hover:text-[#f2f3f5] hover:bg-[#242731]'
+                      ? 'bg-[#4d88ff] text-white'
+                      : 'bg-[#181b21] text-[#9aa3b2] hover:text-[#f3f5f8] hover:bg-[#1f232b]'
                   }`}
                 >
                   {tab.label}
@@ -1296,7 +1362,7 @@ export const QuickAddMenu: React.FC = () => {
           </div>
 
           {/* Preset grid */}
-          <div className="p-1.5 grid grid-cols-2 gap-1 max-h-[290px] overflow-y-auto">
+          <div className="p-2 grid grid-cols-2 gap-1 max-h-[300px] overflow-y-auto">
             {visiblePresets.map((preset) => {
               const Icon = preset.icon;
               const isSpecial =
@@ -1308,31 +1374,31 @@ export const QuickAddMenu: React.FC = () => {
                   type="button"
                   disabled={preset.action === 'upload_glb' && uploading}
                   onClick={() => handlePresetClick(preset)}
-                  className={`flex items-center gap-2 px-2.5 py-2 rounded-lg text-left transition-colors cursor-pointer disabled:opacity-45 ${
+                  className={`flex items-center gap-2 px-2.5 py-2 rounded-lg text-left transition-colors duration-150 cursor-pointer disabled:opacity-45 ${
                     preset.id === 'foliage_scatter'
-                      ? 'col-span-2 bg-[#5d9e77]/14 hover:bg-[#5d9e77]/22 border border-[#5d9e77]/35'
+                      ? 'col-span-2 bg-[#3fb97f]/12 hover:bg-[#3fb97f]/20 border border-[#3fb97f]/35'
                       : isSpecial
-                        ? 'bg-[#5b8ef0]/12 hover:bg-[#5b8ef0]/20 border border-[#5b8ef0]/30'
-                        : 'hover:bg-[#262932]'
+                        ? 'bg-[#4d88ff]/12 hover:bg-[#4d88ff]/20 border border-[#4d88ff]/30'
+                        : 'hover:bg-[#1f232b]'
                   }`}
                 >
                   <Icon
                     className={`w-4 h-4 shrink-0 ${
                       preset.id === 'foliage_scatter'
-                        ? 'text-[#74c69d]'
+                        ? 'text-[#3fb97f]'
                         : isSpecial
-                          ? 'text-[#5b8ef0]'
-                          : 'text-[#9ea2ad]'
+                          ? 'text-[#4d88ff]'
+                          : 'text-[#9aa3b2]'
                     }`}
-                    strokeWidth={1.5}
+                    strokeWidth={1.6}
                   />
                   <div className="min-w-0">
-                    <div className="text-[11.5px] font-medium text-[#f2f3f5] truncate leading-tight">
+                    <div className="text-[13px] font-medium text-[#f3f5f8] truncate leading-tight">
                       {preset.action === 'upload_glb' && uploading
                         ? 'Загрузка...'
                         : preset.label}
                     </div>
-                    <div className="text-[10px] text-[#686c77] truncate mt-0.5">
+                    <div className="text-[13px] text-[#9aa3b2] truncate mt-0.5">
                       {preset.hint}
                     </div>
                   </div>
@@ -1341,25 +1407,25 @@ export const QuickAddMenu: React.FC = () => {
             })}
           </div>
 
-          <div className="p-1.5 border-t border-white/[0.08] flex gap-1.5">
+          <div className="p-2 border-t border-white/[0.08] flex gap-1.5">
             <button
               type="button"
               onClick={() => {
                 setOpen(false);
                 setPolygonBuilderOpen(true);
               }}
-              className="flex-1 flex items-center justify-center gap-1.5 h-7 rounded-lg text-[11px] font-medium bg-[#1d1f25] hover:bg-[#262932] border border-white/[0.08] text-[#dce4f5] transition-colors cursor-pointer"
+              className="flex-1 flex items-center justify-center gap-1.5 h-8 rounded-lg text-[13px] font-medium bg-[#1f232b] hover:bg-[#272c36] border border-white/[0.08] text-[#f3f5f8] transition-colors duration-150 cursor-pointer"
             >
-              <Pentagon className="w-3.5 h-3.5 text-[#5b8ef0]" strokeWidth={1.5} />
-              <span>Сборка полигона</span>
+              <Pentagon className="w-3.5 h-3.5 text-[#4d88ff]" strokeWidth={1.6} />
+              <span>Полигон</span>
             </button>
             <button
               type="button"
               disabled={uploading}
               onClick={() => fileInputRef.current?.click()}
-              className="flex-1 flex items-center justify-center gap-1.5 h-7 rounded-lg text-[11px] font-medium bg-[#1d1f25] hover:bg-[#262932] border border-white/[0.08] text-[#f2f3f5] transition-colors cursor-pointer disabled:opacity-45"
+              className="flex-1 flex items-center justify-center gap-1.5 h-8 rounded-lg text-[13px] font-medium bg-[#1f232b] hover:bg-[#272c36] border border-white/[0.08] text-[#f3f5f8] transition-colors duration-150 cursor-pointer disabled:opacity-45"
             >
-              <Upload className="w-3.5 h-3.5 text-[#9ea2ad]" strokeWidth={1.5} />
+              <Upload className="w-3.5 h-3.5 text-[#9aa3b2]" strokeWidth={1.6} />
               <span>{uploading ? 'Загрузка...' : '.glb / .gltf'}</span>
             </button>
           </div>

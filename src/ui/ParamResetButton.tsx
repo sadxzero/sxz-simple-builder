@@ -60,9 +60,9 @@ export const ParamResetButton: React.FC<ParamResetButtonProps> = React.memo(
         title={title}
         aria-label={`Сбросить ${label}`}
         data-reset-param={paramId ?? label}
-        className={`inline-flex items-center justify-center w-4 h-4 rounded shrink-0 text-[#5b8ef0]/85 hover:text-[#96bcff] hover:bg-[#5b8ef0]/15 active:scale-95 transition-colors cursor-pointer ${className}`}
+        className={`inline-flex items-center justify-center w-4 h-4 rounded shrink-0 text-[#4d88ff]/85 hover:text-[#8eb5ff] hover:bg-[#4d88ff]/15 transition-colors duration-150 cursor-pointer ${className}`}
       >
-        <RotateCcw className="w-[11px] h-[11px]" strokeWidth={2} />
+        <RotateCcw className="w-3 h-3" strokeWidth={2} />
       </button>
     );
   },
