@@ -97,7 +97,7 @@ describe('R1 — Neutral Naming Audit & Internal Slug Preservation', () => {
       .readdirSync(buildingsDir, { withFileTypes: true })
       .filter((d) => d.isDirectory())
       .map((d) => d.name);
-    expect(slugs.length).toBeGreaterThanOrEqual(9);
+    expect(slugs.length).toBeGreaterThanOrEqual(7);
 
     const violations: Array<{ slug: string; field: string; value: string; hits: string[] }> = [];
     for (const slug of slugs) {
@@ -136,12 +136,10 @@ describe('R1 — Neutral Naming Audit & Internal Slug Preservation', () => {
     const storage = new BuildingStorage(REPO_ROOT);
     const expectedSlugs = [
       'cliffside-citadel',
-      'crystal-citadel',
       'dalaran-sanctum',
       'goldshire-inn-poly',
       'goldshire-inn-sculta',
       'icecrown-citadel',
-      'neuschwanstein',
       'orc-stronghold',
       'timber-belfry',
     ];

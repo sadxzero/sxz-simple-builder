@@ -10,7 +10,7 @@
 - **Полный отказ от Python:** удалены legacy-скрипты `scripts/*.py` (`analyze-reference.py`, `compare-views.py`, `crop-reference-sheet.py`, `generate-goldshire-textures.py`, `generate-handpaint-textures.py`, `generate-orc-textures.py`).
 - **38-й процедурный генератор `ivy_scatter` (`src/engine/geometry/ivyScatter.ts`):** процедурный плющ, плотно облегающий геометрию стен и крыш по surface-soup за `<= 3` draw calls с поддержкой `aLeafSeed` и совместимостью с `HandPaintAO` и экспортом.
 - **Улучшенный `glb_mesh`:** поддержка нативных уровней детализации `params.lods`, `materialMap` и привязки слотов к 3-слойным материалам `sxz`.
-- **Новые витринные Sculta-гибридные модели:** добавлены гибридные здания с модульными GLB+LOD и 3-слойной стилизацией (`goldshire-inn-sculta`, `cliffside-citadel`, `dalaran-sanctum`, `icecrown-citadel`) с полностью нейтрализованными отображаемыми названиями.
+- **Новые витринные Sculta-гибридные модели:** добавлены 4 гибридных здания с модульными GLB+LOD и 3-слойной стилизацией (фахверковая таверна, утёсная цитадель, магический санктум и ледяная цитадель) с полностью нейтрализованными отображаемыми названиями.
 
 ## 2. Height-First процедурный движок PBR-текстур (`scripts/generate-textures.mjs`)
 - Переписан на чистый `Float32Array` граф (0 внешних зависимостей, `node:zlib`):
