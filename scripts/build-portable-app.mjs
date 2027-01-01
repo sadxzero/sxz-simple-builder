@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import * as esbuild from 'esbuild';
 
@@ -299,22 +300,59 @@ async function main() {
     bundleNodeEntry(path.join(repoRoot, 'scripts', 'generate-textures.mjs'), textureGenBundlePath),
   ]);
 
-  // 5. Sync showcase & winning hybrid buildings/ (skip redundant A/B benchmark clones)
+  // 5. Sync buildings/ cleanly (explicit --buildings / PORTABLE_BUILDINGS, else git-tracked buildings minus benchmark clones)
   const buildingsRoot = path.join(repoRoot, 'buildings');
-  const outBuildingsRoot = path.join(outDir, 'buildings');
-  await fs.rm(outBuildingsRoot, { recursive: true, force: true });
-  await fs.mkdir(outBuildingsRoot, { recursive: true });
+  const outBuildingsDir = path.join(outDir, 'buildings');
+  await fs.rm(outBuildingsDir, { recursive: true, force: true });
+  await fs.mkdir(outBuildingsDir, { recursive: true });
+
+  const cliArg = process.argv.find((a) => a.startsWith('--buildings='));
+  const explicitList = cliArg
+    ? cliArg.slice('--buildings='.length)
+    : process.env.PORTABLE_BUILDINGS;
+  let allowedSlugs = null;
+  if (explicitList && explicitList.trim().length > 0) {
+    allowedSlugs = new Set(
+      explicitList
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean),
+    );
+  } else {
+    try {
+      const tracked = execFileSync('git', ['ls-files', 'buildings/*/blueprint.json'], {
+        cwd: repoRoot,
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'ignore'],
+      });
+      const slugs = tracked
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter(Boolean)
+        .map((line) => line.split('/')[1])
+        .filter(Boolean);
+      if (slugs.length > 0) {
+        allowedSlugs = new Set(slugs);
+      }
+    } catch {
+      // Fallback to copying all valid buildings/ when outside a git checkout
+    }
+  }
+
   const buildingEntries = await fs.readdir(buildingsRoot, { withFileTypes: true });
-  let bundledBuildingCount = 0;
+  const syncedSlugs = [];
   for (const entry of buildingEntries) {
     if (!entry.isDirectory()) continue;
     if (PORTABLE_EXCLUDED_BUILDINGS.has(entry.name)) continue;
+    if (allowedSlugs && !allowedSlugs.has(entry.name)) continue;
     const srcBldg = path.join(buildingsRoot, entry.name);
     if (await pathExists(path.join(srcBldg, 'blueprint.json'))) {
-      await copyBuildingCleanly(srcBldg, path.join(outBuildingsRoot, entry.name));
-      bundledBuildingCount++;
+      await copyBuildingCleanly(srcBldg, path.join(outBuildingsDir, entry.name));
+      syncedSlugs.push(entry.name);
     }
   }
+  const bundledBuildingCount = syncedSlugs.length;
+  console.log(`[build-portable-app] Synced buildings (${bundledBuildingCount}): ${syncedSlugs.join(', ')}`);
 
   // 6. Initialize exports/ directory
   await fs.writeFile(path.join(outDir, 'exports', '.gitkeep'), '', 'utf8');

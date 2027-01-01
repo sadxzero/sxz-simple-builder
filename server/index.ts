@@ -434,7 +434,8 @@ export function createBridgeServer(options: BridgeServerOptions = {}): BridgeSer
     const buildings = await storage.listBuildings();
     const targetSlug =
       activeSlug ??
-      buildings.find((b) => b.slug === 'neuschwanstein')?.slug ??
+      buildings.find((b) => b.slug === 'goldshire-inn-poly')?.slug ??
+      buildings.find((b) => b.slug === 'timber-belfry')?.slug ??
       buildings[0]?.slug ??
       null;
     let activeBuilding = null;

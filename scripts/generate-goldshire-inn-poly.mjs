@@ -2421,14 +2421,13 @@ function buildGoldshireInnPolyBlueprint() {
       yStart: 0.28,
       seed: 17,
     },
+    referenceImage: `/api/buildings/${SLUG}/reference`,
     elements,
   };
 }
 
 async function main() {
-  const targetRoot =
-    process.argv[2] ||
-    'E:\\KB_Pro\\ОСТРОВ\\РАКУРС\\3D\\portable_experimental';
+  const targetRoot = process.argv[2] || process.cwd();
   const outDir = path.join(targetRoot, 'buildings', SLUG);
   const texDir = path.join(outDir, 'textures');
   await fs.mkdir(texDir, { recursive: true });

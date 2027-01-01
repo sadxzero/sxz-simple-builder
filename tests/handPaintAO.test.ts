@@ -283,10 +283,10 @@ describe('HandPaintAO independent geometry crevice/joint AO', () => {
     disposeObject3D(root);
   });
 
-  it('computes full 38-element Neuschwanstein castle AO (~990k verts) with zero NaN and instant (< 5ms) rotation-invariant memoization', () => {
+  it('computes full Timber Belfry benchmark AO with zero NaN and instant (< 5ms) rotation-invariant memoization', () => {
     const raw = JSON.parse(
       readFileSync(
-        resolve(process.cwd(), 'buildings/neuschwanstein/blueprint.json'),
+        resolve(process.cwd(), 'buildings/timber-belfry/blueprint.json'),
         'utf-8',
       ),
     );

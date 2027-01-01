@@ -23,7 +23,7 @@ import { applyBuildingHandPaintAO } from '../src/engine/HandPaintAO';
 import { BuildingStorage } from '../server/storage';
 
 const ROOT_DIR = process.cwd();
-const TARGET_SLUGS = ['neuschwanstein', 'timber-belfry', 'orc-stronghold'] as const;
+const TARGET_SLUGS = ['goldshire-inn-poly', 'timber-belfry', 'orc-stronghold'] as const;
 
 interface BuildingBenchResult {
   slug: string;
@@ -352,7 +352,7 @@ function benchmarkMaterialLayerResolution() {
 }
 
 async function main() {
-  console.log('=== sxz simple builder v0.69 — Performance Benchmark ===\n');
+  console.log('=== sxz simple builder v0.7 — Performance Benchmark ===\n');
 
   // 1 & 2. Geometry Build, Indexing Efficiency & HandPaintAO
   const buildingResults = await benchmarkBuildings();
