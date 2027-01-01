@@ -1,6 +1,6 @@
 {
   "name": "sxz-simple-builder",
-  "version": "0.8.2",
+  "version": "0.8.3",
   "license": "MIT",
   "description": "sxz simple builder — zero-Python stylized 3D game building studio with bundled Sculta Rust CAD pipeline, Node GLB/PBR toolchain, and MCP server",
   "author": "sxz",

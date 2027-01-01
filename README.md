@@ -1,4 +1,4 @@
-# sxz simple builder (`v0.8.2`)
+# sxz simple builder (`v0.8.3`)
 
 Интерактивный браузерный 3D-конструктор стилизованных игровых зданий и ассетов с фиксированным ортографическим ракурсом (**25° / 50°** триметрия, **30° / 30°** изометрия и свободная камера), автономным CAD-пайплайном **`Sculta → Node GLB Pipeline → sxz`** (без Python и внешних зависимостей), локальным MCP-сервером (21 инструмент), экспортом в **1:1 PNG / 4 изометрических или 5 прямых орто-видов / 24 FPS VFX-спрайтшит / 3D `.glb`** и портативной сборкой для Windows (zero-install, 100% MIT).
 
@@ -56,7 +56,7 @@ npm run setup:sculta        # загрузка Sculta CLI v0.6.0 (MIT) под Wi
 
 ### Портативная версия (Windows x64, Zero-Install)
 
-1. Скачайте архив `sxz-simple-builder-v0.8.2-win-x64-portable.zip` из GitHub Releases и распакуйте в удобную папку (например, `D:\sxz-simple-builder-portable\`).
+1. Скачайте архив `sxz-simple-builder-v0.8.3-win-x64-portable.zip` из GitHub Releases и распакуйте в удобную папку (например, `D:\sxz-simple-builder-portable\`).
 2. Запустите **`Start-Studio.bat`** — поднимется встроенный сервер (`http://127.0.0.1:4174`) и откроется браузер. Установка Node.js, npm или других зависимостей не требуется.
 3. Содержимое сборки:
    - `runtime/node.exe` — встроенный Node.js runtime;

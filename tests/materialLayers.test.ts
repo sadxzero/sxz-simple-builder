@@ -33,6 +33,7 @@ import { computeBakedVertexColorOverrideSig } from '../src/engine/SceneManager';
 import { buildStylizedBush, buildStylizedTree } from '../src/engine/geometry/foliage';
 import {
   collectProjectShaderItems,
+  groupSelectionProceduralShaders,
   isProceduralShaderElementType,
   resolveMaterialSelectionTarget,
 } from '../src/ui/MaterialsTab';
@@ -1408,5 +1409,110 @@ describe('Legacy Procedural Foliage Material Parity (3-Layer colorLayer + Neutra
       swatch: '#ffe066',
       isModified: false,
     });
+  });
+
+  it('groups procedural shaders by type for group & multi-selection editing and applies patchElementsParams atomically with single-step undo', () => {
+    const bp = BuildingBlueprintSchema.parse({
+      slug: 'grouped-shaders-test',
+      name: 'Grouped Shaders Test',
+      footprint: { width: 6, depth: 6 },
+      elements: [
+        { id: 'w1', name: 'Wall', type: 'facade_wall', materialSlot: 'wall', position: [0, 0, 0] },
+        { id: 'water-1', name: 'Пруд 1', type: 'water_surface', position: [1, 0, 0], params: { shape: 'pond', shallowColor: '#4fc3e8' } },
+        { id: 'water-2', name: 'Пруд 2', type: 'water_surface', position: [2, 0, 0], params: { shape: 'pool', shallowColor: '#3aa0d0' } },
+        { id: 'part-1', name: 'Дым 1', type: 'particle_vfx', position: [0, 2, 0], params: { style: 'chimney_smoke', count: 24 } },
+        { id: 'part-2', name: 'Искры', type: 'particle_vfx', position: [1, 2, 0], params: { style: 'sparkles', count: 16 } },
+      ],
+    });
+    const store = createStudioStore();
+    store.getState().loadBuildingLocal(bp);
+
+    // 1. Group of identical shader types (2 waters) -> 1 bucket, scope defaults to 'group'
+    store.getState().setSelectedElement('water-1');
+    store.getState().toggleSelectElement('water-2');
+    const waterGroupId = store.getState().createGroupFromSelection('Водоёмы');
+    expect(waterGroupId).toBeTruthy();
+
+    const stWaterGrp = store.getState();
+    const waterBreakdown = groupSelectionProceduralShaders(
+      ['water-1', 'water-2'],
+      stWaterGrp.blueprint?.elements,
+      stWaterGrp.studioState?.userAddedElements,
+      stWaterGrp.studioState?.elementOverrides,
+    );
+    expect(waterBreakdown.nonProceduralCount).toBe(0);
+    expect(waterBreakdown.proceduralGroups).toHaveLength(1);
+    expect(waterBreakdown.proceduralGroups[0].type).toBe('water_surface');
+    expect(waterBreakdown.proceduralGroups[0].elements.map((e) => e.id)).toEqual(['water-1', 'water-2']);
+
+    expect(
+      resolveMaterialSelectionTarget({
+        blueprint: stWaterGrp.blueprint,
+        studioState: stWaterGrp.studioState,
+        usedMaterialSlots: stWaterGrp.usedMaterialSlots,
+        selectedElementId: stWaterGrp.selectedElementId,
+        selectedElementIds: stWaterGrp.selectedElementIds,
+        selectedGroupId: stWaterGrp.selectedGroupId,
+        selectedGroupIds: stWaterGrp.selectedGroupIds,
+      }),
+    ).toMatchObject({ scope: 'group' });
+
+    // 2. Atomic batch patch across both water instances + single-step Undo/Redo
+    store.getState().patchElementsParams(['water-1', 'water-2'], { waveSpeed: 2.5, foamWidth: 0.3 });
+    expect(store.getState().studioState?.elementOverrides['water-1']?.paramsPatch).toEqual({
+      waveSpeed: 2.5,
+      foamWidth: 0.3,
+    });
+    expect(store.getState().studioState?.elementOverrides['water-2']?.paramsPatch).toEqual({
+      waveSpeed: 2.5,
+      foamWidth: 0.3,
+    });
+
+    // Partial key reset across the whole batch
+    store.getState().patchElementsParams(['water-1', 'water-2'], {}, { resetKeys: ['foamWidth'] });
+    expect(store.getState().studioState?.elementOverrides['water-1']?.paramsPatch).toEqual({ waveSpeed: 2.5 });
+    expect(store.getState().studioState?.elementOverrides['water-2']?.paramsPatch).toEqual({ waveSpeed: 2.5 });
+
+    // Undo restores foamWidth on BOTH elements in 1 step
+    store.getState().undo();
+    expect(store.getState().studioState?.elementOverrides['water-1']?.paramsPatch).toEqual({
+      waveSpeed: 2.5,
+      foamWidth: 0.3,
+    });
+    expect(store.getState().studioState?.elementOverrides['water-2']?.paramsPatch).toEqual({
+      waveSpeed: 2.5,
+      foamWidth: 0.3,
+    });
+
+    // Full reset clears paramsPatch cleanly on both
+    store.getState().patchElementsParams(['water-1', 'water-2'], null);
+    expect(store.getState().studioState?.elementOverrides['water-1']?.paramsPatch).toBeUndefined();
+    expect(store.getState().studioState?.elementOverrides['water-2']?.paramsPatch).toBeUndefined();
+
+    // 3. Mixed shader types (2 waters + 2 particles) -> 2 separate buckets, never merged!
+    const mixedShaderBreakdown = groupSelectionProceduralShaders(
+      ['water-1', 'part-1', 'water-2', 'part-2'],
+      store.getState().blueprint?.elements,
+      store.getState().studioState?.userAddedElements,
+      store.getState().studioState?.elementOverrides,
+    );
+    expect(mixedShaderBreakdown.nonProceduralCount).toBe(0);
+    expect(mixedShaderBreakdown.proceduralGroups.map((g) => [g.type, g.elements.length])).toEqual([
+      ['water_surface', 2],
+      ['particle_vfx', 2],
+    ]);
+
+    // 4. Mixed group with regular wall + shaders -> tracks nonProceduralCount and keeps regular slot default
+    const mixedAllBreakdown = groupSelectionProceduralShaders(
+      ['w1', 'water-1', 'part-1'],
+      store.getState().blueprint?.elements,
+      store.getState().studioState?.userAddedElements,
+      store.getState().studioState?.elementOverrides,
+    );
+    expect(mixedAllBreakdown.nonProceduralCount).toBe(1);
+    expect(mixedAllBreakdown.proceduralGroups.map((g) => g.type)).toEqual([
+      'water_surface',
+      'particle_vfx',
+    ]);
   });
 });

@@ -2,6 +2,24 @@
 
 ---
 
+## v0.8.3 — Модульная декомпозиция ядра и групповое редактирование процедурных шейдеров
+
+### 1. Групповое и пакетное редактирование процедурных шейдеров (VFX / Вода / Свечение / Частицы)
+- **Единые ползунки для одинаковых шейдеров в группе и мультивыборе:** при выборе группы или нескольких элементов (`Ctrl+ЛКМ`) одного типа (`water_surface`, `particle_vfx`, `light_glow`, `energy_vfx`) вкладка **«Материалы»** сразу открывает общий редактор (`Общие настройки · N шт.`), применяющий изменения и сбросы синхронно ко всем выбранным инстансам.
+- **Раздельное редактирование разных типов шейдеров внутри группы:** если в группе собраны разные шейдеры (например, вода + частицы + свечение) или шейдеры смешаны с обычными материалами, вверху панели появляются вкладки по типам (`Материалы (N)` | `Вода (M)` | `Частицы (K)` | `Свечение (L)`) — типы не смешиваются, каждый настраивается своими профильными ползунками.
+- **Атомарный `patchElementsParams` (`src/store/slices/elementsSlice.ts`):** пакетное изменение, сброс отдельного параметра и полный сброс всех элементов группы пишутся в историю Undo/Redo за один шаг и вызывают одно обновление сцены.
+
+### 2. Декомпозиция 6 монолитов на 43 чистых модуля (Спринт C.3)
+- `src/store/studioStore.ts` (**6 647 → 298 строк**, −95.5%): вынесены `types.ts`, `storeHelpers.ts` и 5 Zustand-слайсов (`bridgeSlice`, `elementsSlice`, `groupsSlice`, `materialsSlice`, `lightingUiSlice`) с полной per-instance изоляцией рантайма.
+- `src/ui/ElementsTab.tsx` (**4 666 → 537 строк**, −88.5%): 10 модулей в `src/ui/elements/` (`OutlinerTree`, `GroupInspector`, `ElementTransformPanel`, `ElementParamsEditor`, `ScatterParamsEditor`, `PlantParamsEditor`, `SelectedElementPanel`, `BuildingDeformPanel`, `Vec3Row`, `elementSpecs`).
+- `src/ui/ParamSearchBar.tsx` (**2 695 → 518 строк**, −80.8%): 6 модулей в `src/ui/search/` (`searchTypes`, `materialSearchContext`, `materialSearchEntries`, `lightingSearchEntries`, `sceneElementSearchEntries`, `ParamSearchResultRow`).
+- `src/ui/MaterialsTab.tsx` (**4 423 → 1 088 строк**, −75.4%): 8 модулей в `src/ui/materials/` (`materialHelpers`, `materialLayerResolution`, `ProjectPaletteSection`, `SelectionContextBanner`, `ColorLayerCard`, `PbrLayerCard`, `StylizedLayerCard`, `ProceduralShaderEditors`).
+- `src/engine/StylizedMaterials.ts` (**3 978 → 1 148 строк**, −71.1%): 5 модулей в `src/engine/shaders/` (`stylizedTypes`, `stylizedGlslCore`, `stylizedGlslWeathering`, `stylizedGlslHooks`, `proceduralCanvasTextures`).
+- `src/engine/SceneManager.ts` (**4 893 → 1 782 строк**, −63.6%): 7 модулей в `src/engine/scene/` (`sceneHelpers`, `sceneCache`, `sceneVfxClock`, `sceneLightingSync`, `sceneSelection`, `sceneReconciler`, `sceneExport`).
+- **100% обратная совместимость** всех публичных экспортов, строго ациклический граф импортов, **38/38** тестовых файлов (**318/318** тестов) и побитово идентичный WebGL2-рендер.
+
+---
+
 ## v0.8.2 — Промышленный экспорт, 21 MCP-инструмент, встроенный PBR/Diff UI и стабилизация рендера
 
 ### 1. Экспорт ассетов (4 вкладки в `ExportPopover` + `SceneExporter.ts`)

@@ -1,4 +1,4 @@
-# sxz simple builder (`v0.8.2`) — Project Guide
+# sxz simple builder (`v0.8.3`) — Project Guide
 
 ## Stack & Layout (Zero Python, 100% Node.js + Sculta)
 - **Frontend / 3D Engine:** React 19, TypeScript, Vite 8, Tailwind CSS 4, Three.js (`0.187`), `postprocessing`, `n8ao`, Zustand, Zod (`src/`).
