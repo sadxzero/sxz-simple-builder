@@ -1,20 +1,21 @@
-# sxz simple builder (`v0.67`)
+# sxz simple builder (`v0.8.0`)
 
-Интерактивный браузерный 3D-конструктор стилизованных игровых зданий с фиксированным ортографическим ракурсом (**25° / 50°** триметрия и **30° / 30°** изометрия), локальным MCP-сервером и автономной портативной сборкой для Windows (zero-install, без Blender и внешних DCC-пакетов).
+Интерактивный браузерный 3D-конструктор стилизованных игровых зданий и ассетов с фиксированным ортографическим ракурсом (**25° / 50°** триметрия, **30° / 30°** изометрия и свободная камера), автономным CAD-пайплайном **`Sculta → Node GLB Pipeline → sxz`** (без Python и внешних зависимостей), локальным MCP-сервером (15 инструментов) и портативной сборкой для Windows (zero-install, 100% MIT).
 
 ![sxz simple builder](docs/assets/preview.jpg)
 
 ## Функционал
 
 - **Фиксированная ортографическая камера:** триметрический ракурс `25° / 50°` (главный фасад влево-вверх под `25°`, правая стена вправо-вверх под `50°`, вертикали строго вертикальны) и переключатель на стандартную изометрию `30° / 30°`. Можно разблокировать для свободного облёта и вернуть одним кликом.
-- **26 процедурных 3D-генераторов:** цоколи (`masonry_base`), лестницы (`stone_stairs`), фасады с реальными проёмами (`facade_wall`), крыши (`pitched_roof`, `hip_roof`, `dormer`), башни (`round_tower`, `bartizan`), ворота (`gatehouse`), эркеры (`oriel_bay`), балконы (`balcony`), контрфорсы (`buttress`), своды (`glass_vault`), купола (`dome`), парящие острова (`floating_rock_island`), арочные кольца (`curved_arcade_ring`), короны и кристаллы (`ornate_crown`), растительность с частицами листвы и травы (`stylized_tree`, `stylized_bush`, `flower_bed`), бесшовные изогнутые кривые (`tapered_curve`), процедурные молнии и плазма (`energy_vfx`), пропсы (`prop`), `custom_extrude`, `custom_lathe` (`uvMode: 'lathe'`) и импорт `.glb` (`glb_mesh`).
-- **Стилизованный силуэт и деформации:** переключатель «Стилизованный силуэт» и гибкий Space Warp по всему зданию (`taper`, `flare`, `bulge`, `sag`, `bend`, `lean`, `jitter`, закреплён у `Y = 0` без разрыва стыков), плюс локальные деформации отдельных элементов.
-- **Hand-Paint шейдер v3 и авто-PBR:** рендер WebGL2 с `AgX`, `N8AO`, независимым геометрическим AO в стыках и общим процедурным атласом `512×512` (мазки, штриховка, растр — режимы `Комбо / Мазки / Штрихи / Растр`). Загрузка PNG/JPEG текстур с автоматической генерацией `Normal`, `Roughness`, `AO` и `Height` (с кэшированием по URL) и редактирование материалов как по слоту палитры, так и на отдельном элементе.
-- **VFX 24 FPS с паузой и выбором кадра:** анимация `energy_vfx` работает на 24 FPS; доступна пауза и выбор конкретного кадра (`0–47`) в инспекторе VFX и окне экспорта, чтобы PNG фиксировал нужный момент.
-- **Параметрическая детализация (`0–100%`):** плавное скрытие/добавление декора и проёмов, консолидация окон (`3 → 2 → 1`) и фоновый прогрев кэша.
-- **Экспорт 1:1 PNG с прозрачностью (`512`, `1024`, `2048`):** straight-alpha экспорт с сохранением `N8AO`, `AgX`, VFX и мягкой падающей тени, плюс переключаемый видоискатель по `Tab`.
-- **Редактор:** выбор, перемещение/вращение/масштаб (`G` / `R` / `S`), поворот здания по `Y`, фильтр «Показать скрытые элементы», ручной ввод чисел и HEX-кодов для всех параметров, изменяемая ширина правой панели (`260–620 px`), перемещаемое/масштабируемое/закрепляемое окно референса и неразрушающее «Запечь копию».
-- **4 примера зданий в комплекте:** `neuschwanstein`, `crystal-citadel`, `timber-belfry`, `orc-stronghold`.
+- **Гибридный пайплайн `Sculta → Node GLB Pipeline → sxz` (основной workflow, 0 Python):** параметрическое моделирование watertight 3D-форм в чистом Rust CAD-движке **Sculta (`0.6.0`, MIT)** за `~15–150 мс` без GPU, автоматическая разбивка на модули Outliner, батчинг draw calls (`−60..80%`), watertight/contact QA и генерация нативных QEM `LOD1/LOD2` в нулезависимом `scripts/glb-pipeline.mjs` (`~300–500 мс` на чистом Node.js), рендер и стилизация в `sxz` с нативным `glb_mesh.params.lods`.
+- **Height-First процедурный движок PBR-текстур (`scripts/generate-textures.mjs`):** чистый Node.js (`Float32Array`, 0 зависимостей) генерирует согласованные тройки `albedo.png + _normal.png + _orm.png` (`R=HBAO, G=Roughness, B=Height`) с Flood Fill to Gradient, Slope Blur, 4-scale Curvature и 5-stop OKLab; `sxz` подгружает sibling-карты напрямую с прозрачным фолбеком на Auto-PBR.
+- **38 процедурных 3D-генераторов:** цоколи (`masonry_base`), лестницы (`stone_stairs`), фасады (`facade_wall`), крыши (`pitched_roof`, `hip_roof`, `dormer`), башни (`round_tower`, `bartizan`), ворота (`gatehouse`), эркеры (`oriel_bay`), балконы (`balcony`), контрфорсы (`buttress`), своды (`glass_vault`), купола (`dome`), парящие острова (`floating_rock_island`), скалы (`layered_rock`), балки (`organic_timber`), `chamfer_block`, `profile_sweep`, `arch_detail`, `polygon_mesh`, `loft_mesh`, `curved_arcade_ring`, `ornate_crown`, процедурный фолиаж (`foliage_scatter`, `ivy_scatter`, `stylized_tree`, `stylized_bush`, `flower_bed`), `water_surface`, `tapered_curve`, `energy_vfx`, `light_glow`, `particle_vfx`, `prop`, `custom_extrude`, `custom_lathe` и модульный multi-LOD `glb_mesh`.
+- **Стилизованный рендер v5 (OKLab + G-Buffer Illustration + Post-AgX Kuwahara):**
+  - 3 независимых слоя материала (`colorLayer`, `pbrLayer`, `stylizedLayer`), перцептивное **OKLab**-освещение, многоотскоковый цветной AO (Jimenez), Specular Occlusion (Lagarde), 3-tier анизотропный рисованный блик, 4-gate силуэтный свет, Height-Lerp везеринг (мох/снег по швам, сырость цоколя, потёки дождя, макро-отмывка).
+  - Post-AgX 3-подпроходный 8-секторный Anisotropic Kuwahara, G-Buffer рваный тушевой контур + солнечный гуашевый блик по рёбрам, Screen-Space Contact Shadows, Colored SSGI Bounce, воздушная перспектива и автоматические локальные огни окон/фонарей (`LocalLightsRig`).
+- **Быстрое переключение сцен (до 102×):** LRU-кэш сцен, общий кэш распарсенных GLTF, серверный mtime/ETag-кэш, защита от гонок (`AbortController`) и асинхронный прогрев шейдеров — повторное переключение моделей за `~116–228 мс`.
+- **Интерфейс для первого запуска:** компактная шапка `52px`, 4 логичные вкладки инспектора (**`Сцена`**, **`Материалы`**, **`Свет`**, **`Проект`**), поиск любого параметра по `Ctrl+K`, мультивыбор (`Ctrl+ЛКМ`), супер-группы (`Ctrl+G`), дублирование (`Ctrl+J` / `Ctrl+D`), GPU Space Warp силуэта, 24 FPS пауза/кадр для VFX и экспорт 1:1 прозрачного PNG (`512` / `1024` / `2048`) с паритетом `AgX` + `N8AO` + `SelectiveBloom`.
+- **7 витринных и гибридных зданий в комплекте:** стартовые процедурные/полигональные модели (`timber-belfry`, `orc-stronghold`, `goldshire-inn-poly`) и Sculta-гибриды с модульными GLB+LOD и Height-First текстурами (`goldshire-inn-sculta`, `cliffside-citadel`, `dalaran-sanctum`, `icecrown-citadel`).
 
 ## Принцип работы
 
@@ -28,6 +29,7 @@
 
 ```bash
 npm install
+npm run setup:sculta      # опционально: скачивает официальный бинарник Sculta v0.6.0 (MIT) в tools/sculta/
 npm run dev
 ```
 
@@ -38,31 +40,41 @@ npm run dev
 Полезные команды:
 
 ```bash
-npm test                  # юнит-тесты (Vitest)
-npm run build             # проверка типов TypeScript + сборка Vite
-npm run build:portable    # сборка автономной портативной версии для Windows
+npm test                    # юнит-тесты (Vitest)
+npm run build               # проверка типов TypeScript + сборка Vite
+npm run build:portable      # сборка автономной портативной версии для Windows
 npm run build:portable-html # сборка одиночного офлайн HTML-просмотрщика
+npm run setup:sculta        # загрузка Sculta CLI v0.6.0 (MIT) под Windows/macOS/Linux
 ```
+
+### Включённый CAD-движок Sculta (`0.6.0`, MIT) — Dev vs Portable
+
+- **Портативная сборка Windows (`Start-Studio.bat`):** бинарник `tools/sculta/sculta.exe` (`0.6.0`, MIT, 0 GPU) и скрипты `app/glb-pipeline.cjs` + `app/generate-textures.cjs` уже вшиты в архив — ничего скачивать или устанавливать не нужно.
+- **Режим разработки (`git clone`):** бинарники `.exe` не хранятся в истории Git (для компактности репозитория и кроссплатформенности). Выполните `npm run setup:sculta` (или скачайте релиз `>= 0.6.0` вручную с [github.com/wrong-nebula/sculta/releases](https://github.com/wrong-nebula/sculta/releases)), чтобы развернуть `tools/sculta/sculta(.exe)`.
+- **Примечание по лицензии:** Sculta перелицензирована под **MIT** начиная с версии `0.6.0` — используйте и встраивайте только версии `>= 0.6.0`. Полный текст лицензии и копирайт приведены в [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ### Портативная версия (Windows x64, Zero-Install)
 
-1. Скачайте архив `sxz-simple-builder-v0.67-win-x64-portable.zip` из GitHub Releases и распакуйте в удобную папку (например, `D:\sxz-simple-builder-portable\`).
+1. Скачайте архив `sxz-simple-builder-v0.8.0-win-x64-portable.zip` из GitHub Releases и распакуйте в удобную папку (например, `D:\sxz-simple-builder-portable\`).
 2. Запустите **`Start-Studio.bat`** — поднимется встроенный сервер (`http://127.0.0.1:4174`) и откроется браузер. Установка Node.js, npm или других зависимостей не требуется.
 3. Содержимое сборки:
    - `runtime/node.exe` — встроенный Node.js runtime;
    - `app/web/` — production-сборка интерфейса;
    - `app/studio-server.cjs` — автономный сервер (UI + Bridge API + WebSocket);
-   - `app/mcp-server.cjs` — автономный MCP-сервер со всеми 11 инструментами и headless-рендером;
-   - `buildings/` — чертежи, текстуры и референсы;
+   - `app/mcp-server.cjs` — автономный MCP-сервер со всеми 15 инструментами и headless-рендером;
+   - `app/glb-pipeline.cjs` — автономный Node.js постпроцессор GLB (модули, батчинг draw calls, QA, авто-LOD1/2);
+   - `app/generate-textures.cjs` — автономный Node.js генератор 512px Height-First PBR-текстур (`albedo + _normal + _orm`);
+   - `tools/sculta/sculta.exe` — встроенный CAD-движок Sculta (`0.6.0`, MIT, без GPU);
+   - `buildings/` — чертежи, текстуры, модульные GLB+LOD и референсы;
    - `exports/` — экспорты 1:1 PNG;
-   - `docs/` — руководство по созданию зданий и агентный скилл;
-   - `Start-Studio.bat`, `Run-MCP.cmd`, `README-PORTABLE.txt`.
+   - `docs/` — руководство по созданию зданий и скиллы `building-studio-architect` и `sculta`;
+   - `Start-Studio.bat`, `Run-MCP.cmd`, `README-PORTABLE.txt`, `THIRD_PARTY_NOTICES.md`.
 
 ## Подключение AI-агентов (MCP)
 
 ### Dev-режим
 
-Добавьте сервер в конфигурацию MCP (Antigravity, Cursor, Claude Desktop):
+Добавьте сервер в конфигурацию MCP (Antigravity, Cursor, Claude Desktop). При желании можно подключить и официальный MCP-сервер Sculta (`sculta-3d`):
 
 ```json
 {
@@ -71,6 +83,10 @@ npm run build:portable-html # сборка одиночного офлайн HTM
       "command": "npx",
       "args": ["tsx", "<path-to-repo>/mcp-server/index.ts"],
       "cwd": "<path-to-repo>"
+    },
+    "sculta": {
+      "command": "npx",
+      "args": ["-y", "-p", "sculta-3d", "sculta-mcp", "--root", "<path-to-repo>"]
     }
   }
 }
@@ -78,7 +94,7 @@ npm run build:portable-html # сборка одиночного офлайн HTM
 
 ### Портативная версия
 
-В приложении откройте вкладку **«MCP»** — путь определится автоматически и появится готовый JSON-конфиг:
+В приложении откройте вкладку **«Проект»** — путь определится автоматически и появится готовый JSON-конфиг:
 
 ```json
 {
@@ -91,21 +107,25 @@ npm run build:portable-html # сборка одиночного офлайн HTM
 }
 ```
 
-### Доступные MCP-инструменты (11)
+### Доступные MCP-инструменты (15)
 
 1. `list_buildings` — список зданий в `buildings/`, их габариты и число элементов.
-2. `get_building_schema` — схема, привязка осей камеры и список всех 26 генераторов.
+2. `get_building_schema` — схема, привязка осей камеры и список всех 38 генераторов.
 3. `get_active_scene` — чтение активного `blueprint.json`, `studio-state.json` и объединённого состояния.
 4. `create_or_update_building` — валидация и сохранение чертежа с мгновенным hot-reload.
 5. `patch_elements` — добавление, обновление и удаление отдельных элементов по ID.
-6. `set_studio_params` — настройка `detailLevel`, освещения, фона, сетки, `cameraPreset`, `buildingRotationY`, `vfxPaused`, `vfxFrame` и блокировки камеры.
-7. `bake_building_copy` — создание запечённой копии здания без изменения оригинала.
-8. `apply_texture` — копирование PNG/JPEG в `buildings/<slug>/textures/` и настройка авто-PBR.
-9. `capture_preview` — рендер 1:1 превью в фиксированном ракурсе (через открытый UI или headless).
-10. `capture_views` — пакетный рендер ортографических ракурсов (`front`, `rear`, `left`, `right`, `top`, `trimetric_25_50`).
-11. `export_png` — финальный экспорт 1:1 прозрачного PNG (`512` / `1024` / `2048`) в `exports/`.
+6. `build_polygon_mesh` — сборка произвольной полигональной сетки (`polygon_mesh`) из 2D-контура или явных вершин/граней.
+7. `scatter_foliage` — добавление, обновление и запекание процедурного озеленения (`foliage_scatter`) вокруг здания.
+8. `set_material_layers` — независимая настройка слоёв `colorLayer`, `pbrLayer`, `stylizedLayer` и переназначение слотов.
+9. `apply_texture` — копирование PNG/JPEG в `buildings/<slug>/textures/` и настройка PBR.
+10. `set_studio_params` — настройка `detailLevel`, освещения, фона, сетки, `cameraPreset`, `buildingRotationY`, `vfxPaused`, `vfxFrame` и блокировки камеры.
+11. `manage_groups` — создание, объединение, переименование, дублирование и трансформация групп элементов.
+12. `bake_building_copy` — создание запечённой копии здания без изменения оригинала.
+13. `capture_preview` — рендер 1:1 превью в фиксированном ракурсе (через открытый UI или headless).
+14. `capture_views` — пакетный рендер ортографических ракурсов (`front`, `rear`, `left`, `right`, `top`, `trimetric_25_50`).
+15. `export_png` — финальный экспорт 1:1 прозрачного PNG (`512` / `1024` / `2048`) в `exports/`.
 
-Инструкция и пайплайн моделирования для агентов: [docs/BUILDING_AUTHORING_GUIDE.md](docs/BUILDING_AUTHORING_GUIDE.md) и [.agents/skills/building-studio-architect/SKILL.md](.agents/skills/building-studio-architect/SKILL.md) (подхватывается агентами автоматически из корня проекта).
+Инструкция и пайплайн моделирования для агентов: [docs/BUILDING_AUTHORING_GUIDE.md](docs/BUILDING_AUTHORING_GUIDE.md), [.agents/skills/building-studio-architect/SKILL.md](.agents/skills/building-studio-architect/SKILL.md) и [.agents/skills/sculta/SKILL.md](.agents/skills/sculta/SKILL.md).
 
 ## Горячие клавиши
 
@@ -119,13 +139,16 @@ npm run build:portable-html # сборка одиночного офлайн HTM
 | `Q` / `Escape` | Режим выбора |
 | `H` | Скрыть / показать выбранный элемент |
 | `Delete` / `Backspace` | Удалить выбранный элемент |
-| `Ctrl+D` | Дублировать выбранный элемент |
+| `Ctrl+K` | Быстрый поиск параметров |
+| `Ctrl+G` | Объединить выбранные элементы/группы |
+| `Ctrl+J` / `Ctrl+D` | Дублировать выбранный элемент/группу |
 | `Ctrl+Z` / `Ctrl+Shift+Z` / `Ctrl+Y` | Отмена / повтор |
 
-## Используемые Open-Source библиотеки
+## Лицензия и Open-Source компоненты
 
-Полные тексты лицензий и copyright-уведомления собраны в [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+Проект распространяется под лицензией **MIT** ([LICENSE](LICENSE)). Полные тексты лицензий и copyright-уведомления сторонних компонентов собраны в [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
+- **CAD-движок:** [Sculta](https://github.com/wrong-nebula/sculta) (`0.6.0`, MIT — чистый Rust headless 3D-движок, встроен в портативную сборку Windows; также доступен как npm-пакет `sculta-3d`).
 - **3D и рендер:** [three](https://github.com/mrdoob/three.js) (MIT), [postprocessing](https://github.com/pmndrs/postprocessing) (Zlib), [n8ao](https://github.com/N8python/n8ao) (CC0-1.0), [webgl-noise / Ashima 2D Simplex Noise](https://github.com/ashima/webgl-noise) (MIT).
 - **Интерфейс и состояние:** [react / react-dom](https://github.com/react/react) (MIT), [zustand](https://github.com/pmndrs/zustand) (MIT), [tailwindcss](https://github.com/tailwindlabs/tailwindcss) (MIT), [lucide-react](https://github.com/lucide-icons/lucide) (ISC).
 - **Сервер, MCP и валидация:** [@modelcontextprotocol/sdk](https://github.com/modelcontextprotocol/typescript-sdk) (MIT), [express](https://github.com/expressjs/express) (MIT), [ws](https://github.com/websockets/ws) (MIT), [cors](https://github.com/expressjs/cors) (MIT), [multer](https://github.com/expressjs/multer) (MIT), [chokidar](https://github.com/paulmillr/chokidar) (MIT), [zod](https://github.com/colinhacks/zod) (MIT).

@@ -42,13 +42,8 @@ The Studio viewport uses a distortion-free **3D orthographic camera** with two l
 Treat building creation as a **deterministic compiler** (`scripts/generate-<slug>.mjs`), not trial-and-error JSON eyeballing:
 
 ### Stage 0 — Measure & Plan Before Writing Geometry
-1. **Multi-view orthographic turnaround sheet:** Crop and apply calibrated metric ruler grids first:
-   ```bash
-   python scripts/crop-reference-sheet.py <sheet.png> buildings/<slug>/reference-views --footprint <W>
-   ```
-   Inspect `top_grid.png`, `front_grid.png`, `rear_grid.png`, `left_grid.png`, `right_grid.png`, and `details.png`.
-2. **Single photo / concept illustration:** Establish grid footprint `W × D`, estimate H/W ratio, classify foundation type (grounded stone plinth vs floating rock island), roof grammar (pitched/hip/dome/vault), wall geometry (rectangular vs curved arcades), and ornament tier (Gothic, timber, crystal, conservatory, industrial).
-3. Record a compact coordinate & material table in `buildings/<slug>/reference-analysis.md`:
+1. **Inspect reference at high resolution (`read_file`):** Establish grid footprint `W × D`, estimate H/W ratio, classify foundation type (grounded stone plinth vs floating rock island), roof grammar (pitched/hip/dome/vault), wall geometry (rectangular vs curved arcades), and ornament tier (Gothic, timber, crystal, conservatory, industrial).
+2. Record a compact coordinate & material table in `buildings/<slug>/reference-analysis.md`:
    - Plan `(x, z)` and radius/size for every primary volume.
    - Elevation `dy` ranges cross-checked across ≥ 2 views.
    - Topology checks (closed 360° ring vs open gateway, smooth vs ribbed domes, recessed arcades vs solid walls).
@@ -96,10 +91,11 @@ Every material override (`defaultMaterialOverrides` on a slot, group override, o
 - **Alpha-Safe Selective Bloom:** `bloomEnabled` (`true`), `bloomThreshold` (`0.92`), `bloomStrength` (`0.45`), and `bloomRadius` (`1.0`). Runs a half-res 4-tap depth-masked Dual Kawase Blur pyramid that never blooms light viewports and composites cleanly into straight-alpha PNG exports (`alpha === 0` sky, zero dark/white fringe).
 
 ### Binding Seamless Hand-Paint Auto-PBR Textures (`defaultMaterialOverrides`)
-Instead of leaving rich architectural surfaces flat, generate seamless 512×512 hand-painted PNG textures and bind them directly in `blueprint.json` via `defaultMaterialOverrides` (legacy flat `texture` + `handPaintBlend` fields still migrate automatically into the 3-layer schema):
-```bash
-python scripts/generate-handpaint-textures.py --out buildings/<slug>/textures --size 512 --seed 42
+Instead of leaving rich architectural surfaces flat, generate seamless 512×512 hand-painted PNG textures using the zero-dependency Node.js generator and bind them directly in `blueprint.json` via `defaultMaterialOverrides`:
+```powershell
+node scripts/generate-textures.mjs --out buildings/<slug>/textures --preset medieval --size 512 --seed 42
 ```
+*(In the portable package: `.\runtime\node.exe app\generate-textures.cjs --out buildings\<slug>\textures --preset medieval`.)*
 Generated seamless textures ready for Auto-PBR (`Normal + Roughness + AO + Height` auto-synthesized on load):
 - `ashlar_stone.png` — neutral carved stone blocks + mortar grooves (bind to `wall` / `stone`; multiplies cleanly with any `colorOverride`!).
 - `cliff_rock.png` — angular Voronoi fractured cliff rock with dark umber crevices (ideal for `floating_rock_island` on a dedicated slot such as `accent`).
@@ -208,7 +204,7 @@ Every element uses the standard envelope (`id`, `name`, `type`, `category`, `min
 18. **`stylized_tree`** — Curved root-flared trunk + velvety radially-shaded inner canopy + **3D stylized diamond leaf-cluster particles** (`leafParticles: true`, `leafDensity: 1.0`, `aLeafSeed` HSV tone variation) + root collar grass tufts (`grassTufts: true`). Supports `shape: "round" | "layered" | "cypress" | "branching"` (`branchCount`, `branchSpread`, `rootCount`, `hangingVines`).
 19. **`stylized_bush`** — Multi-lobed shrub cushion + **3D cupped leaf-cluster sprigs** (`leafParticles: true`, `leafDensity: 1.0`), optional `flowers`, and base grass tufts (`grassTufts: true`).
 20. **`flower_bed`** — Beveled planter curb, soil bed, leafy cushion, **3D grass blades** (`grassTufts: true`), and colorful blossoms with gold centers.
-21. **`foliage_scatter`** — GPU-instanced procedural landscaping around the building footprint (`<= 7` `InstancedMesh` draw calls) with Poisson-disc spacing, clustered groves, Tiny Glade-style wall-hugging perimeter bands, automatic ground-level exclusion boxes, and per-instance HSV tone variation:
+21. **`foliage_scatter`** — GPU-instanced procedural landscaping around the building footprint (`<= 7` `InstancedMesh` draw calls) with Poisson-disc spacing, clustered groves, wall-hugging perimeter bands, automatic ground-level exclusion boxes, and per-instance HSV tone variation:
     ```json
     { "id": "landscaping", "name": "Around-Building Flora", "type": "foliage_scatter", "category": "foliage", "position": [0, 0, 0],
       "params": { "seed": 42, "density": 1.0, "grassDensity": 1.0, "bushDensity": 0.8, "treeDensity": 0.6, "flowerDensity": 0.7, "innerMargin": 0.12, "outerRadius": 2.6, "clustering": 0.55, "hugWalls": true, "treeShapes": ["round", "layered", "cypress"] } }
@@ -221,7 +217,7 @@ Every element uses the standard envelope (`id`, `name`, `type`, `category`, `min
 25. **`prop`** — `chimney`, `finial_cross`, `finial_spire`, `lamp`, `planter`, `banner`, `fence`, `crate`, `barrel`, `bench`.
 26. **`custom_extrude`** — Arbitrary beveled 2D polygon extrusion (`points`, `depth`, `bevelSize`, `bevelThickness`, `centerZ`).
 27. **`custom_lathe`** — Turned `[radius, y]` profile (`segments >= 3`, `flatShaded: true` for crisp faceted prisms/boulders/spikes, `false` for smooth shafts/horns, `uvMode: 'box' | 'lathe'` — use `'lathe'` with a pure sloped profile for radial planks & concentric stripes on conical roofs/domes!).
-28. **`glb_mesh`** — External `.glb`/`.gltf` accent uploaded to `/api/buildings/<slug>/assets/<file>.glb` (`targetHeight`, `centerBottom`).
+28. **`glb_mesh`** — External `.glb`/`.gltf` module uploaded to `/api/buildings/<slug>/assets/<file>.glb` (`targetHeight`, `centerBottom`, `materialMappingMode: 'auto' | 'explicit' | 'preserve'`, `materialSlotMap`, `autoBoxUV`, `uvScale`, and native **`lods: [{ maxDetail, url }]`** driven by `detailLevel` `0..100%`). Preferred target for the `Sculta → Node GLB Pipeline → sxz` modular pipeline (see Section 7).
 29. **`energy_vfx`** — Procedural animated VFX (`style: 'lightning_ring' | 'lightning_arcs' | 'plasma_aura'`, `radius`, `outerRadius`, `height`, `boltCount`, `branches`, `thickness`, `color`, `coreColor`, `glowOpacity`, `lightIntensity`, `sparkCount`, `animate`, `seed`). Non-shadow-casting (`isVfx: true`), 24 FPS crackling animation with pause & frame selector (`0–47`) for exact alpha difference-matting PNG export.
 30. **`tapered_curve`** — Single seamless smoothly tapered 3D tube along `CatmullRomCurve3(points)` (`radiusStart`, `radiusEnd`, `radiusMid?`, `profile?`, `tubularSegments`, `radialSegments`, `baseColor?`, `tipColor?` smooth vertex-color gradient). Ideal for horns, tusks, curved rafters, bent spires, tree boughs, and hanging banners with ZERO segment seams.
 31. **`light_glow`** — Volumetric Fresnel glow halo & optional live `PointLight` feeding selective HDR bloom (`style: "orb" | "lantern_halo" | "window_beam" | "crystal_aura"`, `color`, `coreColor`, `radius`, `intensity`, `haloOpacity`, `pulseSpeed`, `pulseAmount`, `castPointLight`, `lightIntensity`, `lightDistance`).
@@ -262,12 +258,34 @@ Every element uses the standard envelope (`id`, `name`, `type`, `category`, `min
 
 ### Recommended Verification Loop
 1. **Inspect schema if needed:** Call `get_building_schema` (and `get_active_scene` to check `usedMaterialSlots` & `effectiveGroups`).
-2. **Generate & bind textures (optional):** Run `scripts/generate-handpaint-textures.py` (or call `apply_texture` for custom PNG/JPEG art) and configure 3-layer materials via `defaultMaterialOverrides` or `set_material_layers`.
-3. **Compile & push:** Run `scripts/generate-<slug>.mjs` and push via `create_or_update_building({ blueprint })`, optionally adding custom polygon contours (`build_polygon_mesh`) and Tiny Glade landscaping (`scatter_foliage`).
-4. **Batch multi-view check (works live OR 100% headless!):** Lock animated VFX (`set_studio_params({ slug, vfxPaused: true, vfxFrame: 8 })`), then call `capture_views({ slug, resolution: 512, views: ["front","rear","left","right","top","trimetric_25_50"], transparent: true })` in **one** MCP call.
-   - When working from a turnaround sheet, run `python scripts/compare-views.py buildings/<slug>/reference-views <render_dir> exports/<slug>_compare.png` and inspect the single 5-view overlay sheet with `read_file`.
-   - When working from a single photo/concept, inspect `trimetric_25_50` + `front` + `top` for contacts, silhouette, terminator lighting, bloom/crystals/gold, and foliage density.
+2. **Generate & bind textures (optional):** Run `node scripts/generate-textures.mjs --out buildings/<slug>/textures` (or call `apply_texture` for custom PNG/JPEG art) and configure 3-layer materials via `defaultMaterialOverrides` or `set_material_layers`.
+3. **Compile & push:** Run `scripts/generate-<slug>.mjs` and push via `create_or_update_building({ blueprint })`, optionally adding custom polygon contours (`build_polygon_mesh`) and procedural landscaping (`scatter_foliage`).
+4. **Batch multi-view check (works live OR 100% headless!):** Lock animated VFX (`set_studio_params({ slug, vfxPaused: true, vfxFrame: 8 })`), then call `capture_views({ slug, resolution: 512, views: ["front","rear","left","right","top","trimetric_25_50"], transparent: true })` in **one** MCP call and inspect `trimetric_25_50` + `front` + `top` via `read_file` for contacts, silhouette, terminator lighting, bloom/crystals/gold, and foliage density.
 5. **Apply all fixes in one batch** (via generator script, `patch_elements`, `set_material_layers`, `scatter_foliage`, or `manage_groups`), re-capture once, and test `detailLevel: 50` and `detailLevel: 15` via `set_studio_params` if needed.
 6. **Non-destructive copy & production export:**
    - Use `bake_building_copy` whenever baking edits/rotation into a new building (never mutates the original).
-   - Call `export_png({ slug, resolution: 1024, includeGroundShadow: true, framing: "autofit", marginRatio: 0.08, enforceLockedAngle: true })` (supports `512`, `1024`, `2048` and optional `cameraPreset: "isometric"`).
+   - Call `export_png({ slug, resolution: 1024, includeGroundShadow: true, framing: "autofit", marginRatio: 0.08, enforceLockedAngle: true })` (supports `512`, `1024`, `2048` and optional `cameraPreset: "isometric"`). For custom hero/close-up angles, call `set_studio_params({ slug, camera: { locked: false, position, target, zoom } })` followed by `export_png({ enforceLockedAngle: false, framing: "autofit" | "viewport" })`.
+
+---
+
+## 7. Recommended Production Pipeline: `Sculta → Node GLB Pipeline → sxz` (Zero Python)
+
+For complex buildings, multi-part props, curved roofs, beveled armor/stonework, and boolean-carved openings, author geometry in **Sculta (`0.6.0`, MIT)**, optimize/split/QA/LOD with our zero-dependency **`scripts/glb-pipeline.mjs`** (pure Node.js, also bundled as `app/glb-pipeline.cjs` inside `portable/`), and style/assemble with **`sxz`**'s 3-layer PBR, lighting, foliage, and VFX:
+
+### Coordinate & Material Contract
+- **Axes:** Sculta is Z-up; glTF export maps Sculta `(x, y, z)` → `sxz` `(x, z, -y)` (`+X` Right, `-Y` Front/`+Z`, `+Z` Up/`+Y`).
+- **Materials:** Prefix Sculta `mat("...")` names with `wall_`, `roof_`, `trim_`, `stone_`, `wood_`, `gold_`, `accent_`, `glass_`, `crystal_` so `glb_mesh` (`materialMappingMode: 'auto'`) maps them into `sxz`'s reactive 3-layer Material Slots. Add `decal`/`text`/`logo`/`badge` to fine 3D lettering material names to protect them from LOD decimation.
+- **Symmetry:** Use `scale(1, -1, 1)` instead of `mirror(y)` on off-axis parts to avoid disconnected multi-shell warnings (`FLOATING_SHELL`).
+
+### End-to-End Commands (Windows PowerShell 5.1 — 0 Python!)
+```powershell
+# 1. Model & visually inspect in Sculta (15–150 ms per pass, strict watertight validation)
+.\tools\sculta\sculta.exe eval --strict --critique --profile visual --scene --render exports\<slug>_quad.png --view quad --size 1024 --out exports\<slug>_raw.glb sculta\<slug>.sculta
+
+# 2. Split into Outliner modules + batch draw calls + watertight/contact QA + native QEM LOD1/LOD2
+node scripts/glb-pipeline.mjs exports\<slug>_raw.glb buildings\<slug>\assets --spec sculta\<slug>-modules.json --url-prefix /api/buildings/<slug>/assets --manifest sculta\<slug>-manifest.json --qa-out sculta\<slug>-qa.json --crease-angle 45
+```
+
+- **Portable zero-install mode:** Run `.\runtime\node.exe app\glb-pipeline.cjs ...` directly inside `portable\sxz-simple-builder-portable\` — zero external Node/Python installation required!
+- **Module spec (`sculta/<slug>-modules.json`):** JSON array of `{ id, name, groupId, category, minDetail, materialSlot, prefixes, protectLod? }` covering 100% of Sculta `group(...)` paths.
+- **Multi-LOD `glb_mesh` entry:** Copy `position`, `filename`, and `lods` (`[{ maxDetail: 65, url }, { maxDetail: 30, url }]`) from `sculta/<slug>-manifest.json` into `buildings/<slug>/blueprint.json` with `centerBottom: false`, `materialMappingMode: "auto"`, `autoBoxUV: true`. Combine with native `sxz` `foliage_scatter`, `ivy_scatter`, `stylized_tree`, `water_surface`, `light_glow`, and `particle_vfx`.

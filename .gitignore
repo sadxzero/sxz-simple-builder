@@ -1,10 +1,14 @@
 node_modules/
 dist/
 .vite/
-portable/
-portable_experimental/
+/portable/
+/portable_experimental/
 releases/
-exports/*.png
+exports/*
+!exports/.gitkeep
+tools/sculta/*.exe
+tools/sculta/sculta
+tools/sculta/sculta-mcp
 *.tsbuildinfo
 .DS_Store
 Thumbs.db

@@ -1,7 +1,8 @@
 {
   "name": "sxz-simple-builder",
-  "version": "0.69.0",
-  "description": "sxz simple builder — interactive 3D stylized game building showcase, constructor, and MCP server",
+  "version": "0.8.0",
+  "license": "MIT",
+  "description": "sxz simple builder — zero-Python stylized 3D game building studio with bundled Sculta Rust CAD pipeline, Node GLB/PBR toolchain, and MCP server",
   "author": "sxz",
   "contributors": [
     "Antigravity / Gemini"
@@ -16,6 +17,9 @@
     "build:portable": "npm run build && node scripts/build-portable-app.mjs",
     "build:portable:experimental": "npm run build && node scripts/build-portable-app.mjs --out portable_experimental",
     "build:portable-html": "vite build --config vite.config.portable.ts --emptyOutDir=false",
+    "setup:sculta": "node scripts/setup-sculta.mjs",
+    "glb:pipeline": "node scripts/glb-pipeline.mjs",
+    "textures:gen": "node scripts/generate-textures.mjs",
     "test": "vitest run",
     "mcp": "tsx mcp-server/index.ts"
   },

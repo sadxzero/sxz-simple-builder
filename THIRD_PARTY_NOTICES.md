@@ -4343,3 +4343,36 @@ THE SOFTWARE.
 - License: `MIT` (with bundled third-party components such as V8, libuv, OpenSSL, zlib)
 - Repository: https://github.com/nodejs/node
 - Full license: https://raw.githubusercontent.com/nodejs/node/main/LICENSE
+
+---
+
+## Sculta (`0.6.0`)
+
+- License: `MIT` *(relicensed from GPL-3.0 to MIT starting at `v0.6.0`; never bundle `< 0.6.0`)*
+- Repository: https://github.com/wrong-nebula/sculta
+- npm package (optional MCP / CLI): `sculta-3d`
+- Bundled binary (Windows Portable builds): `tools/sculta/sculta.exe`
+
+```text
+MIT License
+
+Copyright (c) 2026 wrong-nebula and Sculta contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```

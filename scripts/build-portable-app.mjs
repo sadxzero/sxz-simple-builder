@@ -52,6 +52,18 @@ async function computeDirSize(dirPath) {
   return total;
 }
 
+// Exclude temporary A/B benchmark duplicates from portable bundle (keep showcase + winning hybrids)
+const PORTABLE_EXCLUDED_BUILDINGS = new Set([
+  'nasa-finder-js',
+  'nasa-finder-sculta',
+  'nasa-finder-crater',
+  'nasa-finder-hybrid',
+  'blind-finder-js',
+  'blind-finder-sculta',
+  'blind-finder-crater',
+  'goldshire-inn-crater',
+]);
+
 async function copyBuildingCleanly(srcBuildingDir, dstBuildingDir) {
   await fs.mkdir(dstBuildingDir, { recursive: true });
 
@@ -115,7 +127,7 @@ function buildStartStudioBat() {
     'echo   Папка данных:             %STUDIO_ROOT%buildings',
     'echo   Запуск MCP для агентов:   %STUDIO_ROOT%Run-MCP.cmd',
     'echo.',
-    'echo   Откройте вкладку "Чертёж / MCP" в студии, чтобы скопировать',
+    'echo   Откройте вкладку "Проект" в студии, чтобы скопировать',
     'echo   готовый JSON-конфиг для Antigravity, Claude Desktop или Cursor.',
     'echo   Не закрывайте это окно, пока работаете со студией или MCP.',
     'echo =====================================================================',
@@ -178,7 +190,7 @@ function buildReadmePortableTxt() {
     '------------------------------------------------------------------------',
     '3. КАК ПОДКЛЮЧИТЬ AI-АГЕНТА ПО MCP (Antigravity / Claude / Cursor)',
     '------------------------------------------------------------------------',
-    '1) В открытой студии перейдите во вкладку «Чертёж / MCP» справа.',
+    '1) В открытой студии перейдите во вкладку «Проект» справа.',
     '2) Нажмите кнопку «Копировать» рядом с автоопределённым конфигом MCP —',
     '   студия автоматически подставит точный путь к Run-MCP.cmd на этом ПК.',
     '3) Вставьте конфиг в настройки MCP вашего клиента:',
@@ -210,10 +222,26 @@ function buildReadmePortableTxt() {
     '  app\\web\\                       — собранный веб-интерфейс студии',
     '  app\\studio-server.cjs          — автономный HTTP/WebSocket сервер',
     '  app\\mcp-server.cjs             — автономный MCP-сервер (15 инструментов)',
-    '  buildings\\                     — чертежи зданий (blueprint.json, текстуры)',
+    '  app\\glb-pipeline.cjs           — автономный Node.js GLB-пайплайн (модули, батчинг draw calls, QA, авто-LOD1/2)',
+    '  app\\generate-textures.cjs      — автономный Node.js генератор 512px Height-First PBR-текстур (albedo + _normal + _orm)',
+    '  buildings\\                     — чертежи зданий (blueprint.json, текстуры, GLB+LOD)',
     '  exports\\                       — сохранённые 1:1 прозрачные PNG',
-    '  docs\\BUILDING_AUTHORING_GUIDE.md — подробное руководство для AI-агентов (37 генераторов)',
+    '  docs\\BUILDING_AUTHORING_GUIDE.md — подробное руководство для AI-агентов (38 генераторов + Sculta -> Node GLB -> sxz)',
     '  docs\\SKILL.md                  — скилл building-studio-architect для AI-агентов',
+    '  docs\\SCULTA_SKILL.md           — скилл Sculta-Pipe CAD для AI-агентов',
+    '  tools\\sculta\\sculta.exe       — встроенный CAD-движок Sculta 0.6.0 (MIT, 0 GPU)',
+    '  THIRD_PARTY_NOTICES.md         — лицензии и уведомления сторонних компонентов (вкл. Node.js и Sculta)',
+    '',
+    '------------------------------------------------------------------------',
+    '5. РЕКОМЕНДУЕМЫЙ WORKFLOW: SCULTA -> NODE GLB PIPELINE -> SXZ (0 PYTHON)',
+    '------------------------------------------------------------------------',
+    'Всё работает из коробки через встроенный runtime\\node.exe и sculta.exe:',
+    '  1) Моделирование в tools\\sculta\\sculta.exe (~15-150 мс, 100% watertight).',
+    '  2) Модульная нарезка, батчинг draw calls (-60..80%), QA и авто-LOD1/2:',
+    '     runtime\\node.exe app\\glb-pipeline.cjs <scene.glb> buildings\\<slug>\\assets --spec <modules.json> --url-prefix /api/buildings/<slug>/assets --manifest <manifest.json>',
+    '  3) (Опционально) Генерация 512px бесшовных PBR-текстур:',
+    '     runtime\\node.exe app\\generate-textures.cjs --out buildings\\<slug>\\textures --preset medieval',
+    '  4) Импорт в blueprint.json (glb_mesh с нативным params.lods) + 3-слойные материалы, свет, фолиаж и VFX в sxz.',
     '',
   ];
   return lines.join('\r\n');
@@ -256,43 +284,63 @@ async function main() {
   await fs.rm(webDst, { recursive: true, force: true });
   await fs.cp(distDir, webDst, { recursive: true });
 
-  // 4. Bundle studio-server.cjs and mcp-server.cjs with esbuild (zero node_modules!)
+  // 4. Bundle studio-server.cjs, mcp-server.cjs, glb-pipeline.cjs, and generate-textures.cjs (zero node_modules, zero Python!)
   const serverBundlePath = path.join(outDir, 'app', 'studio-server.cjs');
   const mcpBundlePath = path.join(outDir, 'app', 'mcp-server.cjs');
+  const glbPipelineBundlePath = path.join(outDir, 'app', 'glb-pipeline.cjs');
+  const textureGenBundlePath = path.join(outDir, 'app', 'generate-textures.cjs');
 
   await Promise.all([
     bundleNodeEntry(path.join(repoRoot, 'server', 'index.ts'), serverBundlePath),
     bundleNodeEntry(path.join(repoRoot, 'mcp-server', 'index.ts'), mcpBundlePath, {
       'process.env.BUILDING_STUDIO_MCP_ONLY': '"1"',
     }),
+    bundleNodeEntry(path.join(repoRoot, 'scripts', 'glb-pipeline.mjs'), glbPipelineBundlePath),
+    bundleNodeEntry(path.join(repoRoot, 'scripts', 'generate-textures.mjs'), textureGenBundlePath),
   ]);
 
-  // 5. Sync all buildings/ (blueprint.json + reference.* + textures/assets)
+  // 5. Sync showcase & winning hybrid buildings/ (skip redundant A/B benchmark clones)
   const buildingsRoot = path.join(repoRoot, 'buildings');
+  const outBuildingsRoot = path.join(outDir, 'buildings');
+  await fs.rm(outBuildingsRoot, { recursive: true, force: true });
+  await fs.mkdir(outBuildingsRoot, { recursive: true });
   const buildingEntries = await fs.readdir(buildingsRoot, { withFileTypes: true });
+  let bundledBuildingCount = 0;
   for (const entry of buildingEntries) {
     if (!entry.isDirectory()) continue;
+    if (PORTABLE_EXCLUDED_BUILDINGS.has(entry.name)) continue;
     const srcBldg = path.join(buildingsRoot, entry.name);
     if (await pathExists(path.join(srcBldg, 'blueprint.json'))) {
-      await copyBuildingCleanly(srcBldg, path.join(outDir, 'buildings', entry.name));
+      await copyBuildingCleanly(srcBldg, path.join(outBuildingsRoot, entry.name));
+      bundledBuildingCount++;
     }
   }
 
   // 6. Initialize exports/ directory
   await fs.writeFile(path.join(outDir, 'exports', '.gitkeep'), '', 'utf8');
 
-  // 7. Copy BUILDING_AUTHORING_GUIDE.md, SKILL.md, and THIRD_PARTY_NOTICES.md
-  const guideSrc = path.join(repoRoot, 'docs', 'BUILDING_AUTHORING_GUIDE.md');
-  if (await pathExists(guideSrc)) {
-    await fs.copyFile(guideSrc, path.join(outDir, 'docs', 'BUILDING_AUTHORING_GUIDE.md'));
+  // 7. Copy docs, skills, THIRD_PARTY_NOTICES.md, and Sculta CAD binary (100% zero-Python portable toolchain)
+  // Clean up any legacy scripts/ or requirements-crater.txt from older builds
+  await fs.rm(path.join(outDir, 'scripts'), { recursive: true, force: true });
+  await fs.rm(path.join(outDir, 'requirements-crater.txt'), { force: true });
+  await fs.rm(path.join(outDir, 'docs', 'PIPELINE_COMPARISON_SCULTA_CRATER_SXZ.md'), { force: true });
+
+  const docCopies = [
+    [path.join(repoRoot, 'docs', 'BUILDING_AUTHORING_GUIDE.md'), path.join(outDir, 'docs', 'BUILDING_AUTHORING_GUIDE.md')],
+    [path.join(repoRoot, '.agents', 'skills', 'building-studio-architect', 'SKILL.md'), path.join(outDir, 'docs', 'SKILL.md')],
+    [path.join(repoRoot, '.agents', 'skills', 'sculta', 'SKILL.md'), path.join(outDir, 'docs', 'SCULTA_SKILL.md')],
+    [path.join(repoRoot, 'THIRD_PARTY_NOTICES.md'), path.join(outDir, 'THIRD_PARTY_NOTICES.md')],
+  ];
+  for (const [src, dst] of docCopies) {
+    if (await pathExists(src)) {
+      await fs.copyFile(src, dst);
+    }
   }
-  const skillSrc = path.join(repoRoot, '.agents', 'skills', 'building-studio-architect', 'SKILL.md');
-  if (await pathExists(skillSrc)) {
-    await fs.copyFile(skillSrc, path.join(outDir, 'docs', 'SKILL.md'));
-  }
-  const noticesSrc = path.join(repoRoot, 'THIRD_PARTY_NOTICES.md');
-  if (await pathExists(noticesSrc)) {
-    await fs.copyFile(noticesSrc, path.join(outDir, 'THIRD_PARTY_NOTICES.md'));
+
+  const scultaExeSrc = path.join(repoRoot, 'tools', 'sculta', 'sculta.exe');
+  if (await pathExists(scultaExeSrc)) {
+    await fs.mkdir(path.join(outDir, 'tools', 'sculta'), { recursive: true });
+    await fs.copyFile(scultaExeSrc, path.join(outDir, 'tools', 'sculta', 'sculta.exe'));
   }
 
   // 8. Generate Start-Studio.bat, Run-MCP.cmd, and README-PORTABLE.txt
@@ -317,6 +365,8 @@ async function main() {
   console.log(`  - app/web/: ${formatBytes(webSize)}`);
   console.log(`  - app/studio-server.cjs: ${formatBytes(serverStat.size)}`);
   console.log(`  - app/mcp-server.cjs: ${formatBytes(mcpStat.size)}`);
+  console.log(`  - buildings/ bundled: ${bundledBuildingCount} showcase & hybrid models`);
+  console.log(`  - app/glb-pipeline.cjs + app/generate-textures.cjs + tools/sculta/sculta.exe bundled (0 Python, 0 external deps)`);
   console.log(`  - Total portable package: ${formatBytes(totalSize)}`);
 }
 
